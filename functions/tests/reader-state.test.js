@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   cleanReaderProgressPatch,
+  cleanReaderMetadataPatch,
   mergeReaderBookState
 } from "../_lib/reader-state.js";
 
@@ -72,8 +73,47 @@ test("keeps omitted progress fields out of a partial patch", () => {
   );
 });
 
-test("rejects invalid progress patches without changing existing data", () => {
-  assert.throws(() => cleanReaderProgressPatch({ index: 4 }), /百分比/);
+test("rejects empty or invalid progress patches without changing existing data", () => {
+  assert.throws(() => cleanReaderProgressPatch({}), /沒有可保存的欄位/);
   assert.throws(() => cleanReaderProgressPatch({ percent: 120 }), /數值/);
   assert.throws(() => cleanReaderProgressPatch({ percent: 10, index: -1 }), /索引/);
+});
+test("accepts progress patches that update only the touched field", () => {
+  assert.deepEqual(cleanReaderProgressPatch({ cfi: "new-cfi" }), {
+    cfi: "new-cfi"
+  });
+  assert.throws(() => cleanReaderProgressPatch({}), /沒有可保存的欄位/);
+});
+
+test("cleans metadata as a partial patch and preserves remote sibling fields", () => {
+  const patch = cleanReaderMetadataPatch({
+    title: "Edited title",
+    manualTitle: true
+  });
+  assert.deepEqual(patch, {
+    title: "Edited title",
+    manualTitle: true
+  });
+
+  const merged = mergeReaderBookState({
+    metadata: {
+      title: "Old title",
+      author: "Remote author",
+      language: "zh-TW",
+      pageCount: 320
+    }
+  }, { metadata: patch });
+
+  assert.deepEqual(merged.metadata, {
+    title: "Edited title",
+    author: "Remote author",
+    language: "zh-TW",
+    pageCount: 320,
+    manualTitle: true
+  });
+});
+
+test("metadata cleaner supports explicit shelf removal and rejects invalid values", () => {
+  assert.deepEqual(cleanReaderMetadataPatch({ shelf: null }), { shelf: null });
+  assert.throws(() => cleanReaderMetadataPatch({ shelf: "unknown" }), /分類/);
 });

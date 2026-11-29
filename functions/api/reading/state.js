@@ -2,6 +2,7 @@ import { json, isSameOrigin } from "../../_lib/common.js";
 import { getReaderContext, requestBookDescriptor } from "../../_lib/reader-data.js";
 import {
   cleanReaderProgressPatch,
+  cleanReaderMetadataPatch,
   mergeReaderBookState
 } from "../../_lib/reader-state.js";
 
@@ -34,15 +35,7 @@ function cleanState(input) {
   if (Object.prototype.hasOwnProperty.call(input, "metadata")) {
     const m = input.metadata;
     if (!m || typeof m !== "object" || Array.isArray(m)) throw new Error("書籍自訂資訊格式無效。");
-    output.metadata = {
-      title: cleanText(m.title || "", 240),
-      author: cleanText(m.author || "", 240),
-      shelf: ["books","comics"].includes(m.shelf) ? m.shelf : undefined,
-      manualTitle: !!m.manualTitle,
-      manualAuthor: !!m.manualAuthor,
-      language: cleanText(m.language || "", 64),
-      pageCount: Math.max(0, Math.min(1000000, Number(m.pageCount) || 0))
-    };
+    output.metadata = cleanReaderMetadataPatch(m);
   }
   if (Object.prototype.hasOwnProperty.call(input, "lastOpenedAt")) {
     const value = Number(input.lastOpenedAt);
