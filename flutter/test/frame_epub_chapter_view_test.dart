@@ -67,6 +67,8 @@ Uint8List _fixture({
   String additionalStylesheetContent = '',
   bool includeExternalSvg = false,
   bool fixedLayout = false,
+  String fixedLayoutImageStyle = 'width:100%;height:100%',
+  String fixedLayoutAdditionalMarkup = '',
   bool includeInlineImage = false,
   bool includeSecondaryInlineImage = false,
   bool includeCorruptInlineImage = false,
@@ -118,7 +120,7 @@ Uint8List _fixture({
 </package>
 ''';
   final chapterBody = fixedLayout
-      ? '<img src="../Images/page.png" alt="漫畫頁" style="width:100%;height:100%"/>'
+      ? '<img src="../Images/page.png" alt="漫畫頁" style="$fixedLayoutImageStyle"/>$fixedLayoutAdditionalMarkup'
       : '''
     <h1>閱讀畫面測試</h1>
     <p class="intro">這是一段 <strong>EPUB</strong> 文字。$additionalIntroText</p>
@@ -3352,6 +3354,77 @@ void main() {
       expect(fitPageSize.height, closeTo(620, 1));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
+    } finally {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      await archive.close();
+    }
+  });
+
+  testWidgets('fixed-layout renderer resolves percentage image and SVG dimensions against the viewport',
+      (tester) async {
+    final bytes = _fixture(
+      fixedLayout: true,
+      fixedLayoutImageStyle: 'width:50%;height:25%',
+      fixedLayoutAdditionalMarkup: '''
+        <img
+          src="../Images/diagram.svg"
+          alt="固定版面 SVG"
+          style="width:25%;height:40%"
+        />
+      ''',
+      includeExternalSvg: true,
+    );
+    final book = FrameBook.fromJson({
+      'id': 'fixed-layout-percentage-images-test',
+      'provider': 'vps',
+      'library': 'books',
+      'rootPath': '/Books',
+      'path': '/Books/percentage-images.epub',
+      'fileName': 'percentage-images.epub',
+      'format': 'EPUB',
+      'shelf': 'books',
+      'size': bytes.length,
+    });
+    final archive = await FrameZipArchive.open(
+      source: _MemoryFileSource(bytes),
+      book: book,
+    );
+    try {
+      final epub = await const FrameEpubParser().parse(archive);
+      final loader = FrameEpubResourceLoader(archive: archive, book: epub);
+      final chapter = await loader.loadChapter(epub.spine.single);
+
+      tester.view.physicalSize = const Size(420, 620);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox.expand(
+              child: FrameEpubChapterView(
+                chapter: chapter,
+                resourceLoader: loader,
+                fixedLayout: true,
+                fixedLayoutImageFit: 'fit-page',
+                fixedLayoutAllowZoom: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final raster = find.byType(Image);
+      final svg = find.byType(SvgPicture);
+      expect(raster, findsOneWidget);
+      expect(svg, findsOneWidget);
+      expect(tester.getSize(raster).width, closeTo(210, 1));
+      expect(tester.getSize(raster).height, closeTo(155, 1));
+      expect(tester.getSize(svg).width, closeTo(105, 1));
+      expect(tester.getSize(svg).height, closeTo(248, 1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      loader.dispose();
     } finally {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();

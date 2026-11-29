@@ -3358,10 +3358,12 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
             : double.infinity)
         : 680.0;
     double? fixedDimension(String? value, {required double reference}) {
-      if (widget.fixedLayout && value?.trim().endsWith('%') == true) {
-        return null;
-      }
-      return _cssDimension(value, reference);
+      if (value == null) return null;
+      final usesPercentage = value.trim().endsWith('%');
+      return _cssDimension(
+        value,
+        usesPercentage ? reference : widget.fontSize,
+      );
     }
 
     final widthReference = widget.fixedLayout
@@ -3430,21 +3432,42 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
     XmlElement element, {
     bool block = false,
   }) {
-    double? dimension(String? value) {
-      if (widget.fixedLayout && value?.trim().endsWith('%') == true) {
-        return null;
-      }
-      return _cssDimension(value, widget.fontSize);
+    final pageSize = _fixedLayoutViewportSize;
+    final widthReference = widget.fixedLayout
+        ? pageSize?.width ?? widget.contentMaxWidth
+        : (block ? widget.contentMaxWidth : widget.fontSize * 2.4);
+    final heightReference =
+        widget.fixedLayout ? pageSize?.height ?? 680.0 : widthReference * 0.65;
+
+    double? dimension(
+      String? value, {
+      required double percentageReference,
+    }) {
+      if (value == null) return null;
+      final usesPercentage = value.trim().endsWith('%');
+      return _cssDimension(
+        value,
+        usesPercentage ? percentageReference : widget.fontSize,
+      );
     }
 
-    final pageSize = _fixedLayoutViewportSize;
-    final width = dimension(style['width']) ??
-        dimension(_attribute(element, 'width')) ??
-        (widget.fixedLayout
-            ? pageSize?.width ?? widget.contentMaxWidth
-            : (block ? widget.contentMaxWidth : widget.fontSize * 2.4));
-    final height = dimension(style['height']) ??
-        dimension(_attribute(element, 'height')) ??
+    final width = dimension(
+          style['width'],
+          percentageReference: widthReference,
+        ) ??
+        dimension(
+          _attribute(element, 'width'),
+          percentageReference: widthReference,
+        ) ??
+        widthReference;
+    final height = dimension(
+          style['height'],
+          percentageReference: heightReference,
+        ) ??
+        dimension(
+          _attribute(element, 'height'),
+          percentageReference: heightReference,
+        ) ??
         (widget.fixedLayout
             ? pageSize?.height ?? width * 0.65
             : (block ? width * 0.65 : widget.fontSize * 1.6));
