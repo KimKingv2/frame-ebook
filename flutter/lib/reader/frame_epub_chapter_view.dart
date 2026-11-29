@@ -3325,7 +3325,7 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
         return _imagePlaceholder('$alt（SVG 超過 8 MiB 讀取上限）');
       }
       final svgSize = _svgWidgetSize(style, element, block: block);
-      return _FrameEpubSvg(
+      final svg = _FrameEpubSvg(
         loader: widget.resourceLoader,
         resource: resource,
         maxBytes: widget.resourceLoader.maxSvgBytes,
@@ -3334,6 +3334,16 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
         alt: alt,
         onLayoutChanged: _handleImageLayoutChanged,
       );
+      // Fixed and explicitly sized SVG blocks sit in a stretch-aligned flow
+      // column. Align loosens the horizontal constraint so the resolved CSS
+      // width is not expanded to the full page width by the parent column.
+      if (block) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: svg,
+        );
+      }
+      return svg;
     }
     if (resource.kind != FrameEpubResourceKind.image) {
       return _imagePlaceholder(alt);
