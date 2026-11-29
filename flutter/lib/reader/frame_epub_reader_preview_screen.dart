@@ -641,8 +641,8 @@ class _FrameEpubReaderPreviewScreenState
 
     final index = session?.currentSpineIndex;
     final count = session?.epub?.spine.length ?? 0;
-    if (index == null || count <= 0) return 0;
-    if (session!.isFixedLayout) {
+    if (session == null || index == null || count <= 0) return 0;
+    if (session.isFixedLayout) {
       return session.fixedLayoutReadingProgressPercent;
     }
     return session.reflowableReadingProgressPercent(
