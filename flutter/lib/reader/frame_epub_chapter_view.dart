@@ -4428,14 +4428,18 @@ class _FrameEpubSvgState extends State<_FrameEpubSvg> {
           );
         }
         _reportLayoutChanged();
-        return SvgPicture.string(
-          snapshot.data!,
+        return SizedBox(
           width: widget.width,
           height: widget.height,
-          fit: BoxFit.contain,
-          alignment: Alignment.center,
-          clipBehavior: Clip.hardEdge,
-          semanticsLabel: widget.alt,
+          child: SvgPicture.string(
+            snapshot.data!,
+            width: widget.width,
+            height: widget.height,
+            fit: BoxFit.contain,
+            alignment: Alignment.center,
+            clipBehavior: Clip.hardEdge,
+            semanticsLabel: widget.alt,
+          ),
         );
       },
     );
