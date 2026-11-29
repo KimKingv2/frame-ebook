@@ -450,10 +450,11 @@ class _FrameEpubReaderPreviewScreenState
       return;
     }
     final fraction = chapterFraction.clamp(0.0, 1.0);
-    final percent = (((index + fraction) / count) * 100)
-        .round()
-        .clamp(0, 100)
-        .toInt();
+    final percent = session.isFixedLayout
+        ? session.fixedLayoutReadingProgressPercent
+        : session.reflowableReadingProgressPercent(
+            chapterFraction: fraction,
+          );
     _pendingCfi = cfi;
     _pendingPercent = percent;
     const savingMessage = '閱讀位置正在保存至雲端 D1……';
@@ -640,12 +641,13 @@ class _FrameEpubReaderPreviewScreenState
 
     final index = session?.currentSpineIndex;
     final count = session?.epub?.spine.length ?? 0;
-    if (index == null || count <= 0) return 0;
-    if (session!.isFixedLayout) {
+    if (session == null || index == null || count <= 0) return 0;
+    if (session.isFixedLayout) {
       return session.fixedLayoutReadingProgressPercent;
     }
-    final completedUnits = index + (chapterFraction ?? 0);
-    return ((completedUnits / count) * 100).round().clamp(0, 100).toInt();
+    return session.reflowableReadingProgressPercent(
+      chapterFraction: chapterFraction ?? 0,
+    );
   }
 
   double? _currentChapterFraction(FrameEpubReaderSession session) {
