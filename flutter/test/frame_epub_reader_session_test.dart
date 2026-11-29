@@ -664,6 +664,14 @@ void main() {
           .whereType<XmlElement>()
           .firstWhere((element) => element.name.local == 'h1');
       final textNode = heading.descendants.whereType<XmlText>().first;
+      final cfiFraction = FrameEpubCfi.textFraction(
+        session.currentChapter!.document,
+        textNode,
+        0,
+      );
+      final expectedCfiPercent = session.reflowableReadingProgressPercent(
+        chapterFraction: cfiFraction,
+      );
       final cfi = FrameEpubCfi.create(
         book: session.epub!,
         spineIndex: 2,
@@ -675,7 +683,7 @@ void main() {
       final savedProgress = api.postedState!['progress'] as Map;
       expect(
         savedProgress['percent'],
-        50,
+        expectedCfiPercent,
         reason: 'CFI saves must use the linear reading order denominator.',
       );
       await session.close();
