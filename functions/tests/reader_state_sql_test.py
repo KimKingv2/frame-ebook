@@ -138,3 +138,51 @@ class ReaderStateSqlTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+def test_stale_device_patch_preserves_newer_remote_siblings(self):
+        self.write_patch({
+            "progress": {
+                "percent": 12,
+                "index": 2,
+                "cfi": "remote-cfi",
+                "label": "Remote chapter",
+            },
+            "appearance": {
+                "theme": "night",
+                "fontScale": 1.25,
+                "lineHeight": 1.8,
+            },
+            "metadata": {
+                "title": "Remote title",
+                "author": "Remote author",
+                "pageCount": 360,
+            },
+        }, 1)
+
+        # A stale client updates only the progress percentage and title.
+        self.write_patch({
+            "progress": {"percent": 55},
+            "metadata": {"title": "Local title"},
+        }, 2)
+
+        raw = self.db.execute(
+            "SELECT state_json FROM reader_book_state WHERE user_id=? AND book_id=?",
+            ("user-1", "cloud:book-1"),
+        ).fetchone()[0]
+        self.assertEqual(json.loads(raw), {
+            "progress": {
+                "percent": 55,
+                "index": 2,
+                "cfi": "remote-cfi",
+                "label": "Remote chapter",
+            },
+            "appearance": {
+                "theme": "night",
+                "fontScale": 1.25,
+                "lineHeight": 1.8,
+            },
+            "metadata": {
+                "title": "Local title",
+                "author": "Remote author",
+                "pageCount": 360,
+            },
+        })

@@ -54,36 +54,79 @@ void main() {
       expect(uri.queryParameters['path'], '/電子書/測試 書籍.epub');
     });
 
-    test('merges progress and appearance instead of replacing old keys', () async {
+    test('sends field-level patches without overwriting newer device state', () async {
       api.getResponse = {
         'ok': true,
         'state': {
-          'progress': {'percent': 20, 'label': '第 1 章', 'cfi': 'saved-cfi', 'index': 1},
-          'appearance': {'theme': 'sepia', 'fontScale': '1.1'},
+          'progress': {
+            'percent': 20,
+            'label': '第 1 章',
+            'cfi': 'stale-cfi',
+            'index': 1,
+          },
+          'appearance': {
+            'theme': 'sepia',
+            'fontScale': '1.1',
+            'lineHeight': 1.6,
+          },
+          'metadata': {
+            'title': '舊標題',
+            'author': '遠端作者',
+            'language': 'zh-TW',
+            'pageCount': 320,
+          },
           'lastOpenedAt': 100,
         },
       };
+      await repository.loadState(book);
+
+      // A second device updates D1 after this device's initial read.
+      api.simulateRemoteUpdate({
+        'progress': {
+          'percent': 33,
+          'label': '另一台裝置的章節',
+          'cfi': 'remote-cfi',
+          'index': 3,
+        },
+        'appearance': {
+          'theme': 'night',
+          'fontScale': '1.25',
+          'lineHeight': 1.8,
+        },
+        'metadata': {
+          'title': '遠端標題',
+          'author': '遠端作者',
+          'language': 'zh-TW',
+          'pageCount': 360,
+        },
+      });
 
       final saved = await repository.saveState(
         book,
         progress: {'percent': 55, 'label': '第 4 章'},
-        appearance: {'theme': 'night'},
+        appearance: {'theme': 'paper'},
+        metadata: {'title': '本機標題'},
         lastOpenedAt: 200,
       );
 
-      final posted = api.lastPostBody!['state'] as Map<String, dynamic>;
-      final progress = posted['progress'] as Map<String, dynamic>;
-      final appearance = posted['appearance'] as Map<String, dynamic>;
-      expect(progress['percent'], 55);
-      expect(progress['cfi'], 'saved-cfi');
-      expect(progress['index'], 1);
-      expect(appearance['theme'], 'night');
-      expect(appearance['fontScale'], '1.1');
-      expect(posted['lastOpenedAt'], 200);
+      expect(api.lastPostBody!['state'], {
+        'progress': {'percent': 55, 'label': '第 4 章'},
+        'appearance': {'theme': 'paper'},
+        'metadata': {'title': '本機標題'},
+        'lastOpenedAt': 200,
+      });
       expect(saved.progress['percent'], 55);
+      expect(saved.progress['cfi'], 'remote-cfi');
+      expect(saved.progress['index'], 3);
+      expect(saved.appearance['theme'], 'paper');
+      expect(saved.appearance['fontScale'], '1.25');
+      expect(saved.appearance['lineHeight'], 1.8);
+      expect(saved.metadata['title'], '本機標題');
+      expect(saved.metadata['author'], '遠端作者');
+      expect(saved.metadata['pageCount'], 360);
     });
 
-    test('supplies required progress defaults for a first save', () async {
+    test('first progress save sends only fields supplied by the reader', () async {
       api.getResponse = {'ok': true, 'state': <String, dynamic>{}};
 
       await repository.saveState(
@@ -91,12 +134,9 @@ void main() {
         progress: {'cfi': 'first-cfi', 'percent': 3},
       );
 
-      final state = api.lastPostBody!['state'] as Map<String, dynamic>;
-      final progress = state['progress'] as Map<String, dynamic>;
-      expect(progress['percent'], 3);
-      expect(progress['label'], '尚未閱讀');
-      expect(progress['cfi'], 'first-cfi');
-      expect(progress['index'], isNull);
+      expect(api.lastPostBody!['state'], {
+        'progress': {'cfi': 'first-cfi', 'percent': 3},
+      });
     });
 
     test('loads, saves and deletes annotations through compatible endpoints', () async {
@@ -186,9 +226,36 @@ void main() {
   });
 }
 
+Map<String, dynamic> _applyMergePatch(
+  Map<String, dynamic> previous,
+  Map<String, dynamic> patch,
+) {
+  final result = Map<String, dynamic>.from(previous);
+  for (final entry in patch.entries) {
+    final value = entry.value;
+    if (value == null) {
+      result.remove(entry.key);
+    } else if (value is Map) {
+      final oldValue = result[entry.key];
+      result[entry.key] = _applyMergePatch(
+        oldValue is Map ? Map<String, dynamic>.from(oldValue) : {},
+        Map<String, dynamic>.from(value),
+      );
+    } else {
+      result[entry.key] = value;
+    }
+  }
+  return result;
+}
+
 class _FakeFrameApi implements FrameApiClient {
   Map<String, dynamic> getResponse = {'ok': true, 'state': <String, dynamic>{}};
   Map<String, dynamic> postResponse = {'ok': true};
+  Map<String, dynamic>? serverState;
+
+  void simulateRemoteUpdate(Map<String, dynamic> state) {
+    serverState = Map<String, dynamic>.from(state);
+  }
   String? lastGetPath;
   String? lastPostPath;
   String? lastDeletePath;
@@ -198,6 +265,13 @@ class _FakeFrameApi implements FrameApiClient {
   @override
   Future<Map<String, dynamic>> getJson(String path) async {
     lastGetPath = path;
+    if (Uri.parse(path).path == '/api/reading/state') {
+      serverState ??= Map<String, dynamic>.from(
+        (getResponse['state'] as Map?)?.cast<String, dynamic>() ??
+            <String, dynamic>{},
+      );
+      return {'ok': true, 'state': Map<String, dynamic>.from(serverState!)};
+    }
     return getResponse;
   }
 
@@ -208,6 +282,16 @@ class _FakeFrameApi implements FrameApiClient {
   ) async {
     lastPostPath = path;
     lastPostBody = body;
+    if (path == '/api/reading/state') {
+      serverState = _applyMergePatch(
+        serverState ?? <String, dynamic>{},
+        Map<String, dynamic>.from(body['state'] as Map),
+      );
+      return {
+        'ok': true,
+        'state': Map<String, dynamic>.from(serverState!),
+      };
+    }
     return postResponse;
   }
 

@@ -220,9 +220,23 @@ class FrameReaderRepository {
           metadata: metadata,
           lastOpenedAt: lastOpenedAt,
         );
+
+        final patch = <String, dynamic>{};
+        if (progress != null && progress.isNotEmpty) {
+          patch['progress'] = Map<String, dynamic>.from(progress);
+        }
+        if (appearance != null && appearance.isNotEmpty) {
+          patch['appearance'] = Map<String, dynamic>.from(appearance);
+        }
+        if (metadata != null && metadata.isNotEmpty) {
+          patch['metadata'] = Map<String, dynamic>.from(metadata);
+        }
+        if (lastOpenedAt != null) patch['lastOpenedAt'] = lastOpenedAt;
+        if (patch.isEmpty) return current;
+
         final response = await api.postJson('/api/reading/state', {
           'book': book.descriptor(),
-          'state': next.toJson(),
+          'state': patch,
         });
         final saved = FrameReaderState.fromJson(
           response['state'] is Map

@@ -3,6 +3,7 @@ import { getDeviceContext, getConfiguredSourceMap } from "../../../_lib/device-s
 import { resolveReaderBook } from "../../../_lib/reader-data.js";
 import {
   cleanReaderProgressPatch,
+  cleanReaderMetadataPatch,
   mergeReaderBookState
 } from "../../../_lib/reader-state.js";
 
@@ -16,7 +17,7 @@ function cleanState(input){
   }
   if(input.appearance){if(typeof input.appearance!=="object"||Array.isArray(input.appearance))throw new Error("閱讀外觀設定格式無效。");
     const appearance={};for(const [key,value] of Object.entries(input.appearance))if(PREFS.has(key))appearance[key]=typeof value==="string"?value.slice(0,64):value;output.appearance=appearance;}
-  if(input.metadata){const m=input.metadata;output.metadata={title:String(m.title||"").slice(0,240),author:String(m.author||"").slice(0,240),shelf:["books","comics"].includes(m.shelf)?m.shelf:undefined,manualTitle:!!m.manualTitle,manualAuthor:!!m.manualAuthor,language:String(m.language||"").slice(0,64),pageCount:Math.max(0,Math.min(1000000,Number(m.pageCount)||0))};}
+  if(Object.prototype.hasOwnProperty.call(input,"metadata"))output.metadata=cleanReaderMetadataPatch(input.metadata);
   if(input.lastOpenedAt!=null){const value=Number(input.lastOpenedAt);if(!Number.isSafeInteger(value)||value<0)throw new Error("最後閱讀時間無效。");output.lastOpenedAt=value;}
   return output;
 }
