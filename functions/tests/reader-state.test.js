@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   cleanReaderProgressPatch,
+  cleanReaderMetadataPatch,
   mergeReaderBookState
 } from "../_lib/reader-state.js";
 
@@ -72,8 +73,8 @@ test("keeps omitted progress fields out of a partial patch", () => {
   );
 });
 
-test("rejects invalid progress patches without changing existing data", () => {
-  assert.throws(() => cleanReaderProgressPatch({ index: 4 }), /百分比/);
+test("rejects empty or invalid progress patches without changing existing data", () => {
+  assert.throws(() => cleanReaderProgressPatch({}), /沒有可保存的欄位/);
   assert.throws(() => cleanReaderProgressPatch({ percent: 120 }), /數值/);
   assert.throws(() => cleanReaderProgressPatch({ percent: 10, index: -1 }), /索引/);
 });
