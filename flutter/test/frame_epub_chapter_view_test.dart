@@ -3420,6 +3420,9 @@ void main() {
       expect(svg, findsOneWidget);
       expect(tester.getSize(raster).width, closeTo(210, 1));
       expect(tester.getSize(raster).height, closeTo(155, 1));
+      final svgWidget = tester.widget<SvgPicture>(svg);
+      expect(svgWidget.width, closeTo(105, 1));
+      expect(svgWidget.height, closeTo(248, 1));
       expect(tester.getSize(svg).width, closeTo(105, 1));
       expect(tester.getSize(svg).height, closeTo(248, 1));
       expect(tester.takeException(), isNull);
