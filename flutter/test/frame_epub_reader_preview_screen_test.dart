@@ -306,6 +306,93 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'keeps Reader controls inside the desktop, tablet and compact viewport matrix',
+      (tester) async {
+    const viewports = [
+      Size(2560, 1440),
+      Size(1024, 768),
+      Size(820, 1180),
+      Size(560, 900),
+      Size(390, 844),
+    ];
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const actionKeys = [
+      ValueKey('reader-action-bookmark'),
+      ValueKey('reader-action-sidebar'),
+      ValueKey('reader-action-appearance'),
+      ValueKey('reader-action-fullscreen'),
+    ];
+
+    for (final viewport in viewports) {
+      tester.view.physicalSize = viewport;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FrameEpubReaderPreviewScreen(
+            book: _testBook(),
+            fileSource: _FailingFileSource(),
+            repository: FrameReaderRepository(_PreviewApi()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final compact = viewport.width <= 720;
+      expect(
+        find.byKey(
+          ValueKey(
+            compact ? 'reader-mobile-toolbar' : 'reader-desktop-toolbar',
+          ),
+        ),
+        findsOneWidget,
+        reason: 'Unexpected toolbar breakpoint at $viewport.',
+      );
+      expect(
+        find.byKey(
+          ValueKey(
+            compact ? 'reader-desktop-toolbar' : 'reader-mobile-toolbar',
+          ),
+        ),
+        findsNothing,
+      );
+
+      final workspace = tester.getRect(
+        find.byKey(const ValueKey('reader-workspace-root')),
+      );
+      expect(workspace.left, greaterThanOrEqualTo(0));
+      expect(workspace.right, lessThanOrEqualTo(viewport.width));
+      expect(workspace.width, lessThanOrEqualTo(viewport.width));
+
+      final expectedActionSize = compact ? 44.0 : 48.0;
+      final actionRects = actionKeys
+          .map((key) => tester.getRect(find.byKey(key)))
+          .toList();
+      for (final rect in actionRects) {
+        expect(rect.width, expectedActionSize);
+        expect(rect.height, expectedActionSize);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(viewport.width));
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.bottom, lessThanOrEqualTo(viewport.height));
+      }
+
+      final statusRect = tester.getRect(
+        find.byKey(const ValueKey('reader-status-line')),
+      );
+      expect(statusRect.left, greaterThanOrEqualTo(0));
+      expect(statusRect.right, lessThanOrEqualTo(viewport.width));
+      expect(statusRect.bottom, lessThanOrEqualTo(viewport.height));
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'Reader layout overflowed at $viewport.',
+      );
+    }
+  });
+
   testWidgets('restores the true immersive reading-only layout with rounded page',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
