@@ -4224,16 +4224,31 @@ void main() {
         );
       });
 
-      // The decoded-frame callback invalidates pagination and temporarily
-      // replaces the PageView with a measuring surface. Pump a bounded number
-      // of frames so a stuck spinner becomes an explicit test failure.
+      // The decoded-frame callback first schedules a post-frame reveal,
+      // then invalidates pagination. Wait for both the intrinsic image height
+      // and the rebuilt PageView instead of observing the 80px placeholder.
       final pageViewFinder = find.byType(PageView);
+      bool decodedImageAndPaginationReady() {
+        if (imageFinder.evaluate().isEmpty ||
+            pageViewFinder.evaluate().isEmpty) {
+          return false;
+        }
+        return (tester.getRect(imageFinder).height - 140).abs() < 1;
+      }
+
       for (var attempt = 0;
-          attempt < 30 && pageViewFinder.evaluate().isEmpty;
+          attempt < 40 && !decodedImageAndPaginationReady();
           attempt++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(pageViewFinder, findsOneWidget);
+      expect(
+        tester.getRect(imageFinder).height,
+        closeTo(140, 1),
+        reason: 'The decoded frame must replace the 80px loading placeholder.',
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
 
       final imageRect = tester.getRect(imageFinder);
       expect(imageRect.width, closeTo(60, 1));
