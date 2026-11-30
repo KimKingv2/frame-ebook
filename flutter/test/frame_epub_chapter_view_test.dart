@@ -4186,19 +4186,33 @@ void main() {
       // The target paragraph follows the pending image in the same spanning
       // cell, so the decoded image remains mounted on the active reader page.
       source.releaseBlockedRequest();
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 80));
-      });
-      await tester.pump();
       final imageFinder = find.byWidgetPredicate(
         (widget) => widget is Image && widget.semanticLabel == '分頁插圖',
       );
+      for (var attempt = 0;
+          attempt < 20 && imageFinder.evaluate().isEmpty;
+          attempt++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        });
+        await tester.pump(const Duration(milliseconds: 40));
+      }
       expect(imageFinder, findsOneWidget);
       final imageWidget = tester.widget<Image>(imageFinder);
       await tester.runAsync(() async {
         await precacheImage(imageWidget.image, tester.element(imageFinder));
       });
-      await tester.pumpAndSettle();
+
+      // The decoded-frame callback invalidates pagination and temporarily
+      // replaces the PageView with a measuring surface. Pump a bounded number
+      // of frames so a stuck spinner becomes an explicit test failure.
+      final pageViewFinder = find.byType(PageView);
+      for (var attempt = 0;
+          attempt < 30 && pageViewFinder.evaluate().isEmpty;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(pageViewFinder, findsOneWidget);
 
       final imageRect = tester.getRect(imageFinder);
       expect(imageRect.width, closeTo(60, 1));
