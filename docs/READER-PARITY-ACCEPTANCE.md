@@ -505,3 +505,17 @@ Legacy XHTML image width and height attributes are now resolved as fallback dime
 
 
 Explicitly sized block images are now wrapped in a loose-width alignment surface before entering stretch-aligned EPUB flow columns. This prevents the cell column from overriding the image's width and keeps its intrinsic aspect ratio available to rowspan measurement.
+
+
+## Resolve percentage-sized fixed-layout artwork against the page viewport · 2026-11-29
+
+Fixed-layout EPUB raster images and linked SVG images now resolve percentage
+width, height, max-width and max-height against the actual reader viewport.
+Absolute CSS units and font-relative dimensions continue to use their
+appropriate references. This prevents percentage dimensions from silently
+falling back to full-page image bounds.
+
+A fixed-layout fixture checks a 50% × 25% raster image and a 25% × 40% SVG at
+a controlled 420 × 620 viewport. The widget test asserts the resulting
+210 × 155 and 105 × 248 dimensions. This is a focused renderer regression,
+not full visual-parity acceptance.
