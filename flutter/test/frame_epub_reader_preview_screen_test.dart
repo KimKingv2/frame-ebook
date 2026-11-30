@@ -340,7 +340,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final compact = viewport.width <= 720;
+      // The legacy compact toolbar/action breakpoint is 820px.
+      final compact = viewport.width <= 820;
       expect(
         find.byKey(
           ValueKey(
