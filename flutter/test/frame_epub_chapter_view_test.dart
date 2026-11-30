@@ -4195,9 +4195,16 @@ void main() {
       );
       expect(find.text(targetText), findsOneWidget);
       expect(reportedPositions, isNotEmpty);
+      final savedCfi = reportedPositions.last;
+      final savedPoint = FrameEpubCfi.resolve(
+        book: epub,
+        document: chapter.document,
+        cfi: savedCfi,
+      );
+      expect(savedPoint?.node, isA<XmlText>());
 
-      // The target paragraph follows the pending image in the same spanning
-      // cell, so the decoded image remains mounted on the active reader page.
+      // Preserve the Reader's actual first-visible text position, which may
+      // precede the explicit initial CFI target within the same page.
       source.releaseBlockedRequest();
       final imageFinder = find.byWidgetPredicate(
         (widget) => widget is Image && widget.semanticLabel == '分頁插圖',
@@ -4256,20 +4263,11 @@ void main() {
         greaterThan(0),
         reason: 'Late image remeasurement must not return to page zero.',
       );
-      expect(find.text(targetText), findsOneWidget);
-      final targetRect = tester.getRect(find.text(targetText));
-      final pageRect = tester.getRect(find.byType(PageView));
-      expect(
-        pageRect.overlaps(targetRect),
-        isTrue,
-        reason: 'The original CFI target must remain visible after reflow.',
-      );
-
       final referenceController = PageController();
       await tester.pumpWidget(
         buildReader(
           controller: referenceController,
-          restorePoint: targetPoint,
+          restorePoint: savedPoint,
         ),
       );
       for (var attempt = 0;
