@@ -66,11 +66,12 @@ class _GatedMemoryFileSource extends _MemoryFileSource {
   Completer<void>? _blocked;
   Completer<void>? _release;
 
-  Future<void> holdNextRequest() {
+  bool get isRequestBlocked => _blocked?.isCompleted ?? false;
+
+  void holdNextRequest() {
     _blocked = Completer<void>();
     _release = Completer<void>();
     _holdNextRequest = true;
-    return _blocked!.future;
   }
 
   void releaseBlockedRequest() {
@@ -4158,14 +4159,23 @@ void main() {
       // Arm the gate only after the ZIP directory, OPF and chapter XHTML
       // have been read. The next source request is now the embedded image,
       // not metadata required to construct the chapter.
-      final imageRequestStarted = source.holdNextRequest();
+      source.holdNextRequest();
       await tester.pumpWidget(
         buildReader(
           controller: pageController,
           restorePoint: targetPoint,
         ),
       );
-      await imageRequestStarted.timeout(const Duration(seconds: 5));
+      for (var attempt = 0;
+          attempt < 30 && !source.isRequestBlocked;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(
+        source.isRequestBlocked,
+        isTrue,
+        reason: 'The embedded image must issue a Range read while held.',
+      );
 
       // Keep the image Range response blocked while the reader measures the
       // placeholder and restores the target CFI beyond the first page.
