@@ -4055,20 +4055,33 @@ void main() {
   testWidgets(
       'preserves the current CFI when a late image changes paginated height',
       (tester) async {
-    final longText = List.filled(
-      180,
-      '圖片解碼後重新分頁時，閱讀位置必須停留在相同的 EPUB 文字節點與位移。',
+    final prefix = List.filled(
+      42,
+      '圖片尚未完成解碼時，分頁位置也必須維持穩定。每段文字都用來增加前置頁面。',
     ).join();
+    const targetText = '圖片解碼後仍須停留在這段表格文字。';
+    const table = '''
+      <table border="1" style="width:100%">
+        <tbody>
+          <tr>
+            <td rowspan="2">
+              <p>跨列儲存格上方文字</p>
+              <img src="../Images/tall.png" alt="分頁插圖"
+                width="60" style="display:block"/>
+              <p id="image-page-target">$targetText</p>
+            </td>
+            <td><p>延遲圖片測試第一列</p></td>
+          </tr>
+          <tr>
+            <td><p>延遲圖片測試第二列</p></td>
+          </tr>
+        </tbody>
+      </table>
+    ''';
     final bytes = _fixture(
+      additionalIntroText: prefix,
+      additionalTableMarkup: table,
       includeInlineImage: true,
-      additionalParagraphMarkup: '''
-        <p>分頁圖片載入測試</p>
-        <p>
-          <img src="../Images/tall.png" alt="分頁插圖"
-            width="60" style="display:block"/>
-        </p>
-        <p>$longText</p>
-      ''',
     );
     final book = FrameBook.fromJson({
       'id': 'chapter-paginated-late-image-restore-test',
@@ -4092,6 +4105,26 @@ void main() {
       final epub = await const FrameEpubParser().parse(archive);
       final loader = FrameEpubResourceLoader(archive: archive, book: epub);
       final chapter = await loader.loadChapter(epub.spine.single);
+      final targetElement = chapter.document.descendants
+          .whereType<XmlElement>()
+          .firstWhere(
+            (element) => element.getAttribute('id') == 'image-page-target',
+          );
+      final targetTextNode = targetElement.children.whereType<XmlText>().single;
+      expect(targetTextNode.value, targetText);
+      final targetCfi = FrameEpubCfi.create(
+        book: epub,
+        spineIndex: 0,
+        textNode: targetTextNode,
+        offset: 3,
+      );
+      expect(targetCfi, isNotNull);
+      final targetPoint = FrameEpubCfi.resolve(
+        book: epub,
+        document: chapter.document,
+        cfi: targetCfi!,
+      );
+      expect(targetPoint?.node, same(targetTextNode));
 
       Widget buildReader({
         required PageController controller,
@@ -4117,45 +4150,41 @@ void main() {
             ),
           );
 
-      tester.view.physicalSize = const Size(420, 260);
+      tester.view.physicalSize = const Size(420, 560);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final imageRequestStarted = source.holdNextRequest();
-      await tester.pumpWidget(buildReader(controller: pageController));
+      await tester.pumpWidget(
+        buildReader(
+          controller: pageController,
+          restorePoint: targetPoint,
+        ),
+      );
       await imageRequestStarted.timeout(const Duration(seconds: 3));
 
-      // The image Range read is held. Let placeholder geometry finish
-      // pagination without waiting for the animated loading indicator.
+      // Keep the image Range response blocked while the reader measures the
+      // placeholder and restores the target CFI beyond the first page.
       for (var attempt = 0;
           attempt < 24 &&
               (!pageController.hasClients ||
-                  pageController.position.maxScrollExtent <= 0);
+                  pageController.page == null ||
+                  !find.text(targetText).evaluate().isNotEmpty);
           attempt++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(pageController.hasClients, isTrue);
-      final placeholderPageCount =
-          (pageController.position.maxScrollExtent /
-                  pageController.position.viewportDimension)
-              .round() +
-          1;
-      expect(placeholderPageCount, greaterThan(4));
-
-      pageController.jumpToPage(3);
-      await tester.pump(const Duration(milliseconds: 80));
-      expect(reportedPositions, isNotEmpty);
-      final savedCfi = reportedPositions.last;
-      final savedPoint = FrameEpubCfi.resolve(
-        book: epub,
-        document: chapter.document,
-        cfi: savedCfi,
+      expect(
+        pageController.page,
+        greaterThan(0),
+        reason: 'The target CFI must be restored beyond the first page.',
       );
-      expect(savedPoint?.node, isA<XmlText>());
+      expect(find.text(targetText), findsOneWidget);
+      expect(reportedPositions, isNotEmpty);
 
-      // Allow the ZIP Range response and image decoder to finish. The reader
-      // must invalidate page measurements before revealing the 140px image.
+      // The target paragraph follows the pending image in the same spanning
+      // cell, so the decoded image remains mounted on the active reader page.
       source.releaseBlockedRequest();
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -4180,19 +4209,27 @@ void main() {
         greaterThan(0),
         reason: 'Late image remeasurement must not return to page zero.',
       );
+      expect(find.text(targetText), findsOneWidget);
+      final targetRect = tester.getRect(find.text(targetText));
+      final pageRect = tester.getRect(find.byType(PageView));
+      expect(
+        pageRect.overlaps(targetRect),
+        isTrue,
+        reason: 'The original CFI target must remain visible after reflow.',
+      );
 
       final referenceController = PageController();
       await tester.pumpWidget(
         buildReader(
           controller: referenceController,
-          restorePoint: savedPoint,
+          restorePoint: targetPoint,
         ),
       );
       await tester.pumpAndSettle();
       expect(
         referenceController.page!.round(),
         restoredPage,
-        reason: 'The restored CFI must resolve to the same page after reflow.',
+        reason: 'A fresh restore from the same CFI must land on the same page.',
       );
       expect(tester.takeException(), isNull);
 
