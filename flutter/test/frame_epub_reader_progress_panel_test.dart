@@ -94,6 +94,17 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('reader-progress-panel'))).width,
       370,
     );
+    final previousButton = tester.getRect(
+      find.byKey(const ValueKey('reader-page-turn-previous')),
+    );
+    final nextButton = tester.getRect(
+      find.byKey(const ValueKey('reader-page-turn-next')),
+    );
+    final progressPanel = tester.getRect(
+      find.byKey(const ValueKey('reader-progress-panel-padding')),
+    );
+    expect(previousButton.bottom, nextButton.bottom);
+    expect(progressPanel.top - previousButton.bottom, 10);
     expect(tester.takeException(), isNull);
   });
 

@@ -159,7 +159,7 @@ class FrameEpubReaderProgressPanel extends StatelessWidget {
                         Expanded(child: pageButton(previous: false)),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     _progressPanel(compact: true),
                   ],
                 )
