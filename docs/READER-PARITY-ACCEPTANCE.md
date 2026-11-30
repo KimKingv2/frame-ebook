@@ -548,3 +548,16 @@ active page with a fresh reader restored from the same CFI.
 This covers the tested image-load transition and CFI restoration path. It is
 automated widget evidence, not a substitute for browser/device performance
 or screenshot acceptance.
+
+
+## Extend responsive Reader geometry smoke coverage · 2026-11-30
+
+The Reader Preview widget suite now exercises the legacy toolbar breakpoint
+and viewport containment at 2560 × 1440, 1024 × 768, 820 × 1180,
+560 × 900 and 390 × 844 with device-pixel ratio 1. The regression checks
+desktop versus compact toolbar selection, 48 px versus 44 px action targets,
+all four action bounds, workspace containment, status-line bounds and the
+absence of Flutter layout exceptions.
+
+This is responsive geometry and overflow coverage. It does not replace the
+required same-state legacy/Flutter screenshot pairs or image-diff review.
