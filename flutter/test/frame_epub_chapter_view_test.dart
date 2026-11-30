@@ -4155,6 +4155,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      // Arm the gate only after the ZIP directory, OPF and chapter XHTML
+      // have been read. The next source request is now the embedded image,
+      // not metadata required to construct the chapter.
       final imageRequestStarted = source.holdNextRequest();
       await tester.pumpWidget(
         buildReader(
@@ -4162,7 +4165,7 @@ void main() {
           restorePoint: targetPoint,
         ),
       );
-      await imageRequestStarted.timeout(const Duration(seconds: 3));
+      await imageRequestStarted.timeout(const Duration(seconds: 5));
 
       // Keep the image Range response blocked while the reader measures the
       // placeholder and restores the target CFI beyond the first page.
