@@ -539,10 +539,11 @@ browser/device screenshot acceptance.
 
 A controlled Range-backed widget fixture now holds the original EPUB image
 request while the paginated reader measures the loading placeholder and
-navigates to a later page. After saving that page's CFI, the test releases the
-Range response, decodes the real 60 × 140 px image and lets the renderer
-remeasure pagination. The active page is then compared with a fresh reader
-restored from the saved CFI under the final image geometry.
+restores a target CFI beyond the first page. The image and target text live in
+the same row-spanning cell, keeping the delayed image mounted on the active
+page. After the Range response is released, the test decodes the real
+60 × 140 px image, lets the renderer remeasure pagination, and compares the
+active page with a fresh reader restored from the same CFI.
 
 This covers the tested image-load transition and CFI restoration path. It is
 automated widget evidence, not a substitute for browser/device performance
