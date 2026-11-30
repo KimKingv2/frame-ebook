@@ -533,3 +533,18 @@ both adjacent rows.
 This closes the specific SVG/table remeasurement fixture gap for the tested
 resource path. It does not establish full HTML table conformance or replace
 browser/device screenshot acceptance.
+
+
+## Preserve CFI through late-image remeasurement in paginated EPUB · 2026-11-30
+
+A controlled Range-backed widget fixture now holds the original EPUB image
+request while the paginated reader measures the loading placeholder and
+restores a target CFI beyond the first page. The image and target text live in
+the same row-spanning cell, keeping the delayed image mounted on the active
+page. After the Range response is released, the test decodes the real
+60 × 140 px image, lets the renderer remeasure pagination, and compares the
+active page with a fresh reader restored from the same CFI.
+
+This covers the tested image-load transition and CFI restoration path. It is
+automated widget evidence, not a substitute for browser/device performance
+or screenshot acceptance.

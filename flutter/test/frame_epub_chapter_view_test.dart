@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -55,6 +56,37 @@ class _MemoryFileSource implements FrameFileSource {
       onClose: () {},
       requestedRange: range,
     );
+  }
+}
+
+class _GatedMemoryFileSource extends _MemoryFileSource {
+  _GatedMemoryFileSource(Uint8List bytes) : super(bytes);
+
+  bool _holdNextRequest = false;
+  Completer<void>? _blocked;
+  Completer<void>? _release;
+
+  bool get isRequestBlocked => _blocked?.isCompleted ?? false;
+
+  void holdNextRequest() {
+    _blocked = Completer<void>();
+    _release = Completer<void>();
+    _holdNextRequest = true;
+  }
+
+  void releaseBlockedRequest() {
+    final release = _release;
+    if (release != null && !release.isCompleted) release.complete();
+  }
+
+  @override
+  Future<FrameFileResponse> open(FrameFileRequest request) async {
+    if (_holdNextRequest) {
+      _holdNextRequest = false;
+      _blocked!.complete();
+      await _release!.future;
+    }
+    return super.open(request);
   }
 }
 
@@ -4014,6 +4046,254 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
     } finally {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      pageController.dispose();
+      await archive.close();
+    }
+  });
+
+  testWidgets(
+      'preserves the current CFI when a late image changes paginated height',
+      (tester) async {
+    final prefix = List.filled(
+      42,
+      '圖片尚未完成解碼時，分頁位置也必須維持穩定。每段文字都用來增加前置頁面。',
+    ).join();
+    const targetText = '圖片解碼後仍須停留在這段表格文字。';
+    const table = '''
+      <table border="1" style="width:100%">
+        <tbody>
+          <tr>
+            <td rowspan="2">
+              <p>跨列儲存格上方文字</p>
+              <img src="../Images/tall.png" alt="分頁插圖"
+                width="60" style="display:block"/>
+              <p id="image-page-target">$targetText</p>
+            </td>
+            <td><p>延遲圖片測試第一列</p></td>
+          </tr>
+          <tr>
+            <td><p>延遲圖片測試第二列</p></td>
+          </tr>
+        </tbody>
+      </table>
+    ''';
+    final bytes = _fixture(
+      additionalIntroText: prefix,
+      additionalTableMarkup: table,
+      includeInlineImage: true,
+    );
+    final book = FrameBook.fromJson({
+      'id': 'chapter-paginated-late-image-restore-test',
+      'provider': 'vps',
+      'library': 'books',
+      'rootPath': '/Books',
+      'path': '/Books/paginated-late-image.epub',
+      'fileName': 'paginated-late-image.epub',
+      'format': 'EPUB',
+      'shelf': 'books',
+      'size': bytes.length,
+    });
+    final source = _GatedMemoryFileSource(bytes);
+    final archive = await FrameZipArchive.open(
+      source: source,
+      book: book,
+    );
+    final pageController = PageController();
+    final reportedPositions = <String>[];
+    try {
+      final epub = await const FrameEpubParser().parse(archive);
+      final loader = FrameEpubResourceLoader(archive: archive, book: epub);
+      final chapter = await loader.loadChapter(epub.spine.single);
+      final targetElement = chapter.document.descendants
+          .whereType<XmlElement>()
+          .firstWhere(
+            (element) => element.getAttribute('id') == 'image-page-target',
+          );
+      final targetTextNode = targetElement.children.whereType<XmlText>().single;
+      expect(targetTextNode.value, targetText);
+      final targetCfi = FrameEpubCfi.create(
+        book: epub,
+        spineIndex: 0,
+        textNode: targetTextNode,
+        offset: 3,
+      );
+      expect(targetCfi, isNotNull);
+      final targetPoint = FrameEpubCfi.resolve(
+        book: epub,
+        document: chapter.document,
+        cfi: targetCfi!,
+      );
+      expect(targetPoint?.node, same(targetTextNode));
+
+      Widget buildReader({
+        required PageController controller,
+        FrameEpubCfiLocation? restorePoint,
+      }) =>
+          MaterialApp(
+            home: Scaffold(
+              body: FrameEpubChapterView(
+                chapter: chapter,
+                resourceLoader: loader,
+                paginated: true,
+                pageController: controller,
+                contentMaxWidth: 380,
+                initialTextNode: restorePoint?.node is XmlText
+                    ? restorePoint!.node as XmlText
+                    : null,
+                initialTextOffset:
+                    restorePoint?.node is XmlText ? restorePoint!.offset : null,
+                initialScrollFraction: restorePoint == null ? null : 0,
+                restoreRevision: restorePoint == null ? 0 : 1,
+                onReadingPosition: (cfi, _) => reportedPositions.add(cfi),
+              ),
+            ),
+          );
+
+      tester.view.physicalSize = const Size(420, 560);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Arm the gate only after the ZIP directory, OPF and chapter XHTML
+      // have been read. The next source request is now the embedded image,
+      // not metadata required to construct the chapter.
+      source.holdNextRequest();
+      await tester.pumpWidget(
+        buildReader(
+          controller: pageController,
+          restorePoint: targetPoint,
+        ),
+      );
+      for (var attempt = 0;
+          attempt < 30 && !source.isRequestBlocked;
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(
+        source.isRequestBlocked,
+        isTrue,
+        reason: 'The embedded image must issue a Range read while held.',
+      );
+
+      // Keep the image Range response blocked while the reader measures the
+      // placeholder and restores the target CFI beyond the first page.
+      for (var attempt = 0;
+          attempt < 24 &&
+              (!pageController.hasClients ||
+                  pageController.page == null ||
+                  !find.text(targetText).evaluate().isNotEmpty);
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(pageController.hasClients, isTrue);
+      expect(
+        pageController.page,
+        greaterThan(0),
+        reason: 'The target CFI must be restored beyond the first page.',
+      );
+      expect(find.text(targetText), findsOneWidget);
+      expect(reportedPositions, isNotEmpty);
+      final savedCfi = reportedPositions.last;
+      final savedPoint = FrameEpubCfi.resolve(
+        book: epub,
+        document: chapter.document,
+        cfi: savedCfi,
+      );
+      expect(savedPoint?.node, isA<XmlText>());
+
+      // Preserve the Reader's actual first-visible text position, which may
+      // precede the explicit initial CFI target within the same page.
+      source.releaseBlockedRequest();
+      final imageFinder = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == '分頁插圖',
+        skipOffstage: false,
+      );
+      for (var attempt = 0;
+          attempt < 20 && imageFinder.evaluate().isEmpty;
+          attempt++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        });
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      expect(imageFinder, findsOneWidget);
+      final imageWidget = tester.widget<Image>(imageFinder);
+      await tester.runAsync(() async {
+        await precacheImage(
+          imageWidget.image,
+          tester.element(imageFinder),
+        ).timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => throw TimeoutException(
+            'The embedded EPUB image did not decode within five seconds.',
+          ),
+        );
+      });
+
+      // The decoded-frame callback first reveals the intrinsic 140px image,
+      // then invalidates pagination and temporarily replaces the lazy PageView
+      // with an Offstage measurement surface. Record the real image height in
+      // that phase; after PageView returns, an off-page image may be unmounted.
+      final pageViewFinder = find.byType(PageView);
+      var decodedImageHeightObserved = false;
+      for (var attempt = 0;
+          attempt < 40 &&
+              (!decodedImageHeightObserved ||
+                  pageViewFinder.evaluate().isEmpty);
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (imageFinder.evaluate().isNotEmpty &&
+            (tester.getRect(imageFinder).height - 140).abs() < 1) {
+          decodedImageHeightObserved = true;
+        }
+      }
+      expect(
+        decodedImageHeightObserved,
+        isTrue,
+        reason: 'The Offstage measurement must observe the decoded 140px image.',
+      );
+      expect(pageViewFinder, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      final restoredPage = pageController.page!.round();
+      expect(
+        restoredPage,
+        greaterThan(0),
+        reason: 'Late image remeasurement must not return to page zero.',
+      );
+      final referenceController = PageController();
+      await tester.pumpWidget(
+        buildReader(
+          controller: referenceController,
+          restorePoint: savedPoint,
+        ),
+      );
+      for (var attempt = 0;
+          attempt < 12 &&
+              (!referenceController.hasClients ||
+                  referenceController.page == null);
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // Allow the post-frame CFI restore callback and its follow-up frame to
+      // apply without relying on pumpAndSettle for any ongoing animations.
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(PageView), findsOneWidget);
+      expect(
+        referenceController.page!.round(),
+        restoredPage,
+        reason: 'A fresh restore from the same CFI must land on the same page.',
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      referenceController.dispose();
+      loader.dispose();
+    } finally {
+      source.releaseBlockedRequest();
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
       pageController.dispose();
