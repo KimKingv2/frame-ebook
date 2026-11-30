@@ -4213,7 +4213,15 @@ void main() {
       expect(imageFinder, findsOneWidget);
       final imageWidget = tester.widget<Image>(imageFinder);
       await tester.runAsync(() async {
-        await precacheImage(imageWidget.image, tester.element(imageFinder));
+        await precacheImage(
+          imageWidget.image,
+          tester.element(imageFinder),
+        ).timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => throw TimeoutException(
+            'The embedded EPUB image did not decode within five seconds.',
+          ),
+        );
       });
 
       // The decoded-frame callback invalidates pagination and temporarily
@@ -4252,7 +4260,18 @@ void main() {
           restorePoint: targetPoint,
         ),
       );
-      await tester.pumpAndSettle();
+      for (var attempt = 0;
+          attempt < 12 &&
+              (!referenceController.hasClients ||
+                  referenceController.page == null);
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // Allow the post-frame CFI restore callback and its follow-up frame to
+      // apply without relying on pumpAndSettle for any ongoing animations.
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(PageView), findsOneWidget);
       expect(
         referenceController.page!.round(),
         restoredPage,
