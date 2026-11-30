@@ -206,6 +206,37 @@ class FrameEpubReaderSession extends ChangeNotifier {
     return ((completed * 100) ~/ total).clamp(0, 99).toInt();
   }
 
+  /// Whole-book progress for reflowable EPUBs, measured against the
+  /// publication's normal linear reading order.
+  ///
+  /// Auxiliary spine entries marked linear="no" do not dilute progress. If
+  /// one is opened directly from a TOC link, it is positioned at the boundary
+  /// after the linear entries that precede it.
+  int reflowableReadingProgressPercent({
+    required double chapterFraction,
+  }) {
+    final epub = _epub;
+    final activeIndex = _currentSpineIndex;
+    if (epub == null || activeIndex == null || epub.spine.isEmpty) return 0;
+
+    final linearIndices = linearSpineIndices;
+    final readingIndices = linearIndices.isEmpty
+        ? List<int>.generate(epub.spine.length, (index) => index)
+        : linearIndices;
+    final activePosition = readingIndices.indexOf(activeIndex);
+    final fraction = chapterFraction.isFinite
+        ? chapterFraction.clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    final completedUnits = activePosition >= 0
+        ? activePosition + fraction
+        : readingIndices.where((index) => index < activeIndex).length.toDouble();
+
+    return ((completedUnits / readingIndices.length) * 100)
+        .round()
+        .clamp(0, 100)
+        .toInt();
+  }
+
   String get currentChapterLabel {
     final index = _currentSpineIndex;
     final epub = _epub;
@@ -349,16 +380,14 @@ class FrameEpubReaderSession extends ChangeNotifier {
     _restoredCfiLocation = location;
     notifyListeners();
 
-    final count = epub.spine.length;
     final fraction = FrameEpubCfi.textFraction(
       chapter.document,
       location.node,
       location.offset,
     );
-    final percent = (((spineIndex + fraction) / count) * 100)
-        .round()
-        .clamp(0, 100)
-        .toInt();
+    final percent = isFixedLayout
+        ? fixedLayoutReadingProgressPercent
+        : reflowableReadingProgressPercent(chapterFraction: fraction);
     await _queueProgressSave(
       index: spineIndex,
       label: currentChapterLabel,

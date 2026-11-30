@@ -603,12 +603,14 @@ void main() {
       await session.close();
     });
 
-    test('skips linear=no spine items in normal reading order', () async {
+    test('skips linear=no spine items in normal reading order and progress',
+        () async {
       final fixture = _zipFixture(includeNonLinearSpineItem: true);
+      final api = _FakeApi();
       final session = FrameEpubReaderSession(
         book: _book(fixture.length),
         fileSource: _MemoryFrameFileSource(fixture),
-        repository: FrameReaderRepository(_FakeApi()),
+        repository: FrameReaderRepository(api),
       );
 
       await session.open();
@@ -616,6 +618,10 @@ void main() {
       expect(session.canGoPrevious, isFalse);
       expect(session.canGoNext, isTrue);
       expect(session.chapterProgressPercent, 0);
+      expect(
+        session.reflowableReadingProgressPercent(chapterFraction: 0.5),
+        25,
+      );
 
       expect(await session.goToNextChapter(), isTrue);
       expect(session.currentSpineIndex, 2);
@@ -624,13 +630,16 @@ void main() {
         'OPS/Text/chapter-two.xhtml',
       );
       expect(session.chapterProgressPercent, 50);
+      expect(
+        session.reflowableReadingProgressPercent(chapterFraction: 0.5),
+        75,
+      );
       expect(session.canGoPrevious, isTrue);
       expect(session.canGoNext, isFalse);
 
+      // The non-linear appendix remains directly reachable from the TOC.
       expect(await session.goToPreviousChapter(), isTrue);
       expect(session.currentSpineIndex, 0);
-
-      // The non-linear appendix remains directly reachable from the TOC.
       final appendixEntry = session.toc[2];
       expect(session.canNavigateTocEntry(appendixEntry), isTrue);
       expect(await session.goToTocEntry(appendixEntry), isTrue);
@@ -640,11 +649,43 @@ void main() {
         'OPS/Text/appendix.xhtml',
       );
       expect(session.chapterProgressPercent, 50);
+      expect(
+        session.reflowableReadingProgressPercent(chapterFraction: 0.9),
+        50,
+        reason: 'An auxiliary chapter must not change normal reading progress.',
+      );
       expect(session.canGoPrevious, isTrue);
       expect(session.canGoNext, isTrue);
 
       expect(await session.goToNextChapter(), isTrue);
       expect(session.currentSpineIndex, 2);
+
+      final heading = session.currentChapter!.document.descendants
+          .whereType<XmlElement>()
+          .firstWhere((element) => element.name.local == 'h1');
+      final textNode = heading.descendants.whereType<XmlText>().first;
+      final cfiFraction = FrameEpubCfi.textFraction(
+        session.currentChapter!.document,
+        textNode,
+        0,
+      );
+      final expectedCfiPercent = session.reflowableReadingProgressPercent(
+        chapterFraction: cfiFraction,
+      );
+      final cfi = FrameEpubCfi.create(
+        book: session.epub!,
+        spineIndex: 2,
+        textNode: textNode,
+        offset: 0,
+      );
+      expect(cfi, isNotNull);
+      expect(await session.goToCfi(cfi!), isTrue);
+      final savedProgress = api.postedState!['progress'] as Map;
+      expect(
+        savedProgress['percent'],
+        expectedCfiPercent,
+        reason: 'CFI saves must use the linear reading order denominator.',
+      );
       await session.close();
     });
 
