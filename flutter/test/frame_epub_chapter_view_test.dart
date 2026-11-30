@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -55,6 +56,36 @@ class _MemoryFileSource implements FrameFileSource {
       onClose: () {},
       requestedRange: range,
     );
+  }
+}
+
+class _GatedMemoryFileSource extends _MemoryFileSource {
+  _GatedMemoryFileSource(Uint8List bytes) : super(bytes);
+
+  bool _holdNextRequest = false;
+  Completer<void>? _blocked;
+  Completer<void>? _release;
+
+  Future<void> holdNextRequest() {
+    _blocked = Completer<void>();
+    _release = Completer<void>();
+    _holdNextRequest = true;
+    return _blocked!.future;
+  }
+
+  void releaseBlockedRequest() {
+    final release = _release;
+    if (release != null && !release.isCompleted) release.complete();
+  }
+
+  @override
+  Future<FrameFileResponse> open(FrameFileRequest request) async {
+    if (_holdNextRequest) {
+      _holdNextRequest = false;
+      _blocked!.complete();
+      await _release!.future;
+    }
+    return super.open(request);
   }
 }
 
@@ -4014,6 +4045,162 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
     } finally {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      pageController.dispose();
+      await archive.close();
+    }
+  });
+
+  testWidgets(
+      'preserves the current CFI when a late image changes paginated height',
+      (tester) async {
+    final longText = List.filled(
+      180,
+      '圖片解碼後重新分頁時，閱讀位置必須停留在相同的 EPUB 文字節點與位移。',
+    ).join();
+    final bytes = _fixture(
+      includeInlineImage: true,
+      additionalParagraphMarkup: '''
+        <p>分頁圖片載入測試</p>
+        <p>
+          <img src="../Images/tall.png" alt="分頁插圖"
+            width="60" style="display:block"/>
+        </p>
+        <p>$longText</p>
+      ''',
+    );
+    final book = FrameBook.fromJson({
+      'id': 'chapter-paginated-late-image-restore-test',
+      'provider': 'vps',
+      'library': 'books',
+      'rootPath': '/Books',
+      'path': '/Books/paginated-late-image.epub',
+      'fileName': 'paginated-late-image.epub',
+      'format': 'EPUB',
+      'shelf': 'books',
+      'size': bytes.length,
+    });
+    final source = _GatedMemoryFileSource(bytes);
+    final archive = await FrameZipArchive.open(
+      source: source,
+      book: book,
+    );
+    final pageController = PageController();
+    final reportedPositions = <String>[];
+    try {
+      final epub = await const FrameEpubParser().parse(archive);
+      final loader = FrameEpubResourceLoader(archive: archive, book: epub);
+      final chapter = await loader.loadChapter(epub.spine.single);
+
+      Widget buildReader({
+        required PageController controller,
+        FrameEpubCfiLocation? restorePoint,
+      }) =>
+          MaterialApp(
+            home: Scaffold(
+              body: FrameEpubChapterView(
+                chapter: chapter,
+                resourceLoader: loader,
+                paginated: true,
+                pageController: controller,
+                contentMaxWidth: 380,
+                initialTextNode: restorePoint?.node is XmlText
+                    ? restorePoint!.node as XmlText
+                    : null,
+                initialTextOffset:
+                    restorePoint?.node is XmlText ? restorePoint!.offset : null,
+                initialScrollFraction: restorePoint == null ? null : 0,
+                restoreRevision: restorePoint == null ? 0 : 1,
+                onReadingPosition: (cfi, _) => reportedPositions.add(cfi),
+              ),
+            ),
+          );
+
+      tester.view.physicalSize = const Size(420, 260);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final imageRequestStarted = source.holdNextRequest();
+      await tester.pumpWidget(buildReader(controller: pageController));
+      await imageRequestStarted.timeout(const Duration(seconds: 3));
+
+      // The image Range read is held. Let placeholder geometry finish
+      // pagination without waiting for the animated loading indicator.
+      for (var attempt = 0;
+          attempt < 24 &&
+              (!pageController.hasClients ||
+                  pageController.position.maxScrollExtent <= 0);
+          attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(pageController.hasClients, isTrue);
+      final placeholderPageCount =
+          (pageController.position.maxScrollExtent /
+                  pageController.position.viewportDimension)
+              .round() +
+          1;
+      expect(placeholderPageCount, greaterThan(4));
+
+      pageController.jumpToPage(3);
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(reportedPositions, isNotEmpty);
+      final savedCfi = reportedPositions.last;
+      final savedPoint = FrameEpubCfi.resolve(
+        book: epub,
+        document: chapter.document,
+        cfi: savedCfi,
+      );
+      expect(savedPoint?.node, isA<XmlText>());
+
+      // Allow the ZIP Range response and image decoder to finish. The reader
+      // must invalidate page measurements before revealing the 140px image.
+      source.releaseBlockedRequest();
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      });
+      await tester.pump();
+      final imageFinder = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.semanticLabel == '分頁插圖',
+      );
+      expect(imageFinder, findsOneWidget);
+      final imageWidget = tester.widget<Image>(imageFinder);
+      await tester.runAsync(() async {
+        await precacheImage(imageWidget.image, tester.element(imageFinder));
+      });
+      await tester.pumpAndSettle();
+
+      final imageRect = tester.getRect(imageFinder);
+      expect(imageRect.width, closeTo(60, 1));
+      expect(imageRect.height, closeTo(140, 1));
+      final restoredPage = pageController.page!.round();
+      expect(
+        restoredPage,
+        greaterThan(0),
+        reason: 'Late image remeasurement must not return to page zero.',
+      );
+
+      final referenceController = PageController();
+      await tester.pumpWidget(
+        buildReader(
+          controller: referenceController,
+          restorePoint: savedPoint,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        referenceController.page!.round(),
+        restoredPage,
+        reason: 'The restored CFI must resolve to the same page after reflow.',
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      referenceController.dispose();
+      loader.dispose();
+    } finally {
+      source.releaseBlockedRequest();
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
       pageController.dispose();
