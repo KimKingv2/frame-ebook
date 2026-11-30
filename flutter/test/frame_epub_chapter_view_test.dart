@@ -2800,6 +2800,114 @@ void main() {
 
 
   testWidgets(
+      'reflows a rowspan cell after its embedded SVG finishes loading',
+      (tester) async {
+    const table = '''
+      <table border="1" style="width:100%">
+        <tbody>
+          <tr>
+            <td rowspan="2">
+              <p>SVG 儲存格上方</p>
+              <img src="../Images/diagram.svg" alt="跨列 SVG"
+                width="120" height="60" style="display:block"/>
+              <p>SVG 儲存格下方</p>
+            </td>
+            <td><p>SVG 列第一格</p></td>
+          </tr>
+          <tr>
+            <td><p>SVG 列第二格</p></td>
+          </tr>
+        </tbody>
+      </table>
+    ''';
+    final bytes = _fixture(
+      additionalTableMarkup: table,
+      includeExternalSvg: true,
+    );
+    final book = FrameBook.fromJson({
+      'id': 'chapter-table-rowspan-svg-test',
+      'provider': 'vps',
+      'library': 'books',
+      'rootPath': '/Books',
+      'path': '/Books/table-rowspan-svg.epub',
+      'fileName': 'table-rowspan-svg.epub',
+      'format': 'EPUB',
+      'shelf': 'books',
+      'size': bytes.length,
+    });
+    final archive = await FrameZipArchive.open(
+      source: _MemoryFileSource(bytes),
+      book: book,
+    );
+    try {
+      final epub = await const FrameEpubParser().parse(archive);
+      final loader = FrameEpubResourceLoader(archive: archive, book: epub);
+      final chapter = await loader.loadChapter(epub.spine.single);
+
+      tester.view.physicalSize = const Size(640, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: FrameEpubChapterView(
+            chapter: chapter,
+            resourceLoader: loader,
+            contentMaxWidth: 600,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final svgFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is SvgPicture && widget.semanticsLabel == '跨列 SVG',
+      );
+      expect(svgFinder, findsOneWidget);
+      final svgWidget = tester.widget<SvgPicture>(svgFinder);
+      expect(svgWidget.width, closeTo(120, 1));
+      expect(svgWidget.height, closeTo(60, 1));
+      final svgRect = tester.getRect(svgFinder);
+      expect(svgRect.width, closeTo(120, 1));
+      expect(svgRect.height, closeTo(60, 1));
+
+      expect(
+        tester.widget<FrameEpubTableGrid>(find.byType(FrameEpubTableGrid))
+            .layoutRevision,
+        greaterThan(0),
+        reason: 'Loaded SVG content must invalidate rowspan row heights.',
+      );
+      final spanningCell = find.ancestor(
+        of: find.text('SVG 儲存格上方'),
+        matching: find.byType(DecoratedBox),
+      );
+      final firstRowCell = find.ancestor(
+        of: find.text('SVG 列第一格'),
+        matching: find.byType(DecoratedBox),
+      );
+      final secondRowCell = find.ancestor(
+        of: find.text('SVG 列第二格'),
+        matching: find.byType(DecoratedBox),
+      );
+      final spanningRect = tester.getRect(spanningCell);
+      final firstRowRect = tester.getRect(firstRowCell);
+      final secondRowRect = tester.getRect(secondRowCell);
+
+      expect(spanningRect.top, closeTo(firstRowRect.top, 0.6));
+      expect(secondRowRect.top, closeTo(firstRowRect.bottom, 0.6));
+      expect(spanningRect.bottom, closeTo(secondRowRect.bottom, 0.6));
+      expect(spanningRect.height, greaterThan(svgRect.height));
+      expect(svgRect.top, greaterThan(spanningRect.top));
+      expect(svgRect.bottom, lessThan(spanningRect.bottom));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      loader.dispose();
+    } finally {
+      await archive.close();
+    }
+  });
+
+  testWidgets(
       'reflows mixed rowspan content with multiple images and a corrupt image',
       (tester) async {
     final longText = List.filled(

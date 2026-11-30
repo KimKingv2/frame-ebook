@@ -519,3 +519,17 @@ A fixed-layout fixture checks a 50% × 25% raster image and a 25% × 40% SVG at
 a controlled 420 × 620 viewport. The widget test asserts the resulting
 210 × 155 and 105 × 248 dimensions. This is a focused renderer regression,
 not full visual-parity acceptance.
+
+
+## Re-measure EPUB rowspan tables after embedded SVG loads · 2026-11-30
+
+The EPUB widget suite now includes an actual SVG resource stored in the test
+publication's ZIP archive and embedded inside a two-row spanning table cell.
+The test waits for the SVG-backed widget to resolve, verifies its explicit
+120 × 60 px dimensions, confirms the table layout revision changes, and
+checks that the spanning cell remains aligned with the combined height of
+both adjacent rows.
+
+This closes the specific SVG/table remeasurement fixture gap for the tested
+resource path. It does not establish full HTML table conformance or replace
+browser/device screenshot acceptance.
