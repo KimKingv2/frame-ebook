@@ -76,3 +76,8 @@ VPS Alist、OpenList Worker 與 Mobile Device Alist 僅作為檔案連線來源�
 The Android app prototype is in `android/`. It reuses the production FRAME Ebook site in an embedded WebView and intercepts only comic-library `delivery=redirect` file requests. Android follows the authenticated Pages 302 to the signed storage URL and streams the upstream response back to the same-origin reader request. The native transport forwards byte-range headers when present.
 
 The first milestone still uses the website's current full-archive EPUB loading path. It avoids relaying comic bytes through Cloudflare Pages, but lazy ZIP range loading is a separate follow-up.
+
+## VPS Alist endpoint
+
+The canonical VPS Alist API base URL for this deployment is `https://drive.66888777.xyz`.
+Set `ALIST_VPS_API_BASE_URL` to this URL separately in the Cloudflare Pages Preview and Production environments. Keep the existing upstream account credentials in Cloudflare Secrets; do not commit credentials or tokens.
