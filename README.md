@@ -84,4 +84,4 @@ Set `ALIST_VPS_API_BASE_URL` to this URL separately in the Cloudflare Pages Prev
 
 ## Production deployment note
 
-After changing `FRAME_READER_ACCESS_TEAM_DOMAIN` or `FRAME_READER_ACCESS_AUD` in the Cloudflare Pages Production environment, trigger a new deployment of the `main` branch so the updated variables are available to Pages Functions. Keep the existing D1, R2 and KV bindings unchanged.
+After saving any change to `FRAME_READER_ACCESS_TEAM_DOMAIN` or `FRAME_READER_ACCESS_AUD` in the Cloudflare Pages Production environment, trigger a new deployment of the `main` branch. Pages environment-variable changes take effect on the next deployment and do not modify an already-running deployment. Keep the existing D1, R2 and KV bindings unchanged.
