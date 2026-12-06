@@ -18,14 +18,12 @@ export function getDatabase(env) {
 }
 
 // Cloudflare Zero Trust Access is the only website authentication boundary.
-// The Access application must protect the complete hostname, including every
-// /api/* route, before requests can reach Pages Functions. Do not duplicate
-// Access JWT verification here: Pages Functions may not consistently expose
-// Cf-Access-Jwt-Assertion even after the Access edge has authenticated a user.
-//
-// This guard intentionally trusts the Cloudflare Access edge. If the hostname
-// is not protected at the edge, the API routes below are NOT private.
-export async function requireAuth() {
+// The Pages _middleware.js checks the edge-injected assertion on every /api/*
+// request. This helper repeats the presence check for route-level defense.
+export async function requireAuth(request) {
+  if (!request?.headers?.get("cf-access-jwt-assertion")) {
+    return json({ error: "Cloudflare Access 驗證未完成，請重新登入後再試。" }, 403);
+  }
   return null;
 }
 
