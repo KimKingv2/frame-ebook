@@ -72,7 +72,7 @@ Protect every reachable hostname with Cloudflare Access:
 
 - Production: `frame-ebook.pages.dev`.
 - Preview: the Pages Preview deployment hostname(s), including the applicable preview wildcard/policy.
-- Custom domain: `ebook.66888777.xyz` (and any other active custom hostname).
+- Custom domain: every custom hostname configured for this Pages project, if any.
 
 The Pages `_middleware.js` also rejects `/api/*` requests that do not contain `Cf-Access-Jwt-Assertion`, matching FRAME Audio's edge-authentication pattern. This header-presence check is not a substitute for the Access edge policy: never leave an alternate hostname or Pages deployment publicly reachable without Access.
 
