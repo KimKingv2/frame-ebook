@@ -18,7 +18,7 @@ FRAME Reader only adds books through a recursive scan of a configured server-sid
 
 The browser uses in-memory objects only for the active page and reading session. It does not create an IndexedDB bookshelf or persist personal reading state in localStorage. The opened archive is fetched through the protected Pages Functions proxy and held in memory while reading; the original file stays in Alist／OpenList.
 
-All user-owned reading data is partitioned by a SHA-256-derived owner ID from the verified Cloudflare Access identity. Raw email addresses and Access tokens are not stored in D1.
+All user-owned reading data is partitioned by a SHA-256-derived owner ID from the Cloudflare Access JWT identity accepted at the edge. Raw email addresses and Access tokens are not stored in D1.
 
 ## Routes
 
@@ -44,7 +44,7 @@ Each source uses its own Cloudflare Pages Variables／Secrets for the API base U
 - Private R2: `frame-reader-covers`, binding `FRAME_READER_COVERS`.
 - Shared KV: `MEDIA_AUTH_TOKEN_CACHE`. Production uses `frame-series-auth-cache-production`; Preview uses the separate Preview namespace.
 - Cloudflare Access must protect the complete hostname and all Pages Functions routes.
-- User-scoped reading data requires `FRAME_READER_ACCESS_TEAM_DOMAIN` and `FRAME_READER_ACCESS_AUD`.
+- Pages Functions use the same Cloudflare Access edge-authentication gate as FRAME Audio. The edge validates the Access assertion; Reader derives a per-user D1 owner ID from its subject. No Reader-specific Team Domain/AUD Variables are required.
 
 Apply migrations in order for a new database. For an existing installation, apply any missing migrations in numeric order. If the Reading Room reports `no such table: reader_annotations`, apply the idempotent repair migration below. It creates the annotation table and indexes only when missing and does not delete existing annotation data.
 
