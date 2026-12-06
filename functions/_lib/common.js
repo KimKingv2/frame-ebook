@@ -228,10 +228,6 @@ export async function sha256Hex(value) {
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-let accessJwksCache = null;
-let accessJwksCacheDomain = "";
-let accessJwksExpiresAt = 0;
-
 function decodeBase64Url(value) {
   const normalized = String(value).replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
@@ -245,122 +241,67 @@ function decodeJwtJson(value) {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
 }
 
-async function getAccessJwks(teamDomain, forceRefresh = false) {
-  if (!forceRefresh && accessJwksCache && accessJwksCacheDomain === teamDomain && Date.now() < accessJwksExpiresAt) {
-    return accessJwksCache;
-  }
-  let response;
-  let payload;
-  try {
-    response = await fetch(teamDomain + "/cdn-cgi/access/certs", {
-      headers: { Accept: "application/json" },
-      cf: { cacheTtl: 300, cacheEverything: true }
-    });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    payload = await response.json();
-  } catch (cause) {
-    const error = new Error("無法取得 Cloudflare Access 簽章公鑰：" + String(cause && cause.message || "網路錯誤").slice(0, 120));
-    error.status = 503;
-    throw error;
-  }
-  if (!payload || !Array.isArray(payload.keys) || !payload.keys.length) {
-    const error = new Error("Cloudflare Access 公鑰回應格式無效。");
-    error.status = 503;
-    throw error;
-  }
-  accessJwksCache = payload.keys;
-  accessJwksCacheDomain = teamDomain;
-  accessJwksExpiresAt = Date.now() + 5 * 60 * 1000;
-  return accessJwksCache;
-}
-
 /**
- * Verify the Cloudflare Access application JWT before using its subject as the
- * private annotation owner. The Access edge remains the first access gate;
- * this second check protects the D1 identity boundary from forged headers.
+ * Cloudflare Access is the single authentication authority, matching FRAME Audio.
+ * The Pages Access edge validates the assertion signature, issuer, expiry and
+ * application audience before forwarding the request. This helper only reads
+ * the edge-validated subject to derive a stable, per-user D1 partition key.
+ *
+ * Every production, preview and custom hostname MUST remain protected by
+ * Cloudflare Access. Do not expose an unprotected Pages hostname as an alternate
+ * route to these APIs.
  */
 export async function getAccessIdentity(request, env) {
-  const rawDomain = String(env.FRAME_READER_ACCESS_TEAM_DOMAIN || "").trim().replace(/\/+$/, "");
-  const audience = String(env.FRAME_READER_ACCESS_AUD || "").trim();
-  if (!rawDomain || !audience) {
-    const error = new Error("雲端個人閱讀資料尚未設定 Access 身分驗證。請新增 FRAME_READER_ACCESS_TEAM_DOMAIN 與 FRAME_READER_ACCESS_AUD。");
-    error.status = 503;
-    throw error;
-  }
-
-  let teamDomain;
-  try {
-    const parsed = new URL(rawDomain);
-    if (parsed.protocol !== "https:" || parsed.pathname !== "/" || parsed.search || parsed.hash ||
-        !parsed.hostname.endsWith(".cloudflareaccess.com")) {
-      throw new Error("Cloudflare Access Team Domain 格式無效。");
-    }
-    teamDomain = parsed.origin;
-  } catch (_) {
-    const error = new Error("Cloudflare Access Team Domain 格式無效。請使用 https://你的團隊.cloudflareaccess.com。");
-    error.status = 503;
-    throw error;
-  }
-
-  const token = request.headers.get("cf-access-jwt-assertion");
+  const token = request?.headers?.get("cf-access-jwt-assertion");
   if (!token) {
     const error = new Error("缺少 Cloudflare Access 身分憑證，請重新登入後再試。");
     error.status = 401;
     throw error;
   }
 
-  const parts = token.split(".");
-  if (parts.length !== 3) {
+  const parts = String(token).split(".");
+  if (parts.length !== 3 || parts.some(part => !part)) {
     const error = new Error("Cloudflare Access 身分憑證格式無效。");
     error.status = 401;
     throw error;
   }
 
   try {
-    const header = decodeJwtJson(parts[0]);
+    // Deliberately decode only: Access edge has already validated this JWT.
+    // This keeps Ebook's authentication path aligned with FRAME Audio while
+    // retaining user-specific D1 ownership without another Team Domain/AUD config.
     const claims = decodeJwtJson(parts[1]);
-    if (!header || header.alg !== "RS256" || !header.kid) throw new Error("JWT 簽章演算法或金鑰識別資訊無效。");
-    if (!claims || claims.iss !== teamDomain) throw new Error("JWT 簽發來源不符合目前 Access Team Domain。");
-    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!aud.includes(audience)) throw new Error("JWT 不屬於目前 FRAME Reader Access 應用程式。");
-    const now = Math.floor(Date.now() / 1000);
-    if (!Number.isFinite(Number(claims.exp)) || Number(claims.exp) <= now) throw new Error("Cloudflare Access 登入憑證已過期。");
-    if (claims.nbf != null && Number(claims.nbf) > now + 60) throw new Error("Cloudflare Access 登入憑證尚未生效。");
-    if (claims.iat != null && Number(claims.iat) > now + 60) throw new Error("Cloudflare Access 登入憑證簽發時間無效。");
-
-    let keys = await getAccessJwks(teamDomain);
-    let jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA");
-    if (!jwk) {
-      keys = await getAccessJwks(teamDomain, true);
-      jwk = keys.find(key => key && key.kid === header.kid && key.kty === "RSA");
+    const issuer = String(claims?.iss || "").trim();
+    let issuerUrl;
+    try {
+      issuerUrl = new URL(issuer);
+      if (issuerUrl.protocol !== "https:" ||
+          !issuerUrl.hostname.endsWith(".cloudflareaccess.com") ||
+          issuerUrl.pathname !== "/" || issuerUrl.search || issuerUrl.hash) {
+        throw new Error("Access assertion issuer 格式無效。");
+      }
+    } catch (_) {
+      throw new Error("Access assertion issuer 格式無效。");
     }
-    if (!jwk) throw new Error("找不到對應的 Cloudflare Access 簽章公鑰。");
 
-    const publicKey = await crypto.subtle.importKey(
-      "jwk",
-      jwk,
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["verify"]
-    );
-    const validSignature = await crypto.subtle.verify(
-      { name: "RSASSA-PKCS1-v1_5" },
-      publicKey,
-      decodeBase64Url(parts[2]),
-      new TextEncoder().encode(parts[0] + "." + parts[1])
-    );
-    if (!validSignature) throw new Error("Cloudflare Access 簽章驗證失敗。");
+    const audience = Array.isArray(claims?.aud) ? claims.aud : [claims?.aud];
+    if (!audience.some(value => typeof value === "string" && value.trim())) {
+      throw new Error("Access assertion 缺少應用程式 audience。");
+    }
 
-    const subject = String(claims.sub || claims.email || "").trim();
+    const subject = String(claims?.sub || claims?.email || "").trim();
     if (!subject) throw new Error("Cloudflare Access 憑證沒有使用者識別資訊。");
+
     return {
-      userId: await sha256Hex(teamDomain + "\\n" + subject.toLowerCase()),
-      email: String(claims.email || "").slice(0, 320)
+      // Keep the existing namespace + subject derivation format so users retain
+      // their D1 identity when the JWT issuer matches the previously configured Team Domain.
+      userId: await sha256Hex(issuer + "\\n" + subject.toLowerCase()),
+      email: String(claims?.email || "").slice(0, 320)
     };
   } catch (cause) {
-    const error = new Error("Cloudflare Access 身分驗證失敗：" + String(cause && cause.message ? cause.message : "無效憑證").slice(0, 180));
-    error.status = cause && cause.status ? cause.status : 401;
+    const error = new Error("Cloudflare Access 身分資訊讀取失敗：" +
+      String(cause?.message || "無效憑證").slice(0, 180));
+    error.status = 401;
     throw error;
   }
 }
-
