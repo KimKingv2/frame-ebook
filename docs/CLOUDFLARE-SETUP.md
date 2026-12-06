@@ -55,27 +55,26 @@ The three server-side profiles are independent. Configure only the sources you i
 
 Pages Functions read each source's API URL, username and password from Cloudflare. They call `getProviderToken()` before `/api/fs/list` and `/api/fs/get`: a valid short-lived JWT is reused from the shared `MEDIA_AUTH_TOKEN_CACHE` KV namespace, and a new `POST /api/auth/login` is made only on a cache miss or refresh. The record uses the common prefix `media-platform:provider-auth:v1`, expiry-aware TTL and the same SHA-256 key derivation as FRAME Audio. Provider identities and `Client-Id` values are exactly `vps`, `worker` and `mobile-device` (`media-platform-server-{provider}`), so matching provider URL and username allow Audio and Reader to reuse the same cached JWT. When an upstream API rejects a cached token with HTTP/API code 401, Reader invalidates it, logs in again and retries once. A per-isolate memory cache and single-flight login guard reduce repeated KV reads and concurrent logins. If KV is unavailable or not bound, Reader remains functional using isolate-memory caching, but cold starts may log in again. JWTs are never sent to the browser or stored in D1/R2; account passwords remain in Pages Secrets.
 
-FRAME Reader uses Cloudflare Zero Trust Access as its website sign-in layer. Access must protect the complete hostname, including static pages and every `/api/*` route. In addition, user-owned reading data is partitioned by the verified Access identity. Configure the team-domain and application-AUD variables in Section 3. There is no second Reader password or custom session cookie.
+FRAME Reader uses Cloudflare Zero Trust Access as its only website sign-in layer, matching FRAME Audio. Access must protect the complete hostname, including static pages and every `/api/*` route. The Pages middleware requires the edge-injected `Cf-Access-Jwt-Assertion`; the Access edge validates the assertion, and Reader reads its subject only to derive a per-user D1 owner ID. No Reader-specific Team Domain/AUD Variables or second Reader password are required.
 
-This design relies on the Access edge policy. If the production hostname or any API route is left outside the Access application, the corresponding Reader content/API is not protected by an application-level JWT check. Confirm the hostname-wide Access application before deploying or changing its scope.
+This design relies on the Access edge policy. Keep the Production `frame-ebook.pages.dev` hostname, Preview deployment hostnames, and every custom hostname protected by Cloudflare Access. Do not expose an unprotected alternate Pages hostname or path to the Functions.
 
 D1 stores reading events/statistics, the metadata-only cloud catalog, resumable scan state and cover hashes/status. The private R2 bucket stores normalized cover thumbnails only; original EPUB / CBZ files remain in OpenList. Cover extraction uses bounded HTTP Range reads from ZIP archives and does not intentionally download the full book. The app converts extracted covers to small WebP (JPEG fallback) thumbnails and deduplicates them by SHA-256. It never stores OpenList credentials in D1 or R2. Migration `0006_remove_legacy_reader_tables.sql` drops the retired unscoped `reading_events` table and unused `auth_attempts` table. It preserves `cloud_catalog`, `cloud_scan_state`, cover metadata and `reader_annotations`.
 
 
-## 3. Configure Cloudflare Access identity for cloud reading data
+## 3. Cloudflare Access identity and hostname protection
 
-Cloud-book annotations, reading progress, appearance preferences, reading events, and source preferences are partitioned by the verified Cloudflare Access subject. Add these two **Variables** under Workers & Pages → `frame-ebook` → Settings → Variables and Secrets → Production:
+Cloud-book annotations, reading progress, appearance preferences, reading events, and source preferences are partitioned by a SHA-256-derived owner ID from the Cloudflare Access JWT subject. Cloudflare Access validates the signature, issuer, expiry and application audience at the edge before the request reaches Pages Functions. Reader uses the edge-injected assertion only to read the subject and issuer for the D1 owner ID; it does not run a second JWT verifier.
 
-| Name | Type | Value |
-|---|---|---|
-| `FRAME_READER_ACCESS_TEAM_DOMAIN` | Variable | Your Cloudflare Zero Trust team domain, for example `https://your-team.cloudflareaccess.com` |
-| `FRAME_READER_ACCESS_AUD` | Variable | The Application Audience (AUD) tag of the Access application protecting the complete production hostname `frame-ebook.pages.dev` |
+No `FRAME_READER_ACCESS_TEAM_DOMAIN` or `FRAME_READER_ACCESS_AUD` Variables are required. If these Variables remain from an earlier deployment, they are unused and may be removed after the updated deployment is verified.
 
-Find the team domain in the Cloudflare Zero Trust dashboard. Find the AUD tag in Zero Trust → Access → Applications → the Reader production application → Additional settings → Application Audience (AUD) Tag. Enter the full HTTPS team domain without a trailing slash. These values are not passwords or secrets, but the AUD must match the exact Access application protecting this hostname. They are required for every user-scoped reading-data API, not only annotations.
+Protect every reachable hostname with Cloudflare Access:
 
-Add the same variables to Preview if you test the cloud-only reader on Preview. Use the Preview Access application's AUD if it has a separate application. A missing or mismatched value makes user-scoped reading APIs fail closed; the app never falls back to browser storage.
+- Production: `frame-ebook.pages.dev`.
+- Preview: the Pages Preview deployment hostname(s), including the applicable preview wildcard/policy.
+- Custom domain: `ebook.66888777.xyz` (and any other active custom hostname).
 
-The reading-data APIs verify the `Cf-Access-Jwt-Assertion` signature against the team's published Access signing keys, check the issuer, expiry and AUD, then store only a SHA-256-derived owner ID in D1. Raw email addresses and Access tokens are not stored. The existing Access edge policy must still protect the full hostname and all `/api/*` routes.
+The Pages `_middleware.js` also rejects `/api/*` requests that do not contain `Cf-Access-Jwt-Assertion`, matching FRAME Audio's edge-authentication pattern. This header-presence check is not a substitute for the Access edge policy: never leave an alternate hostname or Pages deployment publicly reachable without Access.
 
 ## 4. Set the two library paths
 
@@ -100,7 +99,7 @@ After Cloudflare Access authentication succeeds, the cloud page automatically re
    - Confirm the Access application/policy covers the entire hostname and therefore `/`, `/cloud/*`, `/reading-stats/*`, and `/api/*`. Do not add path exclusions for the API routes.
    - Return to the Pages project settings and enable the Preview access policy again if you also want Preview deployments protected. Preview uses a separate hostname/policy and must not be confused with Production.
    - If a custom domain is used, create a separate Access application for that hostname and protect the complete hostname too.
-   **Security boundary:** Cloudflare Access must protect the complete hostname. All user-owned reading-data endpoints verify the Access JWT signature, issuer, expiry and application AUD using `FRAME_READER_ACCESS_TEAM_DOMAIN` and `FRAME_READER_ACCESS_AUD`. Cloud catalog scan/file endpoints rely on Access at the edge. If Access does not protect the full hostname, the API routes can be reached without Reader-level authentication.
+   **Security boundary:** Cloudflare Access must protect the complete hostname. The Pages middleware requires the edge-injected Access assertion for every `/api/*` request. The Access edge validates the JWT; the Reader Functions use its subject to partition D1 by user. Do not expose any unprotected alternate hostname.
 3. Open the protected FRAME Reader site. Cloudflare Access should handle authentication before the page loads; there is no separate Reader password in Access mode.
 4. The previously selected source and its D1 catalog load automatically. If no source has been selected yet, choose one and save it. Only server-side Alist／OpenList sources are supported: VPS Alist, OpenList Worker or Mobile Device Alist.
 5. Set the Books and Comics root paths. For each source and each library, click **手動掃描／續掃** once and allow the recursive scan to finish. If interrupted, click it again to resume from the saved D1 cursor.
@@ -113,7 +112,7 @@ The server-side VPS Alist, OpenList Worker and Mobile Device Alist providers now
 
 ## 7. Existing data and current behavior
 
-- Cloud catalog indexing requires `migrations/0002_cloud_catalog.sql`. Migration `0005_cloud_only_reader_data.sql` adds user-scoped preferences, book state and reading-event tables. The two Access identity Variables must be configured as described above.
+- Cloud catalog indexing requires `migrations/0002_cloud_catalog.sql`. Migration `0005_cloud_only_reader_data.sql` adds user-scoped preferences, book state and reading-event tables. Cloudflare Access must protect every reachable Reader hostname as described above.
 - There is no local-file import path or browser-to-LAN OpenList path. A book can enter the shelf only through a completed D1 scan of a configured server-side Alist／OpenList source.
 - `reader_preferences` and `reader_book_state` store per-user preferences and per-book progress/appearance/metadata in D1. `reader_reading_events` stores per-user reading history. The Reader frontend uses only in-memory objects for the active page; persistent user data is written to D1 and cover thumbnails to private R2.
 - Migration 0006 permanently drops the old unscoped `reading_events` table and the unused `auth_attempts` table. New statistics use the user-scoped `reader_reading_events` table.
