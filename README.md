@@ -81,3 +81,7 @@ The first milestone still uses the website's current full-archive EPUB loading p
 
 The canonical VPS Alist API base URL for this deployment is `https://drive.66888777.xyz`.
 Set `ALIST_VPS_API_BASE_URL` to this URL separately in the Cloudflare Pages Preview and Production environments. Keep the existing upstream account credentials in Cloudflare Secrets; do not commit credentials or tokens.
+
+## Production deployment note
+
+After changing `FRAME_READER_ACCESS_TEAM_DOMAIN` or `FRAME_READER_ACCESS_AUD` in the Cloudflare Pages Production environment, trigger a new deployment of the `main` branch so the updated variables are available to Pages Functions. Keep the existing D1, R2 and KV bindings unchanged.
