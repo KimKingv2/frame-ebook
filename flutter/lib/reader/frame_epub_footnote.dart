@@ -152,7 +152,7 @@ class FrameEpubFootnoteResolver {
     final legacyEndnoteClass = classValue.contains('endnote');
     final legacyEndnoteId = id.startsWith('endnote');
     final legacyFootnoteId =
-        RegExp(r'^(?:_?ftn|_?fn|footnote)[-_]?\\w*').hasMatch(id);
+        RegExp(r'^(?:_?ftn|_?fn|footnote)[-_]?\w*').hasMatch(id);
 
     if (type.contains('endnote') ||
         type.contains('doc-endnote') ||
@@ -193,7 +193,7 @@ class FrameEpubFootnoteResolver {
       result.addAll(
         attribute.value
             .toLowerCase()
-            .split(RegExp(r'\\s+'))
+            .split(RegExp(r'\s+'))
             .where((token) => token.isNotEmpty),
       );
     }
@@ -238,7 +238,7 @@ class FrameEpubFootnoteResolver {
 
     void lineBreak() {
       final current = output.toString();
-      if (current.isNotEmpty && !current.endsWith('\\n')) output.write('\\n');
+      if (current.isNotEmpty && !current.endsWith('\n')) output.write('\n');
     }
 
     void visit(XmlNode node) {
@@ -274,12 +274,12 @@ class FrameEpubFootnoteResolver {
     visit(target);
     final lines = output
         .toString()
-        .replaceAll('\\r\\n', '\\n')
-        .replaceAll('\\r', '\\n')
-        .split('\\n')
-        .map((line) => line.replaceAll(RegExp(r'[\\t \\u00A0]+'), ' ').trim())
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n')
+        .map((line) => line.replaceAll(RegExp(r'[\t \u00A0]+'), ' ').trim())
         .where((line) => line.isNotEmpty)
         .toList();
-    return lines.join('\\n').trim();
+    return lines.join('\n').trim();
   }
 }
