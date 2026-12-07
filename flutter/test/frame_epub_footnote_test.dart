@@ -177,7 +177,7 @@ void main() {
       expect(note!.title, '註腳');
       expect(
         note.content,
-        '第一段文字。\\n第二段 重要 文字。\\n保留內容',
+        '第一段文字。\n第二段 重要 文字。\n保留內容',
       );
       expect(note.content, isNot(contains('返回正文')));
       expect(note.content, isNot(contains('shouldNotAppear')));
