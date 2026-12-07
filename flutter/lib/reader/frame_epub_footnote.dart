@@ -25,24 +25,42 @@ class FrameEpubFootnoteResolver {
   static bool isFootnoteReference(XmlElement element) {
     final type = _tokens(element, 'type');
     final role = _tokens(element, 'role');
+    final rel = _tokens(element, 'rel');
     final classes = _tokens(element, 'class');
-    return type.contains('noteref') ||
+    final classValue = (_attribute(element, 'class') ?? '').toLowerCase();
+
+    final legacyReferenceClass = RegExp(
+      r'(?:noteref|footnote[-_ ]?ref|endnote[-_ ]?ref)',
+    ).hasMatch(classValue);
+    final relationReference = rel.any(
+      (token) => token.contains('footnote') || token.contains('endnote'),
+    );
+    if (type.contains('noteref') ||
         type.contains('doc-noteref') ||
         role.contains('doc-noteref') ||
         role.contains('noteref') ||
         classes.contains('noteref') ||
         classes.contains('footnote-ref') ||
-        classes.contains('endnote-ref');
+        classes.contains('endnote-ref') ||
+        legacyReferenceClass ||
+        relationReference) {
+      return true;
+    }
+
+    // The legacy Reading Room also recognises traditional superscript
+    // references that have no explicit EPUB/DPUB marker.
+    final insideSuperscript = element.ancestors
+            .whereType<XmlElement>()
+            .any((ancestor) => ancestor.name.local.toLowerCase() == 'sup') ||
+        element.descendants
+            .whereType<XmlElement>()
+            .any((descendant) => descendant.name.local.toLowerCase() == 'sup');
+    final href = _attribute(element, 'href') ?? '';
+    return insideSuperscript && href.contains('#');
   }
 
-  static bool isFootnoteTarget(XmlElement element) {
-    final type = _tokens(element, 'type');
-    final role = _tokens(element, 'role');
-    final classes = _tokens(element, 'class');
-    return _isFootnoteToken(type) ||
-        _isFootnoteToken(role) ||
-        _isFootnoteToken(classes);
-  }
+  static bool isFootnoteTarget(XmlElement element) =>
+      _targetType(element) != null;
 
   static Future<FrameEpubFootnote?> resolve({
     required XmlElement anchor,
@@ -100,7 +118,7 @@ class FrameEpubFootnoteResolver {
   }
 
   /// Converts a target element into a readable note when either the link or
-  /// the target uses EPUB/DPUB semantic note roles.
+  /// the target uses EPUB/DPUB semantic note roles or legacy note markers.
   static FrameEpubFootnote? fromTarget({
     required XmlElement anchor,
     required XmlElement target,
@@ -124,19 +142,36 @@ class FrameEpubFootnoteResolver {
     final type = _tokens(element, 'type');
     final role = _tokens(element, 'role');
     final classes = _tokens(element, 'class');
+    final classValue = (_attribute(element, 'class') ?? '').toLowerCase();
+    final id = (_attribute(element, 'id') ??
+            _attribute(element, 'name') ??
+            '')
+        .toLowerCase();
+
+    final legacyFootnoteClass = classValue.contains('footnote');
+    final legacyEndnoteClass = classValue.contains('endnote');
+    final legacyEndnoteId = id.startsWith('endnote');
+    final legacyFootnoteId =
+        RegExp(r'^(?:_?ftn|_?fn|footnote)[-_]?\\w*').hasMatch(id);
+
     if (type.contains('endnote') ||
         type.contains('doc-endnote') ||
         type.contains('endnotes') ||
+        type.contains('rearnote') ||
         role.contains('doc-endnote') ||
         role.contains('endnote') ||
         classes.contains('endnote') ||
-        classes.contains('endnotes')) {
+        classes.contains('endnotes') ||
+        legacyEndnoteClass ||
+        legacyEndnoteId) {
       return 'endnote';
     }
     if (_isFootnoteToken(type) ||
         _isFootnoteToken(role) ||
         classes.contains('footnote') ||
-        classes.contains('footnotes')) {
+        classes.contains('footnotes') ||
+        legacyFootnoteClass ||
+        legacyFootnoteId) {
       return 'footnote';
     }
     return null;
@@ -148,7 +183,8 @@ class FrameEpubFootnoteResolver {
       tokens.contains('endnote') ||
       tokens.contains('doc-endnote') ||
       tokens.contains('footnotes') ||
-      tokens.contains('endnotes');
+      tokens.contains('endnotes') ||
+      tokens.contains('rearnote');
 
   static Set<String> _tokens(XmlElement element, String name) {
     final result = <String>{};
@@ -157,7 +193,7 @@ class FrameEpubFootnoteResolver {
       result.addAll(
         attribute.value
             .toLowerCase()
-            .split(RegExp(r'\s+'))
+            .split(RegExp(r'\\s+'))
             .where((token) => token.isNotEmpty),
       );
     }
@@ -202,7 +238,7 @@ class FrameEpubFootnoteResolver {
 
     void lineBreak() {
       final current = output.toString();
-      if (current.isNotEmpty && !current.endsWith('\n')) output.write('\n');
+      if (current.isNotEmpty && !current.endsWith('\\n')) output.write('\\n');
     }
 
     void visit(XmlNode node) {
@@ -238,12 +274,12 @@ class FrameEpubFootnoteResolver {
     visit(target);
     final lines = output
         .toString()
-        .replaceAll('\r\n', '\n')
-        .replaceAll('\r', '\n')
-        .split('\n')
-        .map((line) => line.replaceAll(RegExp(r'[\t \u00A0]+'), ' ').trim())
+        .replaceAll('\\r\\n', '\\n')
+        .replaceAll('\\r', '\\n')
+        .split('\\n')
+        .map((line) => line.replaceAll(RegExp(r'[\\t \\u00A0]+'), ' ').trim())
         .where((line) => line.isNotEmpty)
         .toList();
-    return lines.join('\n').trim();
+    return lines.join('\\n').trim();
   }
 }
