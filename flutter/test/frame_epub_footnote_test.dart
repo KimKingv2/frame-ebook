@@ -4,6 +4,11 @@ import 'package:xml/xml.dart';
 
 XmlElement _element(String source) => XmlDocument.parse(source).rootElement;
 
+XmlElement _firstElement(String source, String localName) =>
+    _element(source).descendants.whereType<XmlElement>().firstWhere(
+          (element) => element.name.local == localName,
+        );
+
 void main() {
   group('FrameEpubFootnoteResolver', () {
     test('recognizes EPUB and DPUB noteref semantic markers', () {
@@ -29,6 +34,45 @@ void main() {
       expect(
         FrameEpubFootnoteResolver.isFootnoteReference(
           _element('<a href="chapter-two.xhtml#section">下一章</a>'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('recognizes legacy rel, class and superscript references', () {
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteReference(
+          _element('<a rel="footnote" href="#note">1</a>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteReference(
+          _element('<a rel="endnote" href="notes.xhtml#note">1</a>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteReference(
+          _element('<a class="legacy_footnote_ref" href="#note">1</a>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteReference(
+          _element('<a class="endnote ref" href="#note">1</a>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteReference(
+          _firstElement('<p><sup><a href="#note">1</a></sup></p>', 'a'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteReference(
+          _element('<a href="#ordinary">一般章內連結</a>'),
         ),
         isFalse,
       );
@@ -65,6 +109,49 @@ void main() {
       );
     });
 
+    test('recognizes legacy target classes, ids and rearnotes', () {
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteTarget(
+          _element('<div class="legacy_footnote_body">註腳</div>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteTarget(
+          _element('<div id="_ftn3">註腳</div>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteTarget(
+          _element('<div id="fn-12">註腳</div>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteTarget(
+          _element('<div id="endnote-4">尾註</div>'),
+        ),
+        isTrue,
+      );
+      expect(
+        FrameEpubFootnoteResolver.isFootnoteTarget(
+          _element(
+            '<aside xmlns:epub="http://www.idpf.org/2007/ops" '
+            'epub:type="rearnote">補充註記</aside>',
+          ),
+        ),
+        isTrue,
+      );
+
+      final note = FrameEpubFootnoteResolver.fromTarget(
+        anchor: _element('<a href="#endnote-4">4</a>'),
+        target: _element('<div id="endnote-4"><p>舊式尾註內容</p></div>'),
+      );
+      expect(note?.title, '尾註');
+      expect(note?.content, '舊式尾註內容');
+    });
+
     test('extracts readable block text and excludes scripts and backlinks', () {
       final anchor = _element('<a role="doc-noteref" href="#note">1</a>');
       final target = _element('''
@@ -90,7 +177,7 @@ void main() {
       expect(note!.title, '註腳');
       expect(
         note.content,
-        '第一段文字。\n第二段 重要 文字。\n保留內容',
+        '第一段文字。\\n第二段 重要 文字。\\n保留內容',
       );
       expect(note.content, isNot(contains('返回正文')));
       expect(note.content, isNot(contains('shouldNotAppear')));
