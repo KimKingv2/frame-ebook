@@ -1167,6 +1167,7 @@ void main() {
       )!;
       String? followedHref;
       FrameEpubFootnote? openedFootnote;
+      Offset? openedFootnotePosition;
 
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -1196,7 +1197,10 @@ void main() {
                 ),
               ],
               onInternalLink: (href) => followedHref = href,
-              onFootnote: (footnote) => openedFootnote = footnote,
+              onFootnote: (footnote, globalPosition) {
+                openedFootnote = footnote;
+                openedFootnotePosition = globalPosition;
+              },
             ),
           ),
         ),
@@ -1257,6 +1261,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(openedFootnote?.title, '註腳');
       expect(openedFootnote?.content, '這是註腳的內文。');
+      expect(openedFootnotePosition, isNotNull);
+      expect(openedFootnotePosition!.dx.isFinite, isTrue);
+      expect(openedFootnotePosition!.dy.isFinite, isTrue);
       expect(followedHref, isNull);
       expect(find.text('這是註腳的內文。'), findsNothing);
 
