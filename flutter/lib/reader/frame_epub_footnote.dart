@@ -2,15 +2,38 @@ import 'package:xml/xml.dart';
 
 import 'frame_epub_resource_loader.dart';
 
-/// Plain-text content extracted from an EPUB footnote or endnote target.
+/// A safe, presentation-ready fragment copied from an EPUB note target.
+///
+/// Only the element name and text content are retained. Source attributes,
+/// styles, URLs, and executable markup are never passed to the Flutter view.
+class FrameEpubFootnoteNode {
+  const FrameEpubFootnoteNode.text(this.text)
+      : tag = '#text',
+        children = const [];
+
+  const FrameEpubFootnoteNode.element({
+    required this.tag,
+    this.children = const [],
+  }) : text = null;
+
+  final String tag;
+  final String? text;
+  final List<FrameEpubFootnoteNode> children;
+
+  bool get isText => tag == '#text';
+}
+
+/// Plain-text fallback plus a safe structural representation of an EPUB note.
 class FrameEpubFootnote {
   const FrameEpubFootnote({
     required this.title,
     required this.content,
+    this.nodes = const [],
   });
 
   final String title;
   final String content;
+  final List<FrameEpubFootnoteNode> nodes;
 }
 
 /// Resolves EPUB 3 semantic note links without navigating the reading view.
@@ -135,6 +158,7 @@ class FrameEpubFootnoteResolver {
       content: content.length > maxContentLength
           ? content.substring(0, maxContentLength)
           : content,
+      nodes: _extractNodes(target),
     );
   }
 
@@ -207,6 +231,90 @@ class FrameEpubFootnoteResolver {
       }
     }
     return null;
+  }
+
+  static List<FrameEpubFootnoteNode> _extractNodes(XmlElement target) {
+    const allowedTags = {
+      'p',
+      'div',
+      'span',
+      'em',
+      'strong',
+      'b',
+      'i',
+      'u',
+      'sup',
+      'sub',
+      'br',
+      'ul',
+      'ol',
+      'li',
+      'blockquote',
+      'code',
+    };
+    const discardedTags = {
+      'script',
+      'style',
+      'iframe',
+      'object',
+      'embed',
+      'svg',
+      'video',
+      'audio',
+      'canvas',
+    };
+
+    var remaining = maxContentLength;
+
+    FrameEpubFootnoteNode? copy(XmlNode node) {
+      if (remaining <= 0) return null;
+      if (node is XmlText) {
+        final value = node.value;
+        if (value.isEmpty) return null;
+        final safeText = value.length > remaining
+            ? value.substring(0, remaining)
+            : value;
+        remaining -= safeText.length;
+        return safeText.isEmpty ? null : FrameEpubFootnoteNode.text(safeText);
+      }
+      if (node is! XmlElement) return null;
+
+      final tag = node.name.local.toLowerCase();
+      if (discardedTags.contains(tag)) return null;
+
+      final type = _tokens(node, 'type');
+      final role = _tokens(node, 'role');
+      final rel = _tokens(node, 'rel');
+      if (type.contains('backlink') ||
+          role.contains('doc-backlink') ||
+          role.contains('backlink') ||
+          rel.contains('back')) {
+        return null;
+      }
+
+      final children = <FrameEpubFootnoteNode>[];
+      for (final child in node.children) {
+        final copied = copy(child);
+        if (copied != null) children.add(copied);
+        if (remaining <= 0) break;
+      }
+      if (children.isEmpty && tag != 'br') return null;
+
+      // Mirror the legacy Reader's tag allowlist. Unknown wrappers are kept
+      // only as neutral spans; no source attributes or URL targets survive.
+      return FrameEpubFootnoteNode.element(
+        tag: allowedTags.contains(tag) ? tag : 'span',
+        children: List.unmodifiable(children),
+      );
+    }
+
+    final nodes = <FrameEpubFootnoteNode>[];
+    for (final child in target.children) {
+      final copied = copy(child);
+      if (copied != null) nodes.add(copied);
+      if (remaining <= 0) break;
+    }
+    return List.unmodifiable(nodes);
   }
 
   static String _extractText(XmlElement target) {
