@@ -18,6 +18,7 @@ import '../transport/frame_file_source.dart';
 import '../transport/frame_file_source_factory.dart';
 import '../transport/frame_local_openlist_file_source.dart';
 import 'frame_epub_footnote.dart';
+import 'frame_epub_footnote_popover.dart';
 import 'frame_epub_fixed_layout_long_strip.dart';
 import 'frame_epub_resource_loader.dart';
 import 'frame_epub_spread_policy.dart';
@@ -110,6 +111,8 @@ class _FrameEpubReaderPreviewScreenState
   bool _isSidebarVisible = true;
   bool _bookmarkBusy = false;
   bool _fullScreenListenerRegistered = false;
+  final GlobalKey _readerFrameKey = GlobalKey();
+  OverlayEntry? _footnoteOverlayEntry;
 
   @override
   void initState() {
@@ -171,8 +174,13 @@ class _FrameEpubReaderPreviewScreenState
   }
 
   bool _handleReadingKeyEvent(KeyEvent event) {
-    if (event is KeyDownEvent) {
-      if (event.logicalKey == LogicalKeyboardKey.escape && _isImmersive) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_footnoteOverlayEntry != null) {
+        _dismissFootnote();
+        return true;
+      }
+      if (_isImmersive) {
         _exitImmersiveMode();
         return true;
       }
@@ -230,6 +238,7 @@ class _FrameEpubReaderPreviewScreenState
     final fragment = session?.currentFragment ?? '';
 
     if (chapterChanged) {
+      _dismissFootnote(rebuild: false);
       _activeChapter = chapter;
       _lastSavedCfi = null;
       _lastVisibleCfi = null;
@@ -333,6 +342,7 @@ class _FrameEpubReaderPreviewScreenState
 
   @override
   void dispose() {
+    _dismissFootnote(rebuild: false);
     try {
       if (_fullScreenListenerRegistered) FullScreen.removeListener(this);
       if (FullScreen.isFullScreen) FullScreen.setFullScreen(false);
@@ -493,6 +503,7 @@ class _FrameEpubReaderPreviewScreenState
   }
 
   Future<void> _runNavigation(Future<bool> Function() navigate) async {
+    _dismissFootnote();
     await _flushReadingPosition();
     await navigate();
   }
@@ -1364,13 +1375,16 @@ class _FrameEpubReaderPreviewScreenState
                     child: Column(
                       children: [
                         Expanded(
-                          child: _buildReaderFrame(
-                            KeyedSubtree(
-                              key: const ValueKey('reader-body-surface'),
-                              child: _buildBody(session),
+                          child: KeyedSubtree(
+                            key: _readerFrameKey,
+                            child: _buildReaderFrame(
+                              KeyedSubtree(
+                                key: const ValueKey('reader-body-surface'),
+                                child: _buildBody(session),
+                              ),
+                              wide: wide,
+                              immersive: immersive,
                             ),
-                            wide: wide,
-                            immersive: immersive,
                           ),
                         ),
                         if (session != null &&
@@ -1398,9 +1412,15 @@ class _FrameEpubReaderPreviewScreenState
   Widget build(BuildContext context) {
     final session = _session;
     return PopScope<Object?>(
-      canPop: !_isImmersive,
+      canPop: !_isImmersive && _footnoteOverlayEntry == null,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _exitImmersiveMode();
+        if (!didPop) {
+          if (_footnoteOverlayEntry != null) {
+            _dismissFootnote();
+          } else {
+            _exitImmersiveMode();
+          }
+        }
       },
       child: Listener(
         child: Scaffold(
@@ -1735,6 +1755,7 @@ class _FrameEpubReaderPreviewScreenState
       verticalMargin: _verticalMargin,
       horizontalMarginPercent: _horizontalMarginPercent,
       onInternalLink: (href) {
+        _dismissFootnote();
         unawaited(_runNavigation(() => session.goToHref(href)));
       },
       onFootnote: _showFootnote,
@@ -1822,69 +1843,50 @@ class _FrameEpubReaderPreviewScreenState
     );
   }
 
-  Future<void> _showFootnote(FrameEpubFootnote footnote) async {
+  void _showFootnote(FrameEpubFootnote footnote, Offset? globalPosition) {
     if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: _readerPanel,
-        insetPadding: const EdgeInsets.symmetric(
-          horizontal: 22,
-          vertical: 24,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 560,
-            maxHeight: MediaQuery.of(dialogContext).size.height * 0.72,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 16, 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        footnote.title,
-                        style: const TextStyle(
-                          color: _readerText,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '關閉註腳',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: _readerMuted,
-                      ),
-                    ),
-                  ],
-                ),
-                const Divider(height: 12, color: Color(0x55393247)),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: SelectableText(
-                      footnote.content,
-                      style: const TextStyle(
-                        color: _readerText,
-                        fontSize: 15,
-                        height: 1.75,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    _dismissFootnote(rebuild: false);
+
+    final overlayState = Overlay.of(context, rootOverlay: true);
+    final overlayRenderObject = overlayState.context.findRenderObject();
+    if (overlayRenderObject is! RenderBox || !overlayRenderObject.hasSize) {
+      return;
+    }
+
+    final frameRenderObject =
+        _readerFrameKey.currentContext?.findRenderObject();
+    final overlaySize = overlayRenderObject.size;
+    var hostRect = Offset.zero & overlaySize;
+    if (frameRenderObject is RenderBox && frameRenderObject.hasSize) {
+      final frameOrigin = overlayRenderObject.globalToLocal(
+        frameRenderObject.localToGlobal(Offset.zero),
+      );
+      hostRect = frameOrigin & frameRenderObject.size;
+    }
+    final anchorPosition = globalPosition == null
+        ? hostRect.center
+        : overlayRenderObject.globalToLocal(globalPosition);
+
+    final entry = OverlayEntry(
+      builder: (overlayContext) => FrameEpubFootnotePopover(
+        footnote: footnote,
+        hostRect: hostRect,
+        anchorPosition: anchorPosition,
+        onDismiss: _dismissFootnote,
       ),
     );
+    _footnoteOverlayEntry = entry;
+    overlayState.insert(entry);
+    setState(() {});
+  }
+
+  void _dismissFootnote({bool rebuild = true}) {
+    final entry = _footnoteOverlayEntry;
+    if (entry == null) return;
+    _footnoteOverlayEntry = null;
+    entry.remove();
+    entry.dispose();
+    if (rebuild && mounted) setState(() {});
   }
 
   
