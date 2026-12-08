@@ -391,6 +391,7 @@ void main() {
       final progressBefore =
           Map<String, dynamic>.from(api.state['progress'] as Map);
       final cfiBefore = progressBefore['cfi']?.toString() ?? '';
+      final writesBeforeFootnote = api.stateWrites.length;
       expect(cfiBefore, isNotEmpty);
 
       await _tapInlineLink(
@@ -433,8 +434,8 @@ void main() {
       );
       expect(
         api.stateWrites.length,
-        0,
-        reason: 'The footnote interaction must not trigger a reading-state write.',
+        writesBeforeFootnote,
+        reason: 'The footnote interaction must not trigger a new reading-state write.',
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
