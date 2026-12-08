@@ -132,9 +132,11 @@ class _FrameEpubFootnotePopoverState extends State<FrameEpubFootnotePopover> {
 
   Widget _buildSurface(double maxHeight) {
     final compact = MediaQuery.sizeOf(context).width <= 820;
-    return Container(
-      key: _surfaceKey,
-      constraints: BoxConstraints(maxHeight: maxHeight),
+    return KeyedSubtree(
+      key: const ValueKey('reader-footnote-popover-surface'),
+      child: Container(
+        key: _surfaceKey,
+        constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: BoxDecoration(
         color: const Color(0xF71C1727),
         border: Border.all(color: const Color(0x58C1AAEE)),
@@ -232,6 +234,7 @@ class _FrameEpubFootnotePopoverState extends State<FrameEpubFootnotePopover> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
