@@ -2,7 +2,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 import 'dart:ui' show FontFeature;
 
-import 'package:flutter/gestures.dart' show TapGestureRecognizer;
+import 'package:flutter/gestures.dart' show TapGestureRecognizer, TapUpDetails;
 import 'package:flutter/painting.dart' show TextPainter;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_svg/svg.dart';
@@ -380,7 +380,8 @@ class FrameEpubChapterView extends StatefulWidget {
   final ValueChanged<FrameEpubTextSelection?>? onTextSelection;
   final ValueChanged<bool>? onPageZoomChanged;
   final ValueChanged<String>? onInternalLink;
-  final ValueChanged<FrameEpubFootnote>? onFootnote;
+  final void Function(FrameEpubFootnote footnote, Offset? globalPosition)?
+      onFootnote;
   final ValueChanged<Uri>? onExternalLink;
 
   @override
@@ -453,13 +454,16 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
 
   TapGestureRecognizer _linkRecognizer(
     XmlElement element,
-    VoidCallback onTap,
-  ) {
+    VoidCallback onTap, {
+    ValueChanged<TapUpDetails>? onTapUp,
+  }) {
     final recognizer = _linkRecognizers.putIfAbsent(
       element,
       () => TapGestureRecognizer(),
     );
-    recognizer.onTap = onTap;
+    recognizer
+      ..onTap = onTap
+      ..onTapUp = onTapUp;
     return recognizer;
   }
 
@@ -2845,7 +2849,11 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
   }
 
 
-  Future<void> _handleInternalAnchor(XmlElement anchor, String href) async {
+  Future<void> _handleInternalAnchor(
+    XmlElement anchor,
+    String href, {
+    Offset? globalPosition,
+  }) async {
     final footnoteCallback = widget.onFootnote;
     if (footnoteCallback != null) {
       final footnote = await FrameEpubFootnoteResolver.resolve(
@@ -2855,7 +2863,7 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
       );
       if (!mounted) return;
       if (footnote != null) {
-        footnoteCallback(footnote);
+        footnoteCallback(footnote, globalPosition);
         return;
       }
     }
@@ -2884,6 +2892,7 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
     if (tag == 'a') {
       final href = _attribute(element, 'href') ?? '';
       VoidCallback? onTap;
+      ValueChanged<TapUpDetails>? onTapUp;
       if (href.isNotEmpty) {
         final reference = widget.resourceLoader.resolve(
           href,
@@ -2891,14 +2900,22 @@ class _FrameEpubChapterViewState extends State<FrameEpubChapterView> {
         );
         if (reference.isInternal &&
             (widget.onInternalLink != null || widget.onFootnote != null)) {
-          onTap = () => _handleInternalAnchor(element, href);
+          Offset? tapPosition;
+          onTap = () => _handleInternalAnchor(
+                element,
+                href,
+                globalPosition: tapPosition,
+              );
+          onTapUp = (details) => tapPosition = details.globalPosition;
         } else if (reference.isExternal && widget.onExternalLink != null) {
           final uri = Uri.tryParse(href);
           if (uri != null) onTap = () => widget.onExternalLink!(uri);
         }
       }
       linkOnTap = onTap;
-      linkRecognizer = onTap == null ? null : _linkRecognizer(element, onTap);
+      linkRecognizer = onTap == null
+          ? null
+          : _linkRecognizer(element, onTap, onTapUp: onTapUp);
       if (onTap != null) {
         final linkLabelParts = <String>[
           element.innerText.trim(),
