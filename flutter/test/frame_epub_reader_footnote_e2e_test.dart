@@ -177,11 +177,11 @@ Uint8List _epubFixture() {
   <body>
     <h1>真實 EPUB 註腳流程</h1>
     <p id="reading-anchor">這是目前閱讀位置。請點擊正文註腳標記
-      <a id="footnote-reference" epub:type="noteref" href="#footnote-1">[1]</a>，
+      <a id="note-ref-1" epub:type="noteref" href="#footnote-1">[1]</a>，
       註腳彈出後仍要留在本段。這段文字用來確認閱讀位置沒有被改動。</p>
     <aside id="footnote-1" epub:type="footnote">
       <p>真實 EPUB 註腳內文，包含 <strong>安全保留的粗體文字</strong>。</p>
-      <a role="doc-backlink" href="#footnote-reference">返回正文</a>
+      <a role="doc-backlink" href="#note-ref-1">返回正文</a>
     </aside>
     <p>註腳之後仍然是正文內容。</p>
   </body>
