@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'frame_epub_footnote.dart';
+import 'frame_epub_footnote_rich_text.dart';
 
 /// A legacy-style footnote preview positioned inside the reader frame.
 ///
@@ -220,8 +221,8 @@ class _FrameEpubFootnotePopoverState extends State<FrameEpubFootnotePopover> {
                 const SizedBox(height: 9),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: SelectableText(
-                      widget.footnote.content,
+                    child: FrameEpubFootnoteRichText(
+                      footnote: widget.footnote,
                       style: TextStyle(
                         color: const Color(0xFFE4DCEB),
                         fontSize: compact ? 11 : 12,

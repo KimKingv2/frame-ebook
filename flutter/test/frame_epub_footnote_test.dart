@@ -9,6 +9,19 @@ XmlElement _firstElement(String source, String localName) =>
           (element) => element.name.local == localName,
         );
 
+String _flattenNodes(List<FrameEpubFootnoteNode> nodes) => nodes
+    .map((node) => node.isText ? (node.text ?? '') : _flattenNodes(node.children))
+    .join();
+
+Iterable<FrameEpubFootnoteNode> _allNodes(
+  List<FrameEpubFootnoteNode> nodes,
+) sync* {
+  for (final node in nodes) {
+    yield node;
+    yield* _allNodes(node.children);
+  }
+}
+
 void main() {
   group('FrameEpubFootnoteResolver', () {
     test('recognizes EPUB and DPUB noteref semantic markers', () {
@@ -184,6 +197,56 @@ void main() {
       expect(note.content, isNot(contains('display: none')));
     });
 
+    test('preserves a safe XHTML formatting tree without source attributes', () {
+      final anchor = _element('<a role="doc-noteref" href="#note">1</a>');
+      final target = _element('''
+        <aside epub:type="footnote"
+               xmlns:epub="http://www.idpf.org/2007/ops"
+               onclick="runUnexpectedCode()">
+          <p>一般文字 <strong>粗體</strong> <em>斜體</em> <u>底線</u></p>
+          <ol>
+            <li>第一項</li>
+            <li><code>第二項</code></li>
+          </ol>
+          <blockquote>引用文字</blockquote>
+          <a href="javascript:alert(1)">只保留連結文字</a>
+          <a role="doc-backlink" href="#reference">返回正文</a>
+          <script>shouldNeverAppear()</script>
+          <style>.hidden { display: none; }</style>
+        </aside>
+      ''');
+
+      final note = FrameEpubFootnoteResolver.fromTarget(
+        anchor: anchor,
+        target: target,
+      );
+
+      expect(note, isNotNull);
+      final nodes = _allNodes(note!.nodes).toList();
+      final tags = nodes.map((node) => node.tag).toSet();
+      expect(tags, containsAll({
+        'p',
+        'strong',
+        'em',
+        'u',
+        'ol',
+        'li',
+        'code',
+        'blockquote',
+        'span',
+      }));
+      expect(tags, isNot(contains('script')));
+      expect(tags, isNot(contains('style')));
+      expect(_flattenNodes(note.nodes), contains('粗體'));
+      expect(_flattenNodes(note.nodes), contains('斜體'));
+      expect(_flattenNodes(note.nodes), contains('第二項'));
+      expect(_flattenNodes(note.nodes), contains('只保留連結文字'));
+      expect(_flattenNodes(note.nodes), isNot(contains('返回正文')));
+      expect(_flattenNodes(note.nodes), isNot(contains('shouldNeverAppear')));
+      expect(_flattenNodes(note.nodes), isNot(contains('runUnexpectedCode')));
+      expect(_flattenNodes(note.nodes), isNot(contains('display: none')));
+    });
+
     test('labels endnotes and accepts an explicitly marked noteref target',
         () {
       final anchor = _element('<a epub:type="noteref" href="#note">1</a>');
@@ -249,6 +312,10 @@ void main() {
       expect(
         note!.content.length,
         FrameEpubFootnoteResolver.maxContentLength,
+      );
+      expect(
+        _flattenNodes(note.nodes).length,
+        lessThanOrEqualTo(FrameEpubFootnoteResolver.maxContentLength),
       );
     });
   });
