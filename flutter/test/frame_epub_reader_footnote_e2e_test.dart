@@ -319,7 +319,15 @@ Future<void> _tapInlineLink(
         (candidate.textSpan?.toPlainText().contains(paragraphContains) ??
             false),
   );
-  expect(paragraphFinder, findsOneWidget);
+  final rendered = tester
+      .widgetList<SelectableText>(find.byType(SelectableText))
+      .map((item) => item.textSpan?.toPlainText() ?? '')
+      .join('\n---\n');
+  expect(
+    paragraphFinder,
+    findsOneWidget,
+    reason: 'Could not find paragraph "$paragraphContains" before tapping "$linkText". Selectable text: $rendered',
+  );
 
   final selectable = tester.widget<SelectableText>(paragraphFinder);
   final displayedText = selectable.textSpan!.toPlainText();
@@ -381,8 +389,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Footnote E2E'), findsOneWidget);
-      expect(_selectableContaining('這是目前閱讀位置'), findsOneWidget);
-      expect(_selectableContaining('[1]'), findsOneWidget);
+      final initialSelectableText = tester
+          .widgetList<SelectableText>(find.byType(SelectableText))
+          .map((item) => item.textSpan?.toPlainText() ?? '')
+          .join('\n---\n');
+      expect(
+        initialSelectableText,
+        contains('這是目前閱讀位置'),
+        reason: 'The real EPUB paragraph was not rendered. Selectable text: $initialSelectableText',
+      );
+      expect(
+        initialSelectableText,
+        contains('[1]'),
+        reason: 'The EPUB noteref was not rendered. Selectable text: $initialSelectableText',
+      );
 
       // Let the reader finish its initial position restoration and any
       // debounced position save before measuring the no-navigation invariant.
