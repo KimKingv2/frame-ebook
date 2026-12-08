@@ -2675,7 +2675,7 @@ void main() {
             chapter: chapter,
             resourceLoader: loader,
             contentMaxWidth: 600,
-            onFootnote: (footnote) => openedFootnote = footnote,
+            onFootnote: (footnote, _) => openedFootnote = footnote,
           ),
         ),
       ));
