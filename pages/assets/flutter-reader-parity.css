@@ -1800,3 +1800,317 @@ body.reader-immersive-open > .app-shell > .topbar {
     background: rgba(193,170,238,.1);
   }
 }
+
+
+/* Phone reading mode: compress the chrome so the EPUB viewport gets the
+   vertical space. Book identity + chapter use a two-row header, actions stay
+   beside them, and page turns/progress share one compact footer row. */
+@media (max-width: 560px) {
+  .app-shell > .topbar {
+    flex: 0 0 38px;
+    height: 38px;
+    min-height: 38px;
+    width: calc(100% - 20px);
+  }
+
+  .app-shell > .topbar .brand {
+    font-size: 10px;
+    letter-spacing: 1.7px;
+  }
+
+  .app-shell > .topbar .reader-top-actions {
+    gap: 8px;
+  }
+
+  .app-shell > .topbar .reader-top-actions .back-shelf-link {
+    font-size: 8px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(20px, auto) minmax(18px, auto);
+    grid-template-areas:
+      "identity actions"
+      "chapter actions";
+    align-items: center;
+    justify-content: stretch;
+    column-gap: 8px;
+    row-gap: 1px;
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    padding: 3px 0 5px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-book-identity {
+    grid-area: identity;
+    display: block;
+    align-self: end;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-book-copy {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-kicker {
+    display: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #book-title {
+    flex: 0 1 64%;
+    width: auto;
+    max-width: 64%;
+    min-width: 0;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.2;
+    text-align: left;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-author {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 34%;
+    margin: 0;
+    font-size: 8px;
+    line-height: 1.2;
+    text-align: left;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-progress {
+    display: contents;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    grid-area: chapter;
+    position: static;
+    align-self: start;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    transform: none;
+    color: #c7b5fb;
+    font-family: Georgia, "NotoSansTC", serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.15;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
+    grid-area: actions;
+    position: static;
+    align-self: center;
+    display: flex !important;
+    flex: 0 0 auto;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
+    width: auto !important;
+    max-width: 160px !important;
+    height: 40px;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button {
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-layout {
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-main-column {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-frame {
+    display: flex;
+    flex: 1 1 0%;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 4px;
+    border-radius: 12px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-viewport {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-columns: minmax(68px, 76px) minmax(0, 1fr) minmax(68px, 76px);
+    grid-template-rows: minmax(37px, auto);
+    align-items: center;
+    column-gap: 5px;
+    row-gap: 0;
+    width: 100%;
+    padding: 5px 2px 2px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > #prev-page {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: stretch;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > #next-page {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: stretch;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > button {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 37px;
+    min-height: 37px;
+    padding: 0 3px;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: -.2px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-panel {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    gap: 4px;
+    padding: 0 2px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-row {
+    min-width: 0;
+    gap: 2px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-meta {
+    gap: 4px;
+    font-size: 8px;
+    line-height: 1.15;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-meta strong {
+    font-size: 8px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-track {
+    height: 3px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-status-line {
+    flex-basis: 14px;
+    height: 14px;
+    padding-top: 2px;
+    gap: 7px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-status-line .reader-status,
+  #reading-workspace:not(.reader-immersive-mode) .reader-status-line .engine-status {
+    height: 12px;
+    font-size: 7px;
+    line-height: 1.3;
+  }
+}
+
+@media (max-width: 380px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    column-gap: 5px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #book-title {
+    font-size: 13px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-author {
+    font-size: 7px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
+    max-width: 152px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button {
+    flex-basis: 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls {
+    grid-template-columns: minmax(64px, 70px) minmax(0, 1fr) minmax(64px, 70px);
+    column-gap: 4px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > button {
+    font-size: 9px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-panel {
+    gap: 3px;
+    padding: 0 1px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-meta {
+    font-size: 7px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-meta strong {
+    font-size: 7px;
+  }
+}
