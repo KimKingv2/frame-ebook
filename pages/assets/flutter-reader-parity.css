@@ -1450,11 +1450,7 @@ body.reader-immersive-open > .app-shell > .topbar {
   padding: 6px 2px 2px;
 }
 
-@media (min-width: 721px) and (max-width: 820px) {
-  #reading-workspace:not(.reader-immersive-mode) .reader-controls {
-    padding: 6px 2px 2px;
-  }
-}
+
 
 @media (max-width: 820px) {
   #reading-workspace:not(.reader-immersive-mode) .reader-controls {
