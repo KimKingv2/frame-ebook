@@ -394,9 +394,7 @@
     function selectPane(name) {
       if (!sidebar) return;
       var pane = name === 'notes' ? 'notes' : (name === 'bookmarks' ? 'bookmarks' : 'toc');
-      sidebar.classList.toggle('mobile-pane-notes', pane === 'notes');
-      sidebar.classList.toggle('mobile-pane-toc', pane === 'toc');
-      sidebar.classList.toggle('mobile-pane-bookmarks', pane === 'bookmarks');
+      // Keep all three navigation sections visible together on mobile, as on desktop.
       paneButtons.forEach(function (button) {
         var active = button.getAttribute('data-reader-pane') === pane;
         button.classList.toggle('is-active', active);
