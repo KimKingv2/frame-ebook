@@ -2693,3 +2693,16 @@ body.reader-immersive-open > .app-shell > .topbar {
     min-height: 22px !important;
   }
 }
+
+/* Reference-matched quick-action glyphs r18: clean outline bookmark, open book and horizontal sliders. */
+#reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button .reader-action-icon {
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-fullscreen .reader-action-icon {
+  stroke-width: 2.4;
+}
