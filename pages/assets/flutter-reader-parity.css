@@ -2558,3 +2558,13 @@ body.reader-immersive-open > .app-shell > .topbar {
     max-height: 15px !important;
   }
 }
+
+
+/* Match the reference's minimal two-corner fullscreen glyphs. */
+#reader-fullscreen .reader-action-icon {
+  fill: none !important;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
