@@ -2858,3 +2858,17 @@ body.reader-immersive-open > .app-shell > .topbar {
     padding-bottom: 4px !important;
   }
 }
+
+
+/* Mobile r25: enlarge the current chapter / directory name in the header. */
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    font-size: 12px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    font-size: 11px !important;
+  }
+}
