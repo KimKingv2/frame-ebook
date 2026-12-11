@@ -2706,3 +2706,30 @@ body.reader-immersive-open > .app-shell > .topbar {
 #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-fullscreen .reader-action-icon {
   stroke-width: 2.4;
 }
+
+/* Mobile r19: mirror desktop header order, with the shelf arrow before book identity. */
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    grid-template-columns: 24px minmax(0, 1.15fr) minmax(0, .85fr) 140px !important;
+    grid-template-areas:
+      "shelf-arrow identity chapter actions"
+      "shelf-arrow author author actions" !important;
+    column-gap: 5px !important;
+    padding-left: 8px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-back-library {
+    grid-area: shelf-arrow !important;
+    align-self: center !important;
+    justify-self: start !important;
+    margin: 0 !important;
+  }
+}
+
+@media (max-width: 380px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    grid-template-columns: 22px minmax(0, 1.15fr) minmax(0, .85fr) 132px !important;
+    column-gap: 4px !important;
+    padding-left: 8px !important;
+  }
+}
