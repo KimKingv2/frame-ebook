@@ -1,6 +1,7 @@
 package com.kimkingv2.frameebook;
 
 import android.app.Activity;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
