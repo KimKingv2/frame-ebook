@@ -109,3 +109,15 @@ Schema migrations:
 6. `0006_remove_legacy_reader_tables.sql` — removes retired unscoped reading events and the unused legacy auth-attempt table.
 
 For an existing deployment that already applied migrations 0001–0004, apply migrations 0005 and 0006 in order. If migration 0005 has already been applied, apply only migration 0006. Do not recreate or reset the database. See `docs/CLOUDFLARE-SETUP.md` for environment configuration and deployment steps.
+## 10. Progressive Web App runtime
+
+The production web experience is one installable PWA with root scope `/`. The manifest starts at the bookshelf and covers `/`, `/epub-lab/`, `/reading-stats/`, `/cloud/` and `/device-link/`. The native Tauri runtime skips Service Worker registration.
+
+The root-scoped Service Worker stores only:
+
+- Path-only snapshots of the five app HTML shells. Query strings are deliberately omitted from cache keys, so book descriptors and device-pairing codes are not persisted as cache keys.
+- Same-origin static UI resources under `/assets/` and `/vendor/`, the Reader's Noto Sans TC font, existing app icons and the small native bridge scripts used by the web reader.
+
+App navigation and static assets use network-first loading with the matching cached response as an offline fallback. Cache versions are replaced on Service Worker upgrades and the static cache is bounded.
+
+The Service Worker does not intercept or cache non-GET requests, Range requests, `/api/*`, `/health.json`, `/cdn-cgi/*`, Cloudflare Access redirects, external origins, local OpenList requests, upstream signed URLs or original EPUB/CBZ downloads. No new persistence of book bytes, user state, credentials or API responses is introduced. Offline availability is therefore limited to previously cached app interface and static code; login, cloud data, scanning, statistics mutations and reading a cloud-hosted book still require a working network and the configured source.
