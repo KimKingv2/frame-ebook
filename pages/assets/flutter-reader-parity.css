@@ -2242,3 +2242,89 @@ body.reader-immersive-open > .app-shell > .topbar {
     border-radius: 10px !important;
   }
 }
+
+
+/* Phone header order: keep the book title first, place the chapter beside it,
+   and move the author onto the second row. Desktop layout is untouched. */
+@media (max-width: 560px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) 176px !important;
+    grid-template-rows: minmax(20px, auto) minmax(14px, auto) !important;
+    grid-template-areas:
+      "identity chapter actions"
+      "author author actions" !important;
+    column-gap: 6px !important;
+    row-gap: 1px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-book-identity,
+  #reading-workspace:not(.reader-immersive-mode) .reader-book-copy {
+    display: contents !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #book-title {
+    grid-area: identity !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    font-size: 14px !important;
+    line-height: 1.2 !important;
+    text-align: left !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-author {
+    grid-area: author !important;
+    align-self: start !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    font-size: 8px !important;
+    line-height: 1.2 !important;
+    text-align: left !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    grid-area: chapter !important;
+    align-self: center !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+    text-align: left !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+}
+
+@media (max-width: 380px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr) 164px !important;
+    column-gap: 4px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #book-title {
+    font-size: 12px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-author {
+    font-size: 7px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    font-size: 9px !important;
+  }
+}
