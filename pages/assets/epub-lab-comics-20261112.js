@@ -55,8 +55,8 @@
   };
   function deliveryLabelForSource(source) {
     var mode = String(source && source.frameDeliveryMode || '');
-    if (mode === 'native-302') return 'HTTP 302 網盤直連';
-    if (mode === 'redirect') return 'HTTP 302 瀏覽器直連';
+    if (mode === 'native-302') return '302 網盤直連';
+    if (mode === 'redirect') return '302 瀏覽器直連';
     if (mode === 'cloudflare-proxy' || mode === 'stream' || mode === 'stream-fallback') return 'Cloudflare 代理載入';
     if (mode === 'local-direct') return '本地 OpenList 直連';
     if (mode.indexOf('webdav-native-') === 0) return 'Mac 原生 WebDAV';
@@ -1855,9 +1855,7 @@
     el('prev-page').disabled = false;
     el('next-page').disabled = false;
     setText('reader-status', locationMessage + annotationLoadWarning);
-    setText('engine-status', isCbz
-      ? 'CBZ 漫畫閱讀引擎已就緒'
-      : (view.isFixedLayout ? '固定版面 EPUB 已載入' : 'EPUB 閱讀引擎已就緒'));
+    setText('engine-status', featureSummary() + ' · Foliate ready');
     var trackerTitle = libraryRecord.title || titleText(metadata.title) || name || '未命名書籍';
     await readingTrackerPromise.then(function (tracker) {
       return tracker.start({ id: currentBookId, title: trackerTitle, format: isCbz ? 'CBZ' : 'EPUB' });
