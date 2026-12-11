@@ -1,6 +1,7 @@
 import { json, getDatabase, requireAuth, isSameOrigin, getAccessIdentity, normalizePath } from "../../_lib/common.js";
 
-const PROVIDERS = new Set(["vps", "worker", "mobile"]);
+const PROVIDERS = new Set(["vps", "worker", "mobile", "local"]);
+const ROOT_SCOPES = new Set([...PROVIDERS, "shared"]);
 const LIBRARIES = new Set(["books", "comics"]);
 const ALLOWED_KEYS = new Set(["activeProvider", "activeLibrary", "roots", "goalMinutes"]);
 
@@ -17,7 +18,7 @@ async function context(request, env) {
   }
 }
 
-function validate(key, value) {
+export function validatePreference(key, value) {
   if (!ALLOWED_KEYS.has(key)) throw new Error("不支援的雲端偏好設定。");
   if (key === "activeProvider" && !PROVIDERS.has(String(value))) throw new Error("書庫來源無效。");
   if (key === "activeLibrary" && !LIBRARIES.has(String(value))) throw new Error("書庫分類無效。");
@@ -25,17 +26,17 @@ function validate(key, value) {
   if (key === "roots") {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("書庫根目錄設定無效。");
     const clean = {};
-    for (const [provider, pairValue] of Object.entries(value)) {
-      if (!PROVIDERS.has(provider)) continue;
+    for (const [scope, pairValue] of Object.entries(value)) {
+      if (!ROOT_SCOPES.has(scope)) continue;
       const pair = pairValue && typeof pairValue === "object" && !Array.isArray(pairValue) ? pairValue : {};
-      clean[provider] = {};
+      clean[scope] = {};
       for (const library of LIBRARIES) {
         if (!Object.prototype.hasOwnProperty.call(pair, library)) continue;
         const path = normalizePath(pair[library]);
         if (!path || path.length > 2048) throw new Error("書庫根目錄路徑無效。");
-        clean[provider][library] = path;
+        clean[scope][library] = path;
       }
-      if (!Object.keys(clean[provider]).length) delete clean[provider];
+      if (!Object.keys(clean[scope]).length) delete clean[scope];
     }
     return clean;
   }
@@ -69,7 +70,7 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); } catch (_) { return json({ error: "偏好設定格式無效。" }, 400); }
   const key = String(body?.key || "");
   let value;
-  try { value = validate(key, body?.value); } catch (error) { return json({ error: error.message }, 400); }
+  try { value = validatePreference(key, body?.value); } catch (error) { return json({ error: error.message }, 400); }
   const now = Date.now();
   try {
     await ctx.db.batch([
