@@ -142,6 +142,9 @@ jobs:
           assert.ok(cloudPage.includes("Web Crypto AES-GCM") && cloudPage.includes("Android Keystore") && cloudPage.includes("不保存帳號密碼"), "Cloud settings explain browser and Android encrypted persistence");
           assert.ok(worker.includes("20261212-local-session-r2"), "Service Worker cache version includes secure-session assets");
           assert.ok(reader.includes("await local.restoreLocalOpenListSession()"), "Reader restores local credentials before prompting for login");
+          assert.ok(reader.includes("makeBook(source)") && reader.includes("Android · Foliate 分段 ZIP 讀取"), "Android EPUB uses Foliate's BlobReader-backed ZIP loader instead of whole-archive JSZip loading");
+          assert.ok(reader.includes("正在讀取 EPUB ZIP 目錄索引") && reader.includes("正在解析 EPUB 元資料與章節目錄") && reader.includes("正在排版首章並恢復閱讀位置"), "Reader reports distinct archive, metadata, and first-layout stages");
+          assert.ok(worker.includes("20261212-android-zip-r1") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-android-zip-r1"), "Reader Android ZIP loader assets are cache-busted");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
