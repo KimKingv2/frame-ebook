@@ -33,6 +33,7 @@ const state = {
   serverProfiles:{},
   localConnectionReady:false,
   localConnectionPersistent:false,
+  localStorageLabel:"",
   activeProvider:"vps",
   editProvider:"vps",
   editRoots:{books:"/",comics:"/"},
@@ -187,7 +188,7 @@ function renderProfileStatus() {
   const localStatus=$("cloud-local-status");
   if(localStatus) {
     localStatus.textContent=state.localConnectionReady
-      ? (state.localConnectionPersistent ? "已登入 · Android Keystore 加密保存" : "已登入 · 目前頁面有效")
+      ? (state.localConnectionPersistent ? "已登入 · " + state.localStorageLabel + " 加密保存" : "已登入 · 目前頁面有效")
       : "尚未登入 · 選用後登入一次";
     localStatus.classList.toggle("is-ready",state.localConnectionReady);
     localStatus.classList.toggle("is-missing",!state.localConnectionReady);
@@ -243,22 +244,24 @@ async function saveSourceSettings() {
     const password = String($("cloud-local-password").value || "");
     const restored = await local.restoreLocalOpenListSession();
     const savedBase = local.getSavedLocalOpenListBaseUrl();
-    let loginResult = { persisted: local.isLocalOpenListSecurelyPersisted(), secureStorage: !!restored && (navigator.userAgent || '').includes('FRAMEReaderAndroid/1') };
+    let loginResult = {
+      persisted: local.isLocalOpenListSecurelyPersisted(),
+      storageLabel: local.getLocalOpenListStorageLabel()
+    };
     if(!(local.isLocalOpenListReady() && local.normalizeLocalOpenListUrl(baseUrl)===savedBase)) {
       loginResult = await local.loginLocalOpenList({baseUrl,username,password});
     }
     $("cloud-local-password").value = "";
     state.localConnectionReady = true;
     state.localConnectionPersistent = !!loginResult.persisted;
+    state.localStorageLabel = loginResult.storageLabel || local.getLocalOpenListStorageLabel();
     await persistActiveProvider(provider);
     state.editProvider = provider;
     readRootSelections(provider);
     renderProfileStatus();
-    const persistenceMessage = loginResult.secureStorage
-      ? (loginResult.persisted
-          ? "Token 已使用 Android Keystore 加密保存，切換閱讀頁或重新開啟 App 會自動恢復。"
-          : "本次登入有效，但 Android 安全儲存橋接沒有回應，跨頁自動登入尚未啟用。")
-      : "一般瀏覽器只在目前頁面記憶體保存 Token；Android App 會使用本機加密儲存。";
+    const persistenceMessage = loginResult.persisted
+      ? "Token 已使用 " + (loginResult.storageLabel || local.getLocalOpenListStorageLabel()) + " 加密保存，切換閱讀頁或重新開啟此瀏覽器會自動恢復。"
+      : "本次登入只在目前頁面記憶體有效；此瀏覽器無法使用持久化加密儲存。";
     setSourceStatus("已登入並切換至本地 OpenList。"+persistenceMessage+" 書庫索引仍與其他端口共用。");
     return provider;
   }
@@ -1433,11 +1436,12 @@ async function checkSession() {
       const restoredLocalSession = await localModule.restoreLocalOpenListSession();
       state.localConnectionReady = localModule.isLocalOpenListReady();
       state.localConnectionPersistent = localModule.isLocalOpenListSecurelyPersisted();
+      state.localStorageLabel = localModule.getLocalOpenListStorageLabel();
       $("cloud-local-base-url").value = localModule.getSavedLocalOpenListBaseUrl();
       $("cloud-local-connection").hidden = selectedProvider !== "local";
       $("cloud-local-status").textContent = state.localConnectionReady
-        ? (state.localConnectionPersistent ? "已恢復 · Android Keystore 加密憑證" : "已恢復 · 目前頁面有效")
-        : (selectedProvider === "local" ? "尚未登入 · 首次登入後 Android 會自動保存" : "選用後登入");
+        ? (state.localConnectionPersistent ? "已恢復 · " + state.localStorageLabel + " 加密憑證" : "已恢復 · 目前頁面有效")
+        : (selectedProvider === "local" ? "尚未登入 · 首次登入後會嘗試加密保存" : "選用後登入");
       renderProfileStatus();
       readRootSelections(selectedProvider);
       clearListing();
