@@ -89,9 +89,9 @@ VPS Alist、OpenList Worker 與 Mobile Device Alist 僅作為伺服器端檔案�
 
 ## Android app
 
-The Android app prototype is in `android/`. It reuses the production FRAME Ebook site in an embedded WebView and intercepts only comic-library `delivery=redirect` file requests. Android follows the authenticated Pages 302 to the signed storage URL and streams the upstream response back to the same-origin reader request. The native transport forwards byte-range headers when present.
+The Android app shell is in `android/`. It reuses the production FRAME Reader site in an embedded WebView and intercepts server-side `/api/cloud/file?delivery=redirect` requests for both EPUB Books and CBZ/EPUB Comics. The native transport sends the Cloudflare Access cookie only to the protected Pages endpoint, follows its actual 302 to the signed storage URL, and returns the upstream body to WebView without relaying file bytes through Pages. It forwards valid Range headers. If native direct delivery fails, the Reader falls back to the existing Cloudflare Pages stream. The Reading Room's existing engine status line reports `HTTP 302 網盤直連` or `Cloudflare 代理載入` according to the returned file object.
 
-The first milestone still uses the website's current full-archive EPUB loading path. It avoids relaying comic bytes through Cloudflare Pages, but lazy ZIP range loading is a separate follow-up.
+The Android shell uses a dedicated User-Agent marker and skips the browser PWA Service Worker so native request interception remains in control. The existing JSZip reader still loads the complete archive before opening; ZIP central-directory／entry-level lazy Range reading remains separate work.
 
 ## VPS Alist endpoint
 

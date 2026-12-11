@@ -1,46 +1,64 @@
 # FRAME Ebook for Android
 
-This is the Android app shell for the existing FRAME Ebook Cloudflare Pages application.
+This is the native Android WebView shell for the existing FRAME Reader Cloudflare Pages application. The bookshelf, Cloudflare Access session, D1 reading state and Foliate interface remain the same web product; Android supplies a native file-delivery transport.
 
-## First milestone
+## Android direct-delivery path
 
-The app keeps the existing website, Cloudflare Access login, D1 bookshelf, reading state and Foliate UI. It uses Android WebView as the embedded reader surface and adds one native network path:
+For server-side Alist／OpenList sources (vps, worker, mobile), Android attempts the authenticated Pages 302 path for both EPUB and CBZ:
 
-1. The current comics reader calls the existing same-origin endpoint:
-   \`/api/cloud/file?library=comics&delivery=redirect\`.
-2. \`WebViewClient.shouldInterceptRequest\` catches only that exact production endpoint and only for the comics library.
-3. The native transport sends the authenticated request to Pages using the WebView's Cloudflare Access cookie.
-4. It receives the actual HTTP 302, follows the signed OpenList URL from Android, and streams the final upstream response back to the same-origin page request.
-5. The Pages Function resolves the signed URL and validates the indexed file, but does not carry the comic body bytes.
+1. The Reader requests the existing same-origin endpoint /api/cloud/file with the indexed library=books or library=comics and delivery=redirect.
+2. The Android shell adds the FRAMEReaderAndroid/1 User-Agent marker. The Reader JavaScript detects this marker and requests the native 302 path for EPUB as well as CBZ.
+3. WebViewClient.shouldInterceptRequest (and the WebView Service Worker client for compatibility) intercepts only the exact production Pages file endpoint, GET requests, and the two supported library names.
+4. The native transport sends the authenticated request to Pages using the WebView's Cloudflare Access cookie. It requires a real HTTP redirect, validates each redirect as HTTPS, follows the signed OpenList URL on Android, and streams the final upstream body back as a same-origin WebView response.
+5. The Pages Function validates the Access session and indexed file, resolves the temporary signed URL, and returns HTTP 302 without relaying the file body.
 
-The native transport forwards a single byte \`Range\` request when one is supplied. The current web reader still calls \`JSZip.loadAsync(file)\` and therefore downloads the whole EPUB before opening it. A later milestone will replace that full-archive reader path with ZIP central-directory and entry range reads. This first APK removes the Pages data relay; it does not yet promise instant page-by-page fetching.
+The Cloudflare Access cookie is sent only to https://frame-ebook.pages.dev/api/cloud/file; it is never forwarded to the signed storage URL. Redirects are capped at six hops and URL user-info is rejected. Valid single-byte Range headers are forwarded to the upstream host and upstream 206/Content-Range headers are returned to WebView.
+
+## Automatic fallback and visible transport status
+
+If the native 302 attempt fails for a transport/provider reason, Reader retries through the existing same-origin Cloudflare Pages stream. A Cloudflare Access 401 is treated as an authentication error and is not disguised as a proxy fallback.
+
+The Reading Room's existing engine-status line displays the actual delivery mode before the engine status, for example:
+
+- HTTP 302 網盤直連 · 閱讀引擎基礎 API 已檢出 · Foliate ready
+- Cloudflare 代理載入 · 閱讀引擎基礎 API 已檢出 · Foliate ready
+
+Other source modes remain explicit too: Local OpenList is labelled as local direct, while the macOS WebDAV native path is labelled separately. The status is derived from the file object actually returned by the source loader, not from a guessed device setting.
+
+The Android shell uses the User-Agent marker to skip browser PWA Service Worker registration and removes any existing same-origin registration in its WebView profile. This keeps native request interception in control; regular Chrome/Safari PWA behavior is unchanged.
+
+## What this does not change
+
+- The existing Reader HTML/CSS layout, controls, reader engine, D1 progress, annotations and appearance settings are retained.
+- The current JSZip path still obtains the complete EPUB/CBZ archive before Foliate opens it. Range is forwarded when supplied, but true ZIP central-directory / entry-level lazy reading is a separate future improvement.
+- The Android path avoids relaying file bytes through Cloudflare Pages when 302 succeeds; it does not claim page-by-page streaming from the EPUB archive.
 
 ## Security boundaries
 
-- Cloudflare Access cookies are sent only to \`https://frame-ebook.pages.dev/api/cloud/file\`.
-- Cookies are never forwarded to the signed storage URL.
+- Cloudflare Access cookies are sent only to the protected Pages file endpoint.
+- Cookies are never forwarded to signed storage URLs.
 - Redirects must use HTTPS, may not contain URL user-info, and are capped at six hops.
-- Only \`library=comics\` requests with \`delivery=redirect\` are intercepted. Other site traffic remains in WebView's normal network stack.
+- Only GET requests to /api/cloud/file with delivery=redirect and library=books|comics are intercepted. Other site traffic remains in WebView's normal network stack.
 - WebView file/content access and mixed content are disabled.
+- The Android native shell bypasses the browser PWA Service Worker so native transport handling is not shadowed by an earlier browser cache registration.
 
 ## Build
 
-Open the \`android/\` folder in Android Studio, or build from a machine with JDK 17, Android SDK 35 and Gradle 8.11.1:
+Open the android/ folder in Android Studio, or build from a machine with JDK 17, Android SDK 35 and Gradle 8.11.1:
 
-\`\`\`sh
-gradle --no-daemon -p android :app:assembleDebug
-\`\`\`
+    gradle --no-daemon -p android :app:assembleDebug
 
-The GitHub Actions workflow also builds the debug APK and uploads it as the artifact \`frame-ebook-android-debug-apk\`.
+The GitHub Actions workflow builds the debug APK and uploads it as the artifact frame-ebook-android-debug-apk.
 
-The debug APK uses application ID \`com.kimkingv2.frameebook.debug\`. It can be installed alongside a future release build.
+The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.0-debug. It can be installed alongside a future release build.
 
 ## First-use checklist
 
 1. Install the debug APK on Android 8.0 or later.
-2. Open FRAME Ebook and complete the Cloudflare Access email verification inside the app.
-3. Open a scanned EPUB comic from the comics shelf.
-4. Confirm the status line reports \`302 直連成功\`.
-5. Confirm the reading room opens normally and that the file request's final response is from the cloud-storage host, not a Pages stream.
+2. Open FRAME Reader and complete the Cloudflare Access email verification inside the app.
+3. Open a scanned EPUB from the Books shelf and a CBZ/EPUB from the Comics shelf.
+4. Confirm the Reading Room engine line displays HTTP 302 網盤直連 when native redirect succeeds.
+5. Confirm that a failed native redirect falls back to Cloudflare 代理載入.
+6. Confirm reading progress, bookmarks and annotations still save through the existing D1 APIs.
 
-The build artifact is a test build. Device verification is still required before calling the direct-delivery path production-ready.
+The APK build is not the same as device verification. Install and test on a real Android device before calling the direct-delivery path production-verified.

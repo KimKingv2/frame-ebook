@@ -7,6 +7,8 @@ on:
       - "pages/manifest.webmanifest"
       - "pages/service-worker.js"
       - "pages/assets/pwa-register.js"
+      - "pages/assets/cloud-book-source.js"
+      - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/index.html"
       - "pages/epub-lab/index.html"
       - "pages/reading-stats/index.html"
@@ -19,6 +21,8 @@ on:
       - "pages/manifest.webmanifest"
       - "pages/service-worker.js"
       - "pages/assets/pwa-register.js"
+      - "pages/assets/cloud-book-source.js"
+      - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/index.html"
       - "pages/epub-lab/index.html"
       - "pages/reading-stats/index.html"
@@ -47,6 +51,8 @@ jobs:
         run: |
           node --check pages/service-worker.js
           node --check pages/assets/pwa-register.js
+          node --input-type=module --check < pages/assets/cloud-book-source.js
+          node --check pages/assets/epub-lab-comics-20261112.js
 
       - name: Validate route integration and cache boundaries
         run: |
@@ -70,11 +76,25 @@ jobs:
 
           const worker = fs.readFileSync("pages/service-worker.js", "utf8");
           const register = fs.readFileSync("pages/assets/pwa-register.js", "utf8");
+          const source = fs.readFileSync("pages/assets/cloud-book-source.js", "utf8");
+          const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
+          const transport = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/FrameEbookDirectTransport.java", "utf8");
+          const activity = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java", "utf8");
           assert.match(worker, /path\.startsWith\("\/api\/"\)/, "API paths must be excluded");
           assert.match(worker, /path === "\/health\.json"/, "health endpoint must be excluded");
           assert.match(worker, /request\.headers\.has\("range"\)/, "Range requests must be excluded");
           assert.match(worker, /url\.origin !== self\.location\.origin/, "external origins must be excluded");
           assert.match(worker, /new Request\(new URL\(route, self\.location\.origin\)\.href\)/, "HTML cache key must omit query strings");
           assert.match(register, /window\.FRAME_LOCAL_APP/, "native Tauri runtime must skip registration");
+          assert.ok(register.includes("FRAMEReaderAndroid/1"), "native Android shell must skip PWA registration");
+          assert.ok(worker.includes("FRAMEReaderAndroid/1"), "PWA worker must bypass native Android shell");
+          assert.ok(source.includes("FRAMEReaderAndroid/1"), "Reader source loader must detect Android shell");
+          assert.ok(source.includes('"native-302"'), "native 302 delivery mode");
+          assert.ok(source.includes('"cloudflare-proxy"'), "Cloudflare proxy fallback mode");
+          assert.ok(transport.includes('"books".equalsIgnoreCase(library) || "comics".equalsIgnoreCase(library)'), "Android transport must intercept EPUB and comics libraries");
+          assert.ok(transport.includes("if (!followedRedirect)"), "Android transport must require a real redirect");
+          assert.ok(transport.includes("if (firstRequest && accessCookie"), "Access cookie must be limited to the Pages request");
+          assert.ok(activity.includes("FRAMEReaderAndroid/1"), "Android shell User-Agent marker");
+          assert.ok(reader.includes("HTTP 302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE

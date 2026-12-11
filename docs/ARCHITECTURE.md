@@ -111,7 +111,7 @@ Schema migrations:
 For an existing deployment that already applied migrations 0001–0004, apply migrations 0005 and 0006 in order. If migration 0005 has already been applied, apply only migration 0006. Do not recreate or reset the database. See `docs/CLOUDFLARE-SETUP.md` for environment configuration and deployment steps.
 ## 10. Progressive Web App runtime
 
-The production web experience is one installable PWA with root scope `/`. The manifest starts at the bookshelf and covers `/`, `/epub-lab/`, `/reading-stats/`, `/cloud/` and `/device-link/`. The native Tauri runtime skips Service Worker registration.
+The production web experience is one installable PWA with root scope `/`. The manifest starts at the bookshelf and covers `/`, `/epub-lab/`, `/reading-stats/`, `/cloud/` and `/device-link/`. The native Tauri runtime skips Service Worker registration. The Android WebView shell also skips PWA registration and bypasses an earlier registration in its own WebView profile so the native file transport remains in control.
 
 The root-scoped Service Worker stores only:
 
@@ -121,3 +121,17 @@ The root-scoped Service Worker stores only:
 App navigation and static assets use network-first loading with the matching cached response as an offline fallback. Cache versions are replaced on Service Worker upgrades and the static cache is bounded.
 
 The Service Worker does not intercept or cache non-GET requests, Range requests, `/api/*`, `/health.json`, `/cdn-cgi/*`, Cloudflare Access redirects, external origins, local OpenList requests, upstream signed URLs or original EPUB/CBZ downloads. No new persistence of book bytes, user state, credentials or API responses is introduced. Offline availability is therefore limited to previously cached app interface and static code; login, cloud data, scanning, statistics mutations and reading a cloud-hosted book still require a working network and the configured source.
+
+## 11. Android native 302 delivery
+
+The Android shell in android/ hosts the same production Web UI in WebView and adds a native transport for server-side source files.
+
+- The Android app appends the User-Agent marker FRAMEReaderAndroid/1. The Reader source loader detects it and attempts delivery=redirect for both library=books and library=comics; ordinary browser behavior remains unchanged.
+- WebViewClient.shouldInterceptRequest intercepts only GET requests to the exact Pages host and /api/cloud/file path, with delivery=redirect and library=books|comics. A ServiceWorkerClient hook is also installed for compatibility with service-worker-originated requests.
+- Native transport retrieves the Cloudflare Access cookie from WebView's CookieManager and sends it only to the Pages file endpoint. It never forwards the cookie to the signed storage URL.
+- The native layer requires the Pages endpoint to return an actual 301/302/303/307/308, validates every target as HTTPS without URL user-info, follows at most six hops, forwards a valid single byte Range header, and streams the final body back as a same-origin WebResourceResponse with upstream status and safe response headers.
+- When native 302 fails for a delivery reason, the JavaScript source loader retries the same file through the existing Pages stream endpoint. A 401 is treated as Cloudflare Access expiry and is not silently converted into a proxy fallback.
+- The existing Reading Room engine-status line is prefixed with the actual mode from file.frameDeliveryMode: HTTP 302 網盤直連, Cloudflare 代理載入, 本地 OpenList 直連, or the native WebDAV label. No visible control or CSS layout is added.
+- The existing JSZip code still loads the complete archive into memory before parsing; this does not implement ZIP entry-level lazy Range reads.
+
+This Android mode is separate from the browser PWA. The User-Agent marker prevents PWA Service Worker registration, and the PWA registration helper unregisters any previous same-origin worker in that WebView profile. The browser's installed PWA and normal Chrome/Safari sessions are unaffected.
