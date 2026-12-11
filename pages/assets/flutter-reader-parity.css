@@ -1434,3 +1434,29 @@ body.reader-immersive-open > .app-shell > .topbar {
     padding: 0 11px 2px;
   }
 }
+
+
+/* The Flutter top bar switches its subtitle, link spacing and shell inset
+   when the *inner* width crosses 560px. */
+@media (min-width: 589px) and (max-width: 820px) {
+  .app-shell > .topbar .reader-top-actions {
+    gap: 18px;
+  }
+
+  .app-shell > .topbar .reader-top-actions .lab-tag {
+    display: inline !important;
+    color: #938aa1;
+    font-size: 9px;
+    letter-spacing: 1.7px;
+  }
+
+  .app-shell > .topbar .reader-top-actions .back-shelf-link {
+    font-size: 10px;
+  }
+}
+
+@media (min-width: 421px) and (max-width: 560px) {
+  .app-shell > .topbar {
+    width: calc(100% - 20px);
+  }
+}
