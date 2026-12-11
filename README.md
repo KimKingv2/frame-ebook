@@ -1,8 +1,8 @@
 # FRAME Reader
 
-**A private, cloud-only reading library for EPUB and comics.**
+**A private cloud bookshelf for EPUB and comics.**
 
-FRAME Reader only adds books through a recursive scan of a configured server-side Alist／OpenList source. It does not offer local file import or direct browser-to-LAN OpenList connections.
+FRAME Reader adds books through a recursive scan of a configured Alist／OpenList source. It does not offer local filesystem import. Source connections support both server-side providers and an optional browser-direct Local OpenList provider.
 
 ## Current architecture
 
@@ -16,7 +16,7 @@ FRAME Reader only adds books through a recursive scan of a configured server-sid
 | Bookmarks, highlights and notes | Cloudflare D1 |
 | Reading history, statistics and daily goal | Cloudflare D1 |
 
-The browser uses in-memory objects only for the active page and reading session. It does not create an IndexedDB bookshelf or persist personal reading state in localStorage. The opened archive is fetched through the protected Pages Functions proxy and held in memory while reading; the original file stays in Alist／OpenList.
+The browser uses in-memory objects only for the active page and reading session. It does not create an IndexedDB bookshelf or persist personal reading state in localStorage. For server-side providers, file access is fetched through the protected Pages Functions proxy and held in memory while reading. The optional local OpenList provider connects directly from the browser to the configured OpenList address; the original files remain in Alist／OpenList.
 
 All user-owned reading data is partitioned by a SHA-256-derived owner ID from the Cloudflare Access JWT identity accepted at the edge. Raw email addresses and Access tokens are not stored in D1.
 
@@ -30,13 +30,19 @@ All user-owned reading data is partitioned by a SHA-256-derived owner ID from th
 
 ## Supported sources
 
-Only server-side providers are supported:
+**Server-side providers:**
 
 - VPS Alist
 - OpenList Worker
 - Mobile Device Alist
 
-Each source uses its own Cloudflare Pages Variables／Secrets for the API base URL and read-only account credentials. Pages Functions perform Alist authentication. Short-lived provider JWTs may be cached through the shared `MEDIA_AUTH_TOKEN_CACHE` KV binding; neither passwords nor JWTs reach browser JavaScript.
+Each server-side source uses its own Cloudflare Pages Variables／Secrets for the API base URL and read-only account credentials. Pages Functions perform Alist authentication. Short-lived provider JWTs may be cached through the shared `MEDIA_AUTH_TOKEN_CACHE` KV binding; neither passwords nor JWTs reach browser JavaScript.
+
+**Browser-direct provider:**
+
+- Local OpenList — the browser connects to the user-configured HTTP(S) endpoint. The browser's Local Network Access permission and the OpenList server's CORS response headers still apply. The account password is sent directly to the selected OpenList endpoint, not to Pages Functions; the local source token is kept on the client.
+
+The Pages Content Security Policy allows `connect-src 'self' http: https:` so this user-selected direct provider can reach its configured OpenList endpoint. Script, style, image, font, frame and other CSP restrictions remain separately constrained.
 
 ## Cloudflare resources
 
@@ -69,7 +75,7 @@ See [Architecture](docs/ARCHITECTURE.md), [Cloudflare setup](docs/CLOUDFLARE-SET
 
 ## 共用書庫
 
-VPS Alist、OpenList Worker 與 Mobile Device Alist 僅作為檔案連線來源。D1 書目索引、掃描進度、封面與 EPUB metadata 由所有來源共用，目錄根路徑亦使用全域共用設定。首次升級時執行 `migrations/0008_shared_provider_catalog.sql`，將先前各來源的目錄索引合併至共用命名空間；原來源資料列不刪除。
+VPS Alist、OpenList Worker 與 Mobile Device Alist 僅作為伺服器端檔案連線來源。本地 OpenList 則由瀏覽器直接連線，不經 Pages Functions。D1 書目索引、掃描進度、封面與 EPUB metadata 由所有來源共用，目錄根路徑亦使用全域共用設定。首次升級時執行 `migrations/0008_shared_provider_catalog.sql`，將先前各來源的目錄索引合併至共用命名空間；原來源資料列不刪除。
 
 ## Android app
 
