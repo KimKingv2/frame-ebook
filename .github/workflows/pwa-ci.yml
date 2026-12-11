@@ -76,5 +76,5 @@ jobs:
           assert.match(worker, /url\.origin !== self\.location\.origin/, "external origins must be excluded");
           assert.match(worker, /new Request\(new URL\(route, self\.location\.origin\)\.href\)/, "HTML cache key must omit query strings");
           assert.match(register, /window\.FRAME_LOCAL_APP/, "native Tauri runtime must skip registration");
-          assert.match(fs.readFileSync("pages/_headers", "utf8"), /Service-Worker-Allowed: \/\//, "worker root scope header");
+          assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
