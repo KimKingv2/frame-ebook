@@ -2789,3 +2789,57 @@ body.reader-immersive-open > .app-shell > .topbar {
     align-items: center !important;
   }
 }
+
+/* Mobile r22: center the left book identity and chapter title in the same
+   two-row heading area, matching the action dock's vertical center. */
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    grid-template-areas:
+      "shelf-arrow identity chapter actions"
+      "shelf-arrow identity chapter actions" !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-back-library {
+    grid-area: shelf-arrow !important;
+    align-self: center !important;
+    justify-self: start !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-book-copy {
+    display: flex !important;
+    grid-area: identity !important;
+    flex-direction: column !important;
+    align-self: stretch !important;
+    justify-content: center !important;
+    align-items: stretch !important;
+    gap: 2px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    margin: 0 !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #book-title {
+    grid-area: auto !important;
+    flex: 0 0 auto !important;
+    align-self: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .book-author {
+    grid-area: auto !important;
+    flex: 0 0 auto !important;
+    align-self: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    grid-area: chapter !important;
+    align-self: center !important;
+    margin: 0 !important;
+  }
+}
