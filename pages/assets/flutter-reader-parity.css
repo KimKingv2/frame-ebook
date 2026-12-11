@@ -2328,3 +2328,102 @@ body.reader-immersive-open > .app-shell > .topbar {
     font-size: 9px !important;
   }
 }
+
+
+/* Phone quick actions r9: smaller flat keys and one fullscreen glyph per state. */
+@media (max-width: 560px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) 152px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
+    flex: 0 0 152px !important;
+    gap: 5px !important;
+    width: 152px !important;
+    min-width: 152px !important;
+    max-width: 152px !important;
+    height: 34px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-bookmark-toggle,
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-sidebar-toggle,
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-appearance-toggle,
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-fullscreen {
+    flex: 0 0 34px !important;
+    width: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    border: 1px solid rgba(193,170,238,.22) !important;
+    border-radius: 9px !important;
+    color: #ded5ec !important;
+    background: #2b2636 !important;
+    box-shadow: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button .reader-action-icon {
+    flex: 0 0 16px !important;
+    width: 16px !important;
+    height: 16px !important;
+    max-width: 16px !important;
+    max-height: 16px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button:hover:not(:disabled) {
+    border-color: rgba(193,170,238,.42) !important;
+    color: #fff !important;
+    background: #393047 !important;
+    box-shadow: none !important;
+  }
+
+  /* The fullscreen button contains two state-specific SVGs. The generic
+     mobile icon rule above must never make both visible at the same time. */
+  #reading-workspace:not(.reader-immersive-mode) #reader-fullscreen .reader-action-icon--exit {
+    display: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-fullscreen.is-fullscreen-active .reader-action-icon--enter {
+    display: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-fullscreen.is-fullscreen-active .reader-action-icon--exit {
+    display: block !important;
+  }
+}
+
+@media (max-width: 380px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr) 140px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
+    flex-basis: 140px !important;
+    gap: 4px !important;
+    width: 140px !important;
+    min-width: 140px !important;
+    max-width: 140px !important;
+    height: 32px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-bookmark-toggle,
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-sidebar-toggle,
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-appearance-toggle,
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > #reader-fullscreen {
+    flex-basis: 32px !important;
+    width: 32px !important;
+    min-width: 32px !important;
+    max-width: 32px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+    border-radius: 8px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button .reader-action-icon {
+    flex-basis: 15px !important;
+    width: 15px !important;
+    height: 15px !important;
+    max-width: 15px !important;
+    max-height: 15px !important;
+  }
+}
