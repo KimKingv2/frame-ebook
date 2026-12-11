@@ -28,6 +28,16 @@ All user-owned reading data is partitioned by a SHA-256-derived owner ID from th
 - `/cloud/` — Alist／OpenList source configuration, path settings, directory browsing, recursive scanning and resumable indexing. The page is labelled “檔案瀏覽”.
 - `/health.json` — same-origin connectivity endpoint.
 
+## Progressive Web App (PWA)
+
+The production web app is installable as one root-scoped PWA. Its manifest starts at `/` and covers the bookshelf, Reading Room, reading statistics, cloud source manager and device-link page. The native Tauri runtime is intentionally excluded from service-worker registration.
+
+The root service worker caches the app route shells and same-origin static interface assets, including the Reader stylesheet, Foliate/JSZip code and the Noto Sans TC font. It uses network-first navigation and static-resource requests with Cache Storage as an offline fallback. The existing HTML/CSS/DOM and Reader controls are not restyled by the PWA layer.
+
+**Offline boundary:** Cloudflare Access authentication, every `/api/*` request, `/health.json`, D1/R2 data, cover API responses, user-selected Local OpenList endpoints, upstream CDN URLs, signed download URLs, Range requests and original EPUB/CBZ bytes remain network-only. The PWA can reopen a previously cached interface shell offline, but it cannot authenticate, refresh cloud data or open a cloud book without its source connection. No book archive or personal reading state is added to Cache Storage, IndexedDB or localStorage by this PWA implementation.
+
+The service worker is served from `/service-worker.js` with root scope and revalidated on updates. The manifest and registration are shared by the five production web routes. Browser installation is subject to platform support and the existing Cloudflare Access policy.
+
 ## Supported sources
 
 **Server-side providers:**
