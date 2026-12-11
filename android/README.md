@@ -2,6 +2,10 @@
 
 This is the native Android WebView shell for the existing FRAME Reader Cloudflare Pages application. The bookshelf, Cloudflare Access session, D1 reading state and Foliate interface remain the same web product; Android supplies a native file-delivery transport.
 
+## Local OpenList over Tailscale
+
+The Android WebView can connect to a user-configured local OpenList over HTTP, including Tailscale IPv4 addresses in `100.64.0.0/10`. Android permits cleartext at the platform network layer so this local endpoint can work from the HTTPS reader page, but `MainActivity` blocks HTTP destinations outside loopback, RFC1918, link-local, and Tailscale IPv4 ranges for WebView and Service Worker requests. Public-site traffic should remain HTTPS. The web source also recognizes Tailscale's CGNAT range as a local target for its fetch address-space hint.
+
 ## Android direct-delivery path
 
 For server-side Alist／OpenList sources (vps, worker, mobile), Android attempts the authenticated Pages 302 path for both EPUB and CBZ:
@@ -50,7 +54,7 @@ Open the android/ folder in Android Studio, or build from a machine with JDK 17,
 
 The GitHub Actions workflow builds the debug APK and uploads it as the artifact frame-ebook-android-debug-apk.
 
-The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.0-debug. It can be installed alongside a future release build.
+The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.1-debug. It can be installed alongside a future release build.
 
 ## First-use checklist
 

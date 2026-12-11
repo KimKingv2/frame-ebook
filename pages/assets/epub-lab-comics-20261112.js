@@ -2079,7 +2079,7 @@
     if (document.hidden) flushLibraryProgress();
   });
   async function ensureLocalReaderLogin() {
-    var local = await import('/assets/local-openlist.js?v=20261116-local-r2');
+    var local = await import('/assets/local-openlist.js?v=20261212-local-http-r1');
     if (local.isLocalOpenListReady()) return;
     var panel = el('local-reader-login');
     var baseInput = el('reader-local-base-url');

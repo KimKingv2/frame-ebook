@@ -8,6 +8,10 @@ on:
       - "pages/service-worker.js"
       - "pages/assets/pwa-register.js"
       - "pages/assets/cloud-book-source.js"
+      - "pages/assets/local-openlist.js"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "android/app/src/main/res/xml/network_security_config.xml"
+      - "android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java"
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/index.html"
       - "pages/epub-lab/index.html"
@@ -22,6 +26,10 @@ on:
       - "pages/service-worker.js"
       - "pages/assets/pwa-register.js"
       - "pages/assets/cloud-book-source.js"
+      - "pages/assets/local-openlist.js"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "android/app/src/main/res/xml/network_security_config.xml"
+      - "android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java"
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/index.html"
       - "pages/epub-lab/index.html"
@@ -52,6 +60,7 @@ jobs:
           node --check pages/service-worker.js
           node --check pages/assets/pwa-register.js
           node --input-type=module --check < pages/assets/cloud-book-source.js
+          node --input-type=module --check < pages/assets/local-openlist.js
           node --check pages/assets/epub-lab-comics-20261112.js
 
       - name: Validate route integration and cache boundaries
@@ -80,6 +89,9 @@ jobs:
           const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
           const transport = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/FrameEbookDirectTransport.java", "utf8");
           const activity = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java", "utf8");
+          const localOpenList = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
+          const manifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+          const networkSecurity = fs.readFileSync("android/app/src/main/res/xml/network_security_config.xml", "utf8");
           assert.match(worker, /path\.startsWith\("\/api\/"\)/, "API paths must be excluded");
           assert.match(worker, /path === "\/health\.json"/, "health endpoint must be excluded");
           assert.match(worker, /request\.headers\.has\("range"\)/, "Range requests must be excluded");
@@ -95,6 +107,12 @@ jobs:
           assert.ok(transport.includes("if (!followedRedirect)"), "Android transport must require a real redirect");
           assert.ok(transport.includes("if (firstRequest && accessCookie"), "Access cookie must be limited to the Pages request");
           assert.ok(activity.includes("FRAMEReaderAndroid/1"), "Android shell User-Agent marker");
+          assert.ok(activity.includes("MIXED_CONTENT_ALWAYS_ALLOW"), "Android shell allows locally configured OpenList mixed content");
+          assert.ok(activity.includes("guardNonLocalCleartextRequest"), "WebView and Service Worker HTTP requests use the local-host guard");
+          assert.ok(activity.includes("a == 100") && activity.includes("b >= 64 && b <= 127"), "Android allowlist includes Tailscale CGNAT");
+          assert.ok(manifest.includes('android:usesCleartextTraffic="true"'), "Android platform permits guarded local cleartext");
+          assert.ok(networkSecurity.includes('cleartextTrafficPermitted="true"'), "Android network security permits guarded local cleartext");
+          assert.ok(localOpenList.includes("a===100 && b>=64 && b<=127"), "web source recognizes Tailscale CGNAT");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE

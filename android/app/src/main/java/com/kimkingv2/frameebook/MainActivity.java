@@ -23,6 +23,12 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
 public final class MainActivity extends Activity {
     private static final String HOME_URL = "https://frame-ebook.pages.dev/";
     private static final int COLOR_BACKGROUND = Color.rgb(16, 14, 21);
@@ -97,7 +103,9 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // The HTTPS reader needs HTTP only for user-configured local OpenList endpoints.
+        // The request guard below blocks all non-local cleartext destinations.
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setSafeBrowsingEnabled(true);
         String userAgent = settings.getUserAgentString();
@@ -116,6 +124,8 @@ public final class MainActivity extends Activity {
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                WebResourceResponse blocked = guardNonLocalCleartextRequest(request);
+                if (blocked != null) return blocked;
                 return directTransport.intercept(request);
             }
         });
@@ -123,6 +133,8 @@ public final class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(
                     WebView view, WebResourceRequest request) {
+                WebResourceResponse blocked = guardNonLocalCleartextRequest(request);
+                if (blocked != null) return blocked;
                 WebResourceResponse nativeResponse = directTransport.intercept(request);
                 if (nativeResponse != null) return nativeResponse;
                 return super.shouldInterceptRequest(view, request);
@@ -181,6 +193,61 @@ public final class MainActivity extends Activity {
             webView.restoreState(savedInstanceState);
         }
         if (webView.getUrl() == null) webView.loadUrl(HOME_URL);
+    }
+
+    /**
+     * Mixed HTTP is needed only for explicitly configured local OpenList endpoints.
+     * Block public/non-local HTTP resources before they reach the WebView network stack.
+     */
+    private WebResourceResponse guardNonLocalCleartextRequest(WebResourceRequest request) {
+        if (request == null) return null;
+        Uri uri = request.getUrl();
+        if (!"http".equalsIgnoreCase(uri.getScheme()) || isAllowedLocalHttpHost(uri.getHost())) {
+            return null;
+        }
+
+        String host = uri.getHost() == null ? "unknown" : uri.getHost();
+        setStatus("安全限制：已封鎖非本地 HTTP 連線（" + host + "）");
+        byte[] body = "{\"error\":\"Cleartext HTTP is restricted to local network hosts.\"}"
+                .getBytes(StandardCharsets.UTF_8);
+                .getBytes(StandardCharsets.UTF_8);
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("Content-Length", String.valueOf(body.length));
+        return new WebResourceResponse(
+                "application/json", "UTF-8", 403, "Forbidden", headers,
+                new ByteArrayInputStream(body)
+        );
+    }
+
+    private boolean isAllowedLocalHttpHost(String rawHost) {
+        if (rawHost == null || rawHost.isEmpty()) return false;
+        String host = rawHost.toLowerCase(Locale.ROOT);
+        if ("localhost".equals(host) || "::1".equals(host)
+                || "0:0:0:0:0:0:0:1".equals(host)) return true;
+
+        String[] octets = host.split("\\.", -1);
+        if (octets.length != 4) return false;
+        int[] values = new int[4];
+        try {
+            for (int i = 0; i < 4; i++) {
+                if (octets[i].isEmpty() || octets[i].length() > 3) return false;
+                values[i] = Integer.parseInt(octets[i]);
+                if (values[i] < 0 || values[i] > 255) return false;
+            }
+        } catch (NumberFormatException error) {
+            return false;
+        }
+
+        int a = values[0];
+        int b = values[1];
+        return a == 10
+                || a == 127
+                || (a == 172 && b >= 16 && b <= 31)
+                || (a == 192 && b == 168)
+                || (a == 169 && b == 254)
+                // Tailscale IPv4 addresses use the CGNAT 100.64.0.0/10 range.
+                || (a == 100 && b >= 64 && b <= 127);
     }
 
     private Button makeToolbarButton(String label) {

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <!-- MainActivity limits HTTP WebView requests to loopback, RFC1918/link-local,
+         and Tailscale 100.64.0.0/10 IPv4 addresses. -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

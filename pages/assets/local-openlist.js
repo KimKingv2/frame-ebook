@@ -10,7 +10,7 @@ function addressSpace(urlValue) {
     const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
     if (!m) return "";
     const [a,b] = [Number(m[1]),Number(m[2])];
-    if (a===10 || (a===172 && b>=16 && b<=31) || (a===192 && b===168) || (a===169 && b===254)) return "local";
+    if (a===10 || (a===100 && b>=64 && b<=127) || (a===172 && b>=16 && b<=31) || (a===192 && b===168) || (a===169 && b===254)) return "local";
   } catch {}
   return "";
 }
@@ -24,7 +24,7 @@ export function normalizeLocalOpenListUrl(value) {
   catch { throw new Error("本地 OpenList 網址格式不正確。"); }
   if (!["https:","http:"].includes(url.protocol)) throw new Error("本地 OpenList 網址必須使用 HTTP 或 HTTPS。");
   if (url.protocol === "http:" && !addressSpace(url.href)) {
-    throw new Error("HTTP 僅允許 localhost 或私有區域網路 IPv4；其他網域請使用 HTTPS。");
+    throw new Error("HTTP 僅允許 localhost、私有／區域網路或 Tailscale IPv4；其他網域請使用 HTTPS。");
   }
   if (url.username || url.password || url.search || url.hash) throw new Error("OpenList 網址不可包含帳密、查詢參數或片段。");
   return url.origin + url.pathname.replace(/\/+$/,"");
