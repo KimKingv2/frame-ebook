@@ -2848,3 +2848,13 @@ body.reader-immersive-open > .app-shell > .topbar {
     justify-self: stretch !important;
   }
 }
+
+
+/* Mobile r24: make the header's outer top and bottom insets equal.
+   Preserve the existing horizontal inset and the 48px total header geometry. */
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+}
