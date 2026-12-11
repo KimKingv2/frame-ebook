@@ -2733,3 +2733,36 @@ body.reader-immersive-open > .app-shell > .topbar {
     padding-left: 8px !important;
   }
 }
+
+/* Mobile r20: center quick actions across the complete two-line heading and
+   improve the reading-directory hierarchy on compact screens. */
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
+    grid-area: actions !important;
+    grid-row: 1 / span 2 !important;
+    align-self: center !important;
+    justify-self: end !important;
+    align-items: center !important;
+    transform: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar #reader-toc-section .reader-sidebar-section-title {
+    font-size: 12px !important;
+    line-height: 1.35;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar #toc-tree .toc-tree-link,
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar #toc-tree .toc-tree-label {
+    min-height: 31px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    font-size: 11px !important;
+    line-height: 1.35;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar #toc-tree .toc-tree-item[data-depth="0"] > .toc-tree-row .toc-tree-link,
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar #toc-tree .toc-tree-item[data-depth="0"] > .toc-tree-row .toc-tree-label {
+    font-size: 12px !important;
+    font-weight: 650;
+  }
+}
