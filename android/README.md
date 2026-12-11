@@ -6,6 +6,19 @@ This is the native Android WebView shell for the existing FRAME Reader Cloudflar
 
 The Android WebView can connect to a user-configured local OpenList over HTTP, including Tailscale IPv4 addresses in `100.64.0.0/10`. Android permits cleartext at the platform network layer so this local endpoint can work from the HTTPS reader page, but `MainActivity` blocks HTTP destinations outside loopback, RFC1918, link-local, and Tailscale IPv4 ranges for WebView and Service Worker requests. Public-site traffic should remain HTTPS. The web source also recognizes Tailscale's CGNAT range as a local target for its fetch address-space hint.
 
+## Encrypted Local OpenList login
+
+Android 0.2.2 keeps Local OpenList login across the Cloud Manager iframe, Reading Room page changes and app restarts:
+
+- The app stores only the OpenList base URL and API token. It never stores the username or password.
+- The token and base URL are encrypted together with AES-256-GCM. The non-exportable AES key is created and managed by Android Keystore; only the ciphertext and IV are stored in the app-private SharedPreferences file.
+- A WebMessageListener is exposed only to the exact HTTPS origin `https://frame-ebook.pages.dev`, including the same-origin Cloud Manager iframe. Third-party origins cannot use the bridge.
+- The web module restores the token when the Cloud Manager opens and again on demand when the Reading Room requests a local file. A 401 response clears the encrypted credential and asks for a new login.
+- Using the Cloud Manager's sign-out action or switching away from Local OpenList clears the saved token. The base URL may remain prefilled; it is not an authentication secret.
+- Normal browser sessions do not use Android Keystore and continue to keep the token in page memory only.
+
+Android backup is disabled for the app, so the encrypted preference file is not included in app backup.
+
 ## Android direct-delivery path
 
 For server-side Alist／OpenList sources (vps, worker, mobile), Android attempts the authenticated Pages 302 path for both EPUB and CBZ:
@@ -54,7 +67,7 @@ Open the android/ folder in Android Studio, or build from a machine with JDK 17,
 
 The GitHub Actions workflow builds the debug APK and uploads it as the artifact frame-ebook-android-debug-apk.
 
-The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.1-debug. It can be installed alongside a future release build.
+The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.2-debug. It can be installed alongside a future release build.
 
 ## First-use checklist
 

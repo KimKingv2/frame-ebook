@@ -2,6 +2,10 @@ plugins {
     id("com.android.application")
 }
 
+dependencies {
+    implementation("androidx.webkit:webkit:1.18.0")
+}
+
 android {
     namespace = "com.kimkingv2.frameebook"
     compileSdk = 35
@@ -10,8 +14,8 @@ android {
         applicationId = "com.kimkingv2.frameebook"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
 
     compileOptions {

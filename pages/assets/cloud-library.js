@@ -32,6 +32,7 @@ const state = {
   total:0,
   serverProfiles:{},
   localConnectionReady:false,
+  localConnectionPersistent:false,
   activeProvider:"vps",
   editProvider:"vps",
   editRoots:{books:"/",comics:"/"},
@@ -185,7 +186,9 @@ function renderProfileStatus() {
   }
   const localStatus=$("cloud-local-status");
   if(localStatus) {
-    localStatus.textContent=state.localConnectionReady?"已登入，可直接連線": "需在目前瀏覽器登入";
+    localStatus.textContent=state.localConnectionReady
+      ? (state.localConnectionPersistent ? "已登入 · Android Keystore 加密保存" : "已登入 · 目前頁面有效")
+      : "尚未登入 · 選用後登入一次";
     localStatus.classList.toggle("is-ready",state.localConnectionReady);
     localStatus.classList.toggle("is-missing",!state.localConnectionReady);
   }
@@ -234,31 +237,40 @@ async function saveSourceSettings() {
   const provider = state.editProvider || $("cloud-provider").value;
   if (!Object.prototype.hasOwnProperty.call(PROVIDER_LABELS, provider)) throw new Error("請選擇有效的 Alist／OpenList 來源。");
   if(provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261116-local-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
     const baseUrl = String($("cloud-local-base-url").value || "").trim();
     const username = String($("cloud-local-username").value || "").trim();
     const password = String($("cloud-local-password").value || "");
+    const restored = await local.restoreLocalOpenListSession();
     const savedBase = local.getSavedLocalOpenListBaseUrl();
+    let loginResult = { persisted: local.isLocalOpenListSecurelyPersisted(), secureStorage: !!restored && (navigator.userAgent || '').includes('FRAMEReaderAndroid/1') };
     if(!(local.isLocalOpenListReady() && local.normalizeLocalOpenListUrl(baseUrl)===savedBase)) {
-      await local.loginLocalOpenList({baseUrl,username,password});
+      loginResult = await local.loginLocalOpenList({baseUrl,username,password});
     }
     $("cloud-local-password").value = "";
     state.localConnectionReady = true;
+    state.localConnectionPersistent = !!loginResult.persisted;
     await persistActiveProvider(provider);
     state.editProvider = provider;
     readRootSelections(provider);
     renderProfileStatus();
-    setSourceStatus("已登入並切換至本地 OpenList。檔案由目前瀏覽器直接讀取，索引仍與其他端口共用。");
+    const persistenceMessage = loginResult.secureStorage
+      ? (loginResult.persisted
+          ? "Token 已使用 Android Keystore 加密保存，切換閱讀頁或重新開啟 App 會自動恢復。"
+          : "本次登入有效，但 Android 安全儲存橋接沒有回應，跨頁自動登入尚未啟用。")
+      : "一般瀏覽器只在目前頁面記憶體保存 Token；Android App 會使用本機加密儲存。";
+    setSourceStatus("已登入並切換至本地 OpenList。"+persistenceMessage+" 書庫索引仍與其他端口共用。");
     return provider;
   }
   if (!state.serverProfiles[provider]?.configured) {
     throw new Error(PROVIDER_LABELS[provider] + " 尚未在 Cloudflare Pages Variables／Secrets 完成伺服器端設定。");
   }
   if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261116-local-r2");
-    local.logoutLocalOpenList();
+    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+    await local.logoutLocalOpenList();
   }
   state.localConnectionReady = false;
+  state.localConnectionPersistent = false;
   await persistActiveProvider(provider);
   state.editProvider = provider;
   readRootSelections(provider);
@@ -472,7 +484,7 @@ function indexScanProgressText(scanState,batch,finished=false) {
 async function fetchScanDirectory(path, page, perPage) {
   const scope = indexScope();
   if(scope.provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261116-local-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
     const result = await local.listLocalOpenListDirectory(path,page,perPage);
     return {ok:true,...result};
   }
@@ -605,7 +617,7 @@ async function makeCoverRangeReader(item,onEvent=()=>{}) {
     path:item.path
   });
   if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261116-local-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
     return new HttpRangeReader(size,async(start,end)=>{
       const response=await local.fetchLocalFileRange(item.path,start,end);
       return readRangeResponse(response,start,end,size);
@@ -1415,13 +1427,18 @@ async function checkSession() {
       state.activeProvider = selectedProvider;
       state.editProvider = selectedProvider;
       state.activeLibrary = selectedLibrary;
-      state.localConnectionReady = false;
       $("cloud-provider").value = selectedProvider;
       $("cloud-library-type").value = selectedLibrary;
-      const localModule = await import("/assets/local-openlist.js?v=20261116-local-r2");
+      const localModule = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+      const restoredLocalSession = await localModule.restoreLocalOpenListSession();
+      state.localConnectionReady = localModule.isLocalOpenListReady();
+      state.localConnectionPersistent = localModule.isLocalOpenListSecurelyPersisted();
       $("cloud-local-base-url").value = localModule.getSavedLocalOpenListBaseUrl();
       $("cloud-local-connection").hidden = selectedProvider !== "local";
-      $("cloud-local-status").textContent = selectedProvider === "local" ? "需在目前瀏覽器重新登入" : "選用後登入";
+      $("cloud-local-status").textContent = state.localConnectionReady
+        ? (state.localConnectionPersistent ? "已恢復 · Android Keystore 加密憑證" : "已恢復 · 目前頁面有效")
+        : (selectedProvider === "local" ? "尚未登入 · 首次登入後 Android 會自動保存" : "選用後登入");
+      renderProfileStatus();
       readRootSelections(selectedProvider);
       clearListing();
       await renderAllScanSummaries();
@@ -1471,6 +1488,10 @@ async function checkSession() {
   }
 }
 async function logout() {
+  try {
+    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+    await local.logoutLocalOpenList();
+  } catch (_) {}
   location.href=new URL("/cdn-cgi/access/logout",location.origin).href;
 }
 async function loadDirectory(path=getActiveRoot(),page=1) {
@@ -1614,7 +1635,7 @@ async function openCloudBook(item) {
   if (state.busy.has(item.path)) return;
   const scope = indexScope();
   if(scope.provider==="local"&&!state.localConnectionReady) {
-    $("cloud-browser-status").textContent="請先在「連接與掃描」登入本地 OpenList，閱讀室開啟書籍時也需要重新登入一次。";
+    $("cloud-browser-status").textContent="請先在「連接與掃描」登入本地 OpenList 一次；Android App 會在閱讀室自動恢復此裝置的加密憑證。";
     openCloudSettings();
     return;
   }
@@ -1766,7 +1787,7 @@ $("cloud-provider").addEventListener("change", event => {
   state.editProvider = provider;
   $("cloud-local-connection").hidden = provider !== "local";
   if(provider==="local") {
-    void import("/assets/local-openlist.js?v=20261116-local-r2").then(local=>{
+    void import("/assets/local-openlist.js?v=20261213-secure-session-r1").then(local=>{
       if(!$("cloud-local-base-url").value)$("cloud-local-base-url").value=local.getSavedLocalOpenListBaseUrl();
     });
   }

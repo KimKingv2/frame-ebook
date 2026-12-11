@@ -9,6 +9,9 @@ on:
       - "pages/assets/pwa-register.js"
       - "pages/assets/cloud-book-source.js"
       - "pages/assets/local-openlist.js"
+      - "pages/assets/cloud-library.js"
+      - "android/app/build.gradle.kts"
+      - "android/app/src/main/java/com/kimkingv2/frameebook/EncryptedLocalOpenListStore.java"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/res/xml/network_security_config.xml"
       - "android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java"
@@ -60,6 +63,7 @@ jobs:
           node --check pages/service-worker.js
           node --check pages/assets/pwa-register.js
           node --input-type=module --check < pages/assets/cloud-book-source.js
+          node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/local-openlist.js
           node --check pages/assets/epub-lab-comics-20261112.js
 
@@ -92,6 +96,10 @@ jobs:
           const localOpenList = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
           const manifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
           const networkSecurity = fs.readFileSync("android/app/src/main/res/xml/network_security_config.xml", "utf8");
+          const credentialStore = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/EncryptedLocalOpenListStore.java", "utf8");
+          const androidBuild = fs.readFileSync("android/app/build.gradle.kts", "utf8");
+          const cloudLibrary = fs.readFileSync("pages/assets/cloud-library.js", "utf8");
+          const cloudPage = fs.readFileSync("pages/cloud/index.html", "utf8");
           assert.match(worker, /path\.startsWith\("\/api\/"\)/, "API paths must be excluded");
           assert.match(worker, /path === "\/health\.json"/, "health endpoint must be excluded");
           assert.match(worker, /request\.headers\.has\("range"\)/, "Range requests must be excluded");
@@ -113,6 +121,19 @@ jobs:
           assert.ok(manifest.includes('android:usesCleartextTraffic="true"'), "Android platform permits guarded local cleartext");
           assert.ok(networkSecurity.includes('cleartextTrafficPermitted="true"'), "Android network security permits guarded local cleartext");
           assert.ok(localOpenList.includes("a===100 && b>=64 && b<=127"), "web source recognizes Tailscale CGNAT");
+          assert.ok(activity.includes("FrameLocalOpenListSecure") && activity.includes("WebMessageListener"), "Android app exposes the restricted secure credential bridge");
+          assert.ok(activity.includes("https://frame-ebook.pages.dev"), "secure credential bridge is scoped to the FRAME Reader origin");
+          assert.ok(credentialStore.includes("AndroidKeyStore") && credentialStore.includes("AES/GCM/NoPadding"), "Local OpenList credentials use Android Keystore AES-GCM encryption");
+          assert.ok(credentialStore.includes("setRandomizedEncryptionRequired(true)"), "secure credential encryption uses randomized IVs");
+          assert.ok(androidBuild.includes('androidx.webkit:webkit:1.18.0'), "Android WebKit message listener dependency");
+          assert.ok(androidBuild.includes("versionCode = 4") && androidBuild.includes('versionName = "0.2.2"'), "Android persistent-login release version");
+          assert.ok(localOpenList.includes("restoreLocalOpenListSession") && localOpenList.includes('nativeRequest("save"') && localOpenList.includes('nativeRequest("clear"'), "Local OpenList native credential lifecycle");
+          assert.ok(localOpenList.includes("const active = await requireConnection()"), "Local OpenList API calls await cross-page credential restoration");
+          assert.ok(localOpenList.includes("isLocalOpenListSecurelyPersisted"), "Local OpenList reports whether Android encrypted persistence succeeded");
+          assert.ok(cloudLibrary.includes("await local.restoreLocalOpenListSession()"), "Cloud settings restore encrypted Android credentials on page load");
+          assert.ok(cloudLibrary.includes("Android Keystore 加密保存"), "Cloud settings displays encrypted persistent-login state");
+          assert.ok(cloudPage.includes("Android Keystore") && cloudPage.includes("不保存帳號密碼"), "Cloud settings explain token-only encrypted persistence");
+          assert.ok(worker.includes("20261213-secure-local-session-r1"), "Service Worker cache version includes secure-session assets");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE

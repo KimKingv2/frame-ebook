@@ -1,6 +1,87 @@
 const STORAGE_KEY = "frame-reader-local-openlist-base-url";
+const ANDROID_BRIDGE_NAME = "FrameLocalOpenListSecure";
+const IS_ANDROID_NATIVE_SHELL = (navigator.userAgent || "").indexOf("FRAMEReaderAndroid/1") >= 0;
 let connection = { baseUrl: "", token: "" };
+let restorePromise = null;
+let nativeSessionPersisted = false;
+let nativeBridgeHandlerInstalled = false;
+let nativeRequestSequence = 0;
+const pendingNativeRequests = new Map();
 const fileInfoCache = new Map();
+
+function getNativeBridge() {
+  const bridge = window[ANDROID_BRIDGE_NAME];
+  return bridge && typeof bridge.postMessage === "function" ? bridge : null;
+}
+function installNativeBridgeHandler(bridge) {
+  if (nativeBridgeHandlerInstalled) return;
+  nativeBridgeHandlerInstalled = true;
+  bridge.onmessage = event => {
+    let response = {};
+    try { response = JSON.parse(String(event?.data || "{}")); } catch (_) {}
+    const pending = pendingNativeRequests.get(String(response.requestId || ""));
+    if (!pending) return;
+    pendingNativeRequests.delete(String(response.requestId));
+    clearTimeout(pending.timer);
+    pending.resolve(response);
+  };
+}
+function nativeRequest(action, payload = {}) {
+  if (!IS_ANDROID_NATIVE_SHELL) return Promise.resolve(null);
+  const bridge = getNativeBridge();
+  if (!bridge) return Promise.resolve(null);
+  installNativeBridgeHandler(bridge);
+  const requestId = "local-openlist-" + Date.now() + "-" + (++nativeRequestSequence);
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      pendingNativeRequests.delete(requestId);
+      resolve(null);
+    }, 5000);
+    pendingNativeRequests.set(requestId, { resolve, timer });
+    try {
+      bridge.postMessage(JSON.stringify({ requestId, action, ...payload }));
+    } catch (_) {
+      clearTimeout(timer);
+      pendingNativeRequests.delete(requestId);
+      resolve(null);
+    }
+  });
+}
+
+export async function restoreLocalOpenListSession() {
+  if (connection.baseUrl && connection.token) return true;
+  if (!IS_ANDROID_NATIVE_SHELL) return false;
+  if (restorePromise) return restorePromise;
+  restorePromise = (async () => {
+    const result = await nativeRequest("load");
+    const credentials = result && result.ok ? result.credentials : null;
+    const baseUrl = String(credentials?.baseUrl || "");
+    const token = String(credentials?.token || "");
+    if (!baseUrl || !token) return false;
+    let normalized;
+    try { normalized = normalizeLocalOpenListUrl(baseUrl); }
+    catch (_) { return false; }
+    if (normalized !== baseUrl) return false;
+    connection = { baseUrl: normalized, token };
+    nativeSessionPersisted = true;
+    fileInfoCache.clear();
+    saveBaseUrl(normalized);
+    return true;
+  })();
+  try {
+    return await restorePromise;
+  } finally {
+    restorePromise = null;
+  }
+}
+async function requireConnection() {
+  if (connection.baseUrl && connection.token) return connection;
+  if (await restoreLocalOpenListSession()) return connection;
+  throw new Error("本地 OpenList 尚未登入，請先在「連接與掃描」登入一次。Android App 會自動恢復此裝置的加密登入憑證。");
+}
+async function clearStoredNativeCredentials() {
+  try { await nativeRequest("clear"); } catch (_) {}
+}
 
 function addressSpace(urlValue) {
   try {
@@ -36,10 +117,6 @@ export function getSavedLocalOpenListBaseUrl() {
 function saveBaseUrl(baseUrl) {
   try { localStorage.setItem(STORAGE_KEY, baseUrl); } catch {}
 }
-function requireConnection() {
-  if (!connection.baseUrl || !connection.token) throw new Error("本地 OpenList 尚未登入，請重新輸入帳號與密碼。");
-  return connection;
-}
 async function parseOpenListResponse(response, operation) {
   let payload = {};
   try { payload = await response.json(); }
@@ -48,15 +125,17 @@ async function parseOpenListResponse(response, operation) {
     const reason = String(payload?.message || payload?.error || "");
     if (response.status === 401 || Number(payload?.code) === 401) {
       connection.token = "";
+      nativeSessionPersisted = false;
       fileInfoCache.clear();
-      throw new Error("本地 OpenList 登入已失效，請重新登入。");
+      await clearStoredNativeCredentials();
+      throw new Error("本地 OpenList 登入已失效，已清除此裝置保存的憑證，請重新登入。");
     }
     throw new Error("本地 OpenList " + operation + " 失敗（HTTP " + response.status + "）" + (reason ? "：" + reason : "。"));
   }
   return payload.data;
 }
 async function postApi(endpoint, body, timeoutMs=45000) {
-  const active = requireConnection();
+  const active = await requireConnection();
   const target = new URL("api/fs/" + endpoint, active.baseUrl + "/").href;
   const controller = new AbortController();
   const timeout = setTimeout(()=>controller.abort(),Math.max(1000,Math.min(180000,Number(timeoutMs)||45000)));
@@ -95,18 +174,34 @@ export async function loginLocalOpenList({baseUrl,username,password}) {
     if(!response.ok||Number(payload?.code)!==200||!token) {
       throw new Error("本地 OpenList 登入失敗（HTTP "+response.status+"）"+(payload?.message?"："+String(payload.message):"。請檢查帳號與密碼。"));
     }
-    connection={baseUrl:normalized,token};
+    connection = { baseUrl: normalized, token };
     fileInfoCache.clear();
     saveBaseUrl(normalized);
-    return {baseUrl:normalized};
+    let persisted = false;
+    if (IS_ANDROID_NATIVE_SHELL) {
+      const saved = await nativeRequest("save", { baseUrl: normalized, token });
+      persisted = !!(saved && saved.ok && saved.saved);
+    }
+    nativeSessionPersisted = persisted;
+    return { baseUrl: normalized, persisted, secureStorage: IS_ANDROID_NATIVE_SHELL };
   }catch(error){
     if(error?.name==="AbortError")throw new Error("本地 OpenList 登入逾時。");
     if(/登入失敗|不是有效 JSON/.test(String(error?.message||"")))throw error;
     throw new Error("無法連接本地 OpenList 登入 API。請檢查網址、CORS、本機網路權限及 HTTPS／VPN 設定。"+(error?.message?" 詳情："+String(error.message).slice(0,140):""));
   }finally{clearTimeout(timeout);}
 }
-export function isLocalOpenListReady(){return !!(connection.baseUrl&&connection.token);}
-export function logoutLocalOpenList(){connection={baseUrl:"",token:""};fileInfoCache.clear();}
+export function isLocalOpenListReady() {
+  return !!(connection.baseUrl && connection.token);
+}
+export function isLocalOpenListSecurelyPersisted() {
+  return nativeSessionPersisted;
+}
+export async function logoutLocalOpenList() {
+  connection = { baseUrl: "", token: "" };
+  nativeSessionPersisted = false;
+  fileInfoCache.clear();
+  await clearStoredNativeCredentials();
+}
 export async function listLocalOpenListDirectory(path,page=1,perPage=100){
   const safePath=String(path||"/");
   if(!safePath.startsWith("/")||safePath.includes("\0"))throw new Error("本地 OpenList 目錄路徑無效。");

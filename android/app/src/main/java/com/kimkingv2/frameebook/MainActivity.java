@@ -24,6 +24,16 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.Collections;
+
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -32,6 +42,8 @@ import java.util.Map;
 
 public final class MainActivity extends Activity {
     private static final String HOME_URL = "https://frame-ebook.pages.dev/";
+    private static final String SECURE_BRIDGE_ORIGIN = "https://frame-ebook.pages.dev";
+    private static final String SECURE_BRIDGE_NAME = "FrameLocalOpenListSecure";
     private static final int COLOR_BACKGROUND = Color.rgb(16, 14, 21);
     private static final int COLOR_SURFACE = Color.rgb(28, 24, 36);
     private static final int COLOR_ACCENT = Color.rgb(155, 123, 222);
@@ -96,6 +108,7 @@ public final class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.setBackgroundColor(COLOR_BACKGROUND);
+        installSecureCredentialBridge(webView);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -194,6 +207,98 @@ public final class MainActivity extends Activity {
             webView.restoreState(savedInstanceState);
         }
         if (webView.getUrl() == null) webView.loadUrl(HOME_URL);
+    }
+
+    /**
+     * Exposes encrypted Local OpenList credential storage only to the exact
+     * FRAME Reader HTTPS origin. The Cloud Manager runs in a same-origin iframe,
+     * so same-origin frames are intentionally supported; third-party origins are not.
+     */
+    private void installSecureCredentialBridge(WebView target) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            setStatus("此 Android WebView 不支援安全憑證儲存橋接，將無法跨頁保存本地登入。");
+            return;
+        }
+        WebViewCompat.addWebMessageListener(
+                target,
+                SECURE_BRIDGE_NAME,
+                Collections.singleton(SECURE_BRIDGE_ORIGIN),
+                new WebViewCompat.WebMessageListener() {
+                    @Override
+                    public void onPostMessage(
+                            WebView view,
+                            WebMessageCompat message,
+                            Uri sourceOrigin,
+                            boolean isMainFrame,
+                            JavaScriptReplyProxy replyProxy) {
+                        if (sourceOrigin == null
+                                || !"https".equalsIgnoreCase(sourceOrigin.getScheme())
+                                || !SECURE_BRIDGE_ORIGIN.equalsIgnoreCase(
+                                        sourceOrigin.getScheme() + "://" + sourceOrigin.getHost())) {
+                            return;
+                        }
+                        JSONObject response = new JSONObject();
+                        try {
+                            JSONObject request = new JSONObject(message.getData());
+                            String requestId = request.optString("requestId", "");
+                            String action = request.optString("action", "");
+                            response.put("requestId", requestId);
+                            response.put("ok", true);
+
+                            switch (action) {
+                                case "load": {
+                                    JSONObject credentials = EncryptedLocalOpenListStore.read(MainActivity.this);
+                                    response.put("credentials", credentials == null ? JSONObject.NULL : credentials);
+                                    break;
+                                }
+                                case "save": {
+                                    String baseUrl = request.optString("baseUrl", "").trim();
+                                    String token = request.optString("token", "");
+                                    if (!isValidLocalOpenListBaseUrl(baseUrl)
+                                            || token.trim().isEmpty()
+                                            || token.length() > 8192) {
+                                        throw new IllegalArgumentException("本地 OpenList 憑證格式不正確。");
+                                    }
+                                    EncryptedLocalOpenListStore.save(MainActivity.this, baseUrl, token);
+                                    response.put("saved", true);
+                                    break;
+                                }
+                                case "clear": {
+                                    EncryptedLocalOpenListStore.clear(MainActivity.this);
+                                    response.put("cleared", true);
+                                    break;
+                                }
+                                default:
+                                    throw new IllegalArgumentException("不支援的安全儲存操作。");
+                            }
+                        } catch (Exception error) {
+                            try {
+                                response.put("ok", false);
+                                response.put("error", "Android 安全憑證儲存失敗。");
+                            } catch (JSONException ignored) {}
+                            setStatus("本地 OpenList 安全憑證儲存失敗。");
+                        }
+                        replyProxy.postMessage(response.toString());
+                    }
+                }
+        );
+    }
+
+    private boolean isValidLocalOpenListBaseUrl(String rawValue) {
+        Uri uri;
+        try {
+            uri = Uri.parse(rawValue);
+        } catch (Exception error) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null || host.isEmpty()
+                || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
+            return false;
+        }
+        return !"http".equalsIgnoreCase(scheme) || isAllowedLocalHttpHost(host);
     }
 
     /**
