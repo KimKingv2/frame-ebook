@@ -126,7 +126,7 @@ export async function fetchCloudBookFile(record) {
     return makeWebDavMemoryFile(raw, record);
   }
   if (String(source.provider || "") === "local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-secure-local-session-r1");
+    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
     const blob = await local.fetchLocalFileBlob(String(source.path || ""));
     return makeFile(blob, record, "local-direct");
   }
