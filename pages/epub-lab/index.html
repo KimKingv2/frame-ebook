@@ -17,7 +17,6 @@
     <header class="topbar">
       <a class="brand" href="/">FRAME <b>READER</b></a>
       <div class="reader-top-actions">
-        <span id="engine-status" class="engine-status">正在初始化閱讀引擎……</span>
         <span class="lab-tag">READING ROOM · 0.6</span>
         <a class="back-shelf-link" href="/reading-stats/">閱讀時光</a>
         <a class="back-shelf-link" href="/">← 我的書架</a>
@@ -337,7 +336,10 @@
             <button type="button" id="annotation-note-save" class="annotation-note-save">保存筆記</button>
           </div>
         </dialog>
-        <p id="reader-status" class="reader-status" role="status">尚未載入 EPUB。</p>
+        <div id="reader-status-line" class="reader-status-line" aria-live="polite">
+          <p id="reader-status" class="reader-status" role="status">尚未載入 EPUB。</p>
+          <span id="engine-status" class="engine-status" role="status">正在初始化閱讀引擎……</span>
+        </div>
         <p class="reading-session-indicator"><span class="record-dot"></span><span id="reading-live-label">閱讀時間計時待命</span><strong id="reading-live-duration">00:00</strong><small>前景閱讀 · 閒置 5 分鐘暫停</small></p>
       </section>
       <section class="notice">
