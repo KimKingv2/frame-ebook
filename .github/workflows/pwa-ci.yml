@@ -9,6 +9,7 @@ on:
       - "pages/assets/pwa-register.js"
       - "pages/assets/cloud-book-source.js"
       - "pages/assets/local-openlist.js"
+      - "pages/assets/epub-compat.js"
       - "pages/assets/cloud-library.js"
       - "android/app/build.gradle.kts"
       - "android/app/src/main/java/com/kimkingv2/frameebook/EncryptedLocalOpenListStore.java"
@@ -30,6 +31,7 @@ on:
       - "pages/assets/pwa-register.js"
       - "pages/assets/cloud-book-source.js"
       - "pages/assets/local-openlist.js"
+      - "pages/assets/epub-compat.js"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/res/xml/network_security_config.xml"
       - "android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java"
@@ -62,6 +64,7 @@ jobs:
         run: |
           node --check pages/service-worker.js
           node --check pages/assets/pwa-register.js
+          node --check pages/assets/epub-compat.js
           node --input-type=module --check < pages/assets/cloud-book-source.js
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/local-openlist.js
@@ -94,6 +97,7 @@ jobs:
           const transport = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/FrameEbookDirectTransport.java", "utf8");
           const activity = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java", "utf8");
           const localOpenList = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
+          const compat = fs.readFileSync("pages/assets/epub-compat.js", "utf8");
           const manifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
           const networkSecurity = fs.readFileSync("android/app/src/main/res/xml/network_security_config.xml", "utf8");
           const credentialStore = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/EncryptedLocalOpenListStore.java", "utf8");
@@ -128,12 +132,16 @@ jobs:
           assert.ok(androidBuild.includes('androidx.webkit:webkit:1.18.0'), "Android WebKit message listener dependency");
           assert.ok(androidBuild.includes("versionCode = 4") && androidBuild.includes('versionName = "0.2.2"'), "Android persistent-login release version");
           assert.ok(localOpenList.includes("restoreLocalOpenListSession") && localOpenList.includes('nativeRequest("save"') && localOpenList.includes('nativeRequest("clear"'), "Local OpenList native credential lifecycle");
+          assert.ok(localOpenList.includes("indexedDB.open") && localOpenList.includes("AES-GCM") && localOpenList.includes("WEB_SESSION_KEY_ID"), "Web local credentials use IndexedDB and a non-extractable AES-GCM key");
+          assert.ok(localOpenList.includes("saveBrowserEncryptedSession") && localOpenList.includes("loadBrowserEncryptedSession") && localOpenList.includes("clearBrowserEncryptedSession"), "Web encrypted credential lifecycle");
+          assert.ok(compat.includes("Object.groupBy") && compat.includes("Map.groupBy"), "Older WebViews receive groupBy compatibility shims");
           assert.ok(localOpenList.includes("const active = await requireConnection()"), "Local OpenList API calls await cross-page credential restoration");
           assert.ok(localOpenList.includes("isLocalOpenListSecurelyPersisted"), "Local OpenList reports whether Android encrypted persistence succeeded");
           assert.ok(cloudLibrary.includes("await local.restoreLocalOpenListSession()"), "Cloud settings restore encrypted Android credentials on page load");
-          assert.ok(cloudLibrary.includes("Android Keystore 加密保存"), "Cloud settings displays encrypted persistent-login state");
-          assert.ok(cloudPage.includes("Android Keystore") && cloudPage.includes("不保存帳號密碼"), "Cloud settings explain token-only encrypted persistence");
-          assert.ok(worker.includes("20261213-secure-local-session-r1"), "Service Worker cache version includes secure-session assets");
+          assert.ok(cloudLibrary.includes("getLocalOpenListStorageLabel") && cloudLibrary.includes("localStorageLabel"), "Cloud settings displays actual encrypted storage type");
+          assert.ok(cloudPage.includes("Web Crypto AES-GCM") && cloudPage.includes("Android Keystore") && cloudPage.includes("不保存帳號密碼"), "Cloud settings explain browser and Android encrypted persistence");
+          assert.ok(worker.includes("20261212-local-session-r2"), "Service Worker cache version includes secure-session assets");
+          assert.ok(reader.includes("await local.restoreLocalOpenListSession()"), "Reader restores local credentials before prompting for login");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
