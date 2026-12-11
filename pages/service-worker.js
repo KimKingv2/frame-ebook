@@ -5,7 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
-const CACHE_VERSION = "20261211-r1";
+const CACHE_VERSION = "20261211-r2";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -19,7 +19,7 @@ const APP_ROUTES = [
 ];
 
 const CORE_ASSETS = [
-  "/assets/pwa-register.js?v=20261211-pwa-r1",
+  "/assets/pwa-register.js?v=20261211-pwa-r2",
   "/assets/site.css?v=20261116-fan-stack-r6",
   "/assets/site.css?v=20261116-cloud-only-r3",
   "/assets/site.css?v=20261116-cloud-manager-r1",
@@ -35,10 +35,10 @@ const CORE_ASSETS = [
   "/assets/reading-stats.js?v=20261118-preference-cache-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js",
-  "/assets/epub-lab-comics-20261112.js?v=20261211-sidebar-parity-r1",
+  "/assets/epub-lab-comics-20261112.js?v=20261211-android-302-r1",
   "/assets/library-store.js?v=20261118-preference-metadata-fix-r1",
   "/assets/reading-tracker.js?v=20261116-cloud-only-r2",
-  "/assets/cloud-book-source.js?v=20261117-webdav-ram-r1",
+  "/assets/cloud-book-source.js?v=20261211-android-302-r1",
   "/assets/local-openlist.js?v=20261116-local-r2",
   "/vendor/jszip/jszip.min.js",
   "/vendor/foliate-js/view.js?v=20261118-layout-r2",
@@ -191,6 +191,7 @@ self.addEventListener("activate", event => {
 });
 
 self.addEventListener("fetch", event => {
+  if ((self.navigator && self.navigator.userAgent || "").indexOf("FRAMEReaderAndroid/1") >= 0) return;
   const request = event.request;
   if (request.method !== "GET" || request.headers.has("range") || request.headers.has("authorization")) return;
   const url = new URL(request.url);

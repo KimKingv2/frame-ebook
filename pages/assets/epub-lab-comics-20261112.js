@@ -45,7 +45,23 @@
     theme: 'paper'
   };
   var el = function (id) { return document.getElementById(id); };
-  var setText = function (id, value) { var node = el(id); if (node) node.textContent = value; };
+  var activeDeliveryLabel = '';
+  var setText = function (id, value) {
+    var node = el(id);
+    if (!node) return;
+    var text = id === 'engine-status' && activeDeliveryLabel
+      ? activeDeliveryLabel + ' · ' + value : value;
+    node.textContent = text;
+  };
+  function deliveryLabelForSource(source) {
+    var mode = String(source && source.frameDeliveryMode || '');
+    if (mode === 'native-302') return 'HTTP 302 網盤直連';
+    if (mode === 'redirect') return 'HTTP 302 瀏覽器直連';
+    if (mode === 'cloudflare-proxy' || mode === 'stream' || mode === 'stream-fallback') return 'Cloudflare 代理載入';
+    if (mode === 'local-direct') return '本地 OpenList 直連';
+    if (mode.indexOf('webdav-native-') === 0) return 'Mac 原生 WebDAV';
+    return '連線方式待識別';
+  }
   var pageTapBoundDocuments = new WeakSet();
 
   function isReaderFullscreen() {
@@ -2130,6 +2146,8 @@
     setText('engine-status', '正在載入雲端書籍');
     var sourceModule = await cloudBookSourcePromise;
     var source = await sourceModule.fetchCloudBookFile(record);
+    activeDeliveryLabel = deliveryLabelForSource(source);
+    setText('engine-status', featureSummary() + ' · Foliate ready');
     await openEpub(source, record.fileName, record.id, record);
   }).catch(function (error) {
     setText('engine-status', '書籍或閱讀引擎載入失敗');

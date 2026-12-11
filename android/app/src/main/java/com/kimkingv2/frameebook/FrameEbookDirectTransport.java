@@ -36,37 +36,47 @@ final class FrameEbookDirectTransport {
     WebResourceResponse intercept(WebResourceRequest request) {
         if (request == null || !"GET".equalsIgnoreCase(request.getMethod())) return null;
         Uri uri = request.getUrl();
-        if (!isComicRedirectRequest(uri)) return null;
+        if (!isFileRedirectRequest(uri)) return null;
 
-        publish("正在取得漫畫檔案的 302 跳轉…");
+        String mediaLabel = mediaLabel(uri);
+        publish("正在取得" + mediaLabel + "的 HTTP 302 跳轉…");
         String range = validRange(header(request.getRequestHeaders(), "Range"));
         try {
-            return openDirectResponse(uri.toString(), range, request.getRequestHeaders());
+            return openDirectResponse(uri.toString(), range, request.getRequestHeaders(), mediaLabel);
         } catch (Exception error) {
             String detail = error.getMessage() == null ? "未知網路錯誤" : error.getMessage();
-            publish("漫畫直連失敗：" + detail);
-            return jsonError(502, "漫畫網盤直連失敗：" + detail);
+            publish("HTTP 302 直連失敗 · " + mediaLabel + "將回退 Cloudflare 代理：" + detail);
+            return jsonError(502, "網盤 302 直連失敗：" + detail);
         }
     }
 
-    private boolean isComicRedirectRequest(Uri uri) {
-        return uri != null
-                && "https".equalsIgnoreCase(uri.getScheme())
-                && APP_HOST.equalsIgnoreCase(uri.getHost())
-                && FILE_PATH.equals(uri.getPath())
-                && "comics".equalsIgnoreCase(uri.getQueryParameter("library"))
-                && "redirect".equalsIgnoreCase(uri.getQueryParameter("delivery"));
+    private boolean isFileRedirectRequest(Uri uri) {
+        if (uri == null
+                || !"https".equalsIgnoreCase(uri.getScheme())
+                || !APP_HOST.equalsIgnoreCase(uri.getHost())
+                || !FILE_PATH.equals(uri.getPath())
+                || !"redirect".equalsIgnoreCase(uri.getQueryParameter("delivery"))) {
+            return false;
+        }
+        String library = uri.getQueryParameter("library");
+        return "books".equalsIgnoreCase(library) || "comics".equalsIgnoreCase(library);
+    }
+
+    private String mediaLabel(Uri uri) {
+        return "comics".equalsIgnoreCase(uri.getQueryParameter("library")) ? "漫畫" : "電子書";
     }
 
     private WebResourceResponse openDirectResponse(
             String endpoint,
             String range,
-            Map<String, String> originalHeaders) throws IOException {
+            Map<String, String> originalHeaders,
+            String mediaLabel) throws IOException {
 
         String accessCookie = CookieManager.getInstance().getCookie(endpoint);
         String userAgent = header(originalHeaders, "User-Agent");
         URL current = new URL(endpoint);
         boolean firstRequest = true;
+        boolean followedRedirect = false;
 
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             HttpURLConnection connection = (HttpURLConnection) current.openConnection();
@@ -110,6 +120,7 @@ final class FrameEbookDirectTransport {
                 }
 
                 if (firstRequest) {
+                    followedRedirect = true;
                     publish("已取得 HTTP 302，正在直接連線網盤…");
                 }
                 current = next;
@@ -120,6 +131,11 @@ final class FrameEbookDirectTransport {
             if (status >= 300 && status < 400) {
                 connection.disconnect();
                 throw new IOException("網盤回傳未處理的 HTTP 跳轉狀態：" + status);
+            }
+
+            if (!followedRedirect) {
+                connection.disconnect();
+                throw new IOException("Pages 沒有回傳預期的 HTTP 302，已停止這次直連請求。");
             }
 
             InputStream body;
@@ -153,8 +169,8 @@ final class FrameEbookDirectTransport {
             if (reason == null || reason.trim().isEmpty()) reason = status >= 400 ? "Upstream Error" : "OK";
 
             publish(status == 206
-                    ? "302 直連成功 · 網盤已回傳 206 Range"
-                    : "302 直連成功 · 漫畫正文由網盤直接回傳");
+                    ? "HTTP 302 直連成功 · " + mediaLabel + "已回傳 206 Range"
+                    : "HTTP 302 直連成功 · " + mediaLabel + "正文由網盤直接回傳");
             return new WebResourceResponse(
                     mimeType,
                     encoding,

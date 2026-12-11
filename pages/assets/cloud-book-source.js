@@ -92,7 +92,9 @@ function makeWebDavRangeFile(record, profileId, size) {
 async function responseError(response) {
   let data = {};
   try { data = await response.json(); } catch (_) {}
-  return new Error(data.error || "雲端書檔讀取失敗：HTTP " + response.status);
+  const error = new Error(data.error || "雲端書檔讀取失敗：HTTP " + response.status);
+  error.status = response.status;
+  return error;
 }
 
 export async function fetchCloudBookFile(record) {
@@ -140,12 +142,14 @@ export async function fetchCloudBookFile(record) {
   };
   const sourceLibrary = String(source.library || record.shelf || "books").toLowerCase();
   const isComicLibrary = sourceLibrary === "comics";
+  const isAndroidNativeShell = (navigator.userAgent || "").indexOf("FRAMEReaderAndroid/1") >= 0;
   let directError = null;
 
-  // Comic archives can be very large. First let the browser follow the Pages
-  // Function's 302 directly to OpenList's signed file URL, avoiding a second
-  // full-file hop through Pages. The final host must allow CORS for fetch().
-  if (isComicLibrary) {
+  // The Android WebView shell requests a native-followed 302 for both EPUB
+  // and CBZ. The WebViewClient intercepts this same-origin request and returns
+  // the upstream body as a same-origin response, so CDN CORS is not required.
+  // Ordinary browsers retain the existing browser-CORS redirect attempt for CBZ.
+  if (isAndroidNativeShell || isComicLibrary) {
     const redirectQuery = new URLSearchParams({ ...baseParams, delivery: "redirect" });
     try {
       const directResponse = await fetch("/api/cloud/file?" + redirectQuery.toString(), {
@@ -156,17 +160,18 @@ export async function fetchCloudBookFile(record) {
         redirect: "follow"
       });
       if (directResponse.ok) {
-        return makeFile(await directResponse.blob(), record, "redirect");
+        return makeFile(await directResponse.blob(), record, isAndroidNativeShell ? "native-302" : "redirect");
       }
       directError = await responseError(directResponse);
       try { await directResponse.body?.cancel(); } catch (_) {}
+      if (directResponse.status === 401) throw directError;
     } catch (error) {
-      // A CORS rejection at the final signed URL is expected on some storage
-      // providers. Fall back to the same-origin Pages stream so reading still
-      // works without requiring provider-side CORS configuration.
+      // A CDN CORS rejection or native direct-transport failure falls back to
+      // the same-origin Cloudflare stream. Access expiry remains a hard error.
+      if (error && error.status === 401) throw error;
       directError = error;
     }
-    console.info("[FRAME Reader] Comic direct redirect unavailable; falling back to Pages stream.",
+    console.info("[FRAME Reader] Direct redirect unavailable; falling back to Cloudflare Pages stream.",
       String(directError && directError.message || directError || "unknown error").slice(0, 180));
   }
 
@@ -178,5 +183,5 @@ export async function fetchCloudBookFile(record) {
     cache: "no-store"
   });
   if (!response.ok) throw await responseError(response);
-  return makeFile(await response.blob(), record, isComicLibrary ? "stream-fallback" : "stream");
+  return makeFile(await response.blob(), record, "cloudflare-proxy");
 }
