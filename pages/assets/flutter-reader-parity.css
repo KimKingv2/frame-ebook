@@ -2632,3 +2632,13 @@ body.reader-immersive-open > .app-shell > .topbar {
     max-height: 14px !important;
   }
 }
+
+/* Desktop r16: vertically center the compact quick-action row in the 52px book-heading line. */
+@media (min-width: 821px) {
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
+    top: 50% !important;
+    height: 34px !important;
+    transform: translateY(-50%) !important;
+    align-items: center !important;
+  }
+}
