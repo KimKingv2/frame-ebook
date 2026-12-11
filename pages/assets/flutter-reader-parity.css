@@ -1925,9 +1925,9 @@ body.reader-immersive-open > .app-shell > .topbar {
     align-items: center !important;
     justify-content: flex-end !important;
     flex-wrap: nowrap !important;
-    gap: 0 !important;
-    width: auto !important;
-    max-width: 160px !important;
+    gap: 5px !important;
+    width: max-content !important;
+    max-width: 176px !important;
     height: 40px;
     margin: 0 !important;
     padding: 0 !important;
@@ -1940,11 +1940,30 @@ body.reader-immersive-open > .app-shell > .topbar {
 
   #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button {
     flex: 0 0 40px !important;
+    box-sizing: border-box !important;
     width: 40px !important;
     min-width: 40px !important;
     max-width: 40px !important;
     height: 40px !important;
     min-height: 40px !important;
+    border: 1px solid rgba(193,170,238,.3) !important;
+    border-radius: 11px !important;
+    color: #e8def8 !important;
+    background: linear-gradient(145deg, rgba(67,53,88,.96), rgba(42,34,57,.96)) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 2px 7px rgba(0,0,0,.16) !important;
+    transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button:hover:not(:disabled) {
+    border-color: rgba(207,184,249,.72) !important;
+    color: #fff !important;
+    background: linear-gradient(145deg, #55416f, #392d4c) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 3px 9px rgba(0,0,0,.2) !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button:focus-visible {
+    outline: 2px solid #bba6eb !important;
+    outline-offset: 2px !important;
   }
 
   #reading-workspace:not(.reader-immersive-mode) .reader-layout {
@@ -2080,7 +2099,8 @@ body.reader-immersive-open > .app-shell > .topbar {
   }
 
   #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
-    max-width: 152px !important;
+    max-width: 164px !important;
+    gap: 4px !important;
   }
 
   #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button {
