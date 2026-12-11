@@ -1,0 +1,39 @@
+{
+  "id": "/",
+  "name": "FRAME Reader",
+  "short_name": "FRAME",
+  "description": "FRAME Reader 雲端電子書與漫畫閱讀器。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#12101a",
+  "theme_color": "#12101a",
+  "prefer_related_applications": false,
+  "categories": ["books", "education", "productivity"],
+  "icons": [
+    {
+      "src": "/flutter-preview/icons/Icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/flutter-preview/icons/Icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/flutter-preview/icons/Icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/flutter-preview/icons/Icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

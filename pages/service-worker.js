@@ -1,0 +1,208 @@
+/*
+ * FRAME Reader PWA service worker.
+ * App route HTML: network-first, then path-only shell snapshot.
+ * Same-origin static UI assets: network-first, then Cache Storage.
+ * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
+ * Book query strings are deliberately removed from shell cache keys.
+ */
+const CACHE_VERSION = "20261211-r1";
+const CACHE_PREFIX = "frame-reader-pwa-";
+const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
+const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
+
+const APP_ROUTES = [
+  "/",
+  "/epub-lab/",
+  "/reading-stats/",
+  "/cloud/",
+  "/device-link/"
+];
+
+const CORE_ASSETS = [
+  "/assets/pwa-register.js?v=20261211-pwa-r1",
+  "/assets/site.css?v=20261116-fan-stack-r6",
+  "/assets/site.css?v=20261116-cloud-only-r3",
+  "/assets/site.css?v=20261116-cloud-manager-r1",
+  "/assets/cloud-manager-overlay.css?v=20261116-manager-type-r2",
+  "/assets/cloud-library.css?v=20261118-cloud-reset-r1",
+  "/assets/epub-lab.css?v=20261118-reading-progress-r1",
+  "/assets/flutter-reader-parity.css?v=20261211-r25",
+  "/assets/reading-stats.css",
+  "/assets/cloud-manager-overlay.js?v=20261116-cloud-manager-r1",
+  "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
+  "/assets/library.js?v=20261118-volume-metadata-r1",
+  "/assets/cloud-library.js?v=20261118-cover-pause-fix-r2",
+  "/assets/reading-stats.js?v=20261118-preference-cache-r1",
+  "/assets/reader-embed-mode.js?v=20261118-r1",
+  "/assets/epub-compat.js",
+  "/assets/epub-lab-comics-20261112.js?v=20261211-sidebar-parity-r1",
+  "/assets/library-store.js?v=20261118-preference-metadata-fix-r1",
+  "/assets/reading-tracker.js?v=20261116-cloud-only-r2",
+  "/assets/cloud-book-source.js?v=20261117-webdav-ram-r1",
+  "/assets/local-openlist.js?v=20261116-local-r2",
+  "/vendor/jszip/jszip.min.js",
+  "/vendor/foliate-js/view.js?v=20261118-layout-r2",
+  "/vendor/foliate-js/overlayer.js",
+  "/vendor/foliate-js/epub.js",
+  "/vendor/foliate-js/epubcfi.js",
+  "/vendor/foliate-js/progress.js",
+  "/vendor/foliate-js/text-walker.js",
+  "/vendor/foliate-js/vendor/zip.js",
+  "/vendor/foliate-js/comic-book.js",
+  "/vendor/foliate-js/fixed-layout.js",
+  "/vendor/foliate-js/paginator.js?v=20261118-layout-r2",
+  "/mac/runtime.js",
+  "/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf",
+  "/flutter-preview/icons/Icon-192.png",
+  "/flutter-preview/icons/Icon-512.png",
+  "/flutter-preview/icons/Icon-maskable-192.png",
+  "/flutter-preview/icons/Icon-maskable-512.png",
+  "/assets/covers/essay-preview.svg",
+  "/assets/covers/fiction-preview.svg",
+  "/assets/covers/frame-sample.svg",
+  "/assets/covers/nature-preview.svg"
+];
+
+function canonicalAppRoute(pathname) {
+  const normalized = pathname === "/" ? "/" : (pathname.endsWith("/") ? pathname : pathname + "/");
+  return APP_ROUTES.includes(normalized) ? normalized : null;
+}
+
+function isAppShellResponse(response) {
+  if (!response || !response.ok || response.status !== 200 || response.redirected) return false;
+  if (response.type !== "basic") return false;
+  if (!response.url || new URL(response.url).origin !== self.location.origin) return false;
+  return (response.headers.get("Content-Type") || "").toLowerCase().includes("text/html");
+}
+
+function isCacheableStaticResponse(response) {
+  if (!response || !response.ok || response.status !== 200 || response.redirected) return false;
+  if (response.type !== "basic") return false;
+  const type = (response.headers.get("Content-Type") || "").toLowerCase();
+  if (type.includes("text/html")) return false;
+  if ((response.headers.get("Cache-Control") || "").toLowerCase().includes("no-store")) return false;
+  if ((response.headers.get("Content-Disposition") || "").toLowerCase().includes("attachment")) return false;
+  return true;
+}
+
+function isStaticUiAsset(url) {
+  if (url.origin !== self.location.origin) return false;
+  const path = url.pathname;
+  if (path.startsWith("/api/") || path === "/health.json" || path.startsWith("/cdn-cgi/")) return false;
+  if (path === "/service-worker.js" || path === "/manifest.webmanifest") return false;
+  if (path.startsWith("/assets/") || path.startsWith("/vendor/")) return true;
+  if (path.startsWith("/flutter-preview/assets/assets/fonts/")) return true;
+  if (path.startsWith("/flutter-preview/icons/")) return true;
+  if (path === "/mac/runtime.js" || path === "/mac/sync.js") return true;
+  return false;
+}
+
+async function precacheRoute(path) {
+  const url = new URL(path, self.location.origin);
+  const request = new Request(url.href, { method: "GET", credentials: "same-origin", cache: "reload" });
+  try {
+    const response = await fetch(request);
+    if (isAppShellResponse(response)) {
+      const cache = await caches.open(SHELL_CACHE);
+      await cache.put(new Request(url.href), response.clone());
+    }
+  } catch (_) {
+    // A temporarily unavailable route must not block PWA installation.
+  }
+}
+
+async function precacheAsset(path) {
+  const url = new URL(path, self.location.origin);
+  const request = new Request(url.href, { method: "GET", credentials: "same-origin", cache: "reload" });
+  try {
+    const response = await fetch(request);
+    if (isCacheableStaticResponse(response)) {
+      const cache = await caches.open(ASSET_CACHE);
+      await cache.put(request, response.clone());
+    }
+  } catch (_) {
+    // Runtime requests can fill this entry on a later online visit.
+  }
+}
+
+async function trimAssetCache(cache) {
+  const keys = await cache.keys();
+  const excess = keys.length - 220;
+  if (excess <= 0) return;
+  await Promise.all(keys.slice(0, excess).map(key => cache.delete(key)));
+}
+
+async function handleNavigation(request, route) {
+  const cacheKey = new Request(new URL(route, self.location.origin).href);
+  try {
+    const response = await fetch(request);
+    if (isAppShellResponse(response)) {
+      const cache = await caches.open(SHELL_CACHE);
+      await cache.put(cacheKey, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch (_) {
+    const cache = await caches.open(SHELL_CACHE);
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+    return new Response("FRAME Reader：目前離線，而且這個頁面尚未快取。請在網路連線時先開啟一次。", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
+}
+
+async function handleStaticAsset(request) {
+  const cache = await caches.open(ASSET_CACHE);
+  try {
+    const response = await fetch(request);
+    if (isCacheableStaticResponse(response)) {
+      await cache.put(request, response.clone()).catch(() => {});
+      await trimAssetCache(cache).catch(() => {});
+    }
+    return response;
+  } catch (_) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    return new Response("FRAME Reader：這項介面資源尚未快取，請先在線上開啟一次。", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
+}
+
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    await Promise.all(APP_ROUTES.map(precacheRoute));
+    await Promise.all(CORE_ASSETS.map(precacheAsset));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const keep = new Set([SHELL_CACHE, ASSET_CACHE]);
+    await Promise.all(keys
+      .filter(key => key.startsWith(CACHE_PREFIX) && !keep.has(key))
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET" || request.headers.has("range") || request.headers.has("authorization")) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    const route = canonicalAppRoute(url.pathname);
+    if (route) event.respondWith(handleNavigation(request, route));
+    return;
+  }
+
+  // API, Access, signed file delivery, health and user-selected OpenList URLs
+  // never enter this branch and are never written into Cache Storage.
+  if (isStaticUiAsset(url)) event.respondWith(handleStaticAsset(request));
+});
