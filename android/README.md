@@ -43,7 +43,7 @@ The Android shell uses the User-Agent marker to skip browser PWA Service Worker 
 - Cookies are never forwarded to signed storage URLs.
 - Redirects must use HTTPS, may not contain URL user-info, and are capped at six hops.
 - Only GET requests to /api/cloud/file with delivery=redirect and library=books|comics are intercepted. Other site traffic remains in WebView's normal network stack.
-- WebView file/content access and mixed content are disabled.
+- WebView file/content access remains disabled. Mixed HTTP is enabled only for configured local OpenList endpoints; MainActivity blocks non-local HTTP destinations in WebView and Service Worker request callbacks.
 - The Android native shell bypasses the browser PWA Service Worker so native transport handling is not shadowed by an earlier browser cache registration.
 
 ## Build
