@@ -284,17 +284,6 @@ body {
   outline-offset: 2px !important;
 }
 
-#reading-workspace:not(.reader-immersive-mode) .reader-action-icon--exit {
-  display: none !important;
-}
-
-#reading-workspace:not(.reader-immersive-mode) .reader-fullscreen-button.is-fullscreen-active .reader-action-icon--enter {
-  display: none !important;
-}
-
-#reading-workspace:not(.reader-immersive-mode) .reader-fullscreen-button.is-fullscreen-active .reader-action-icon--exit {
-  display: block !important;
-}
 
 /* Flutter's reader workspace: permanent sidebar on desktop, full-height paper frame. */
 #reading-workspace:not(.reader-immersive-mode) .reader-layout {
@@ -2302,19 +2291,6 @@ body.reader-immersive-open > .app-shell > .topbar {
     box-shadow: none !important;
   }
 
-  /* The fullscreen button contains two state-specific SVGs. The generic
-     mobile icon rule above must never make both visible at the same time. */
-  #reading-workspace:not(.reader-immersive-mode) #reader-fullscreen .reader-action-icon--exit {
-    display: none !important;
-  }
-
-  #reading-workspace:not(.reader-immersive-mode) #reader-fullscreen.is-fullscreen-active .reader-action-icon--enter {
-    display: none !important;
-  }
-
-  #reading-workspace:not(.reader-immersive-mode) #reader-fullscreen.is-fullscreen-active .reader-action-icon--exit {
-    display: block !important;
-  }
 }
 
 @media (max-width: 380px) {
@@ -2408,20 +2384,6 @@ body.reader-immersive-open > .app-shell > .topbar {
 #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions > button:focus-visible {
   outline: 2px solid #bba6eb !important;
   outline-offset: 2px !important;
-}
-
-/* Fullscreen's two SVGs are alternate states, never two simultaneous icons.
-   These selectors intentionally remain active while the workspace is immersive. */
-#reader-fullscreen .reader-action-icon--exit {
-  display: none !important;
-}
-
-#reader-fullscreen.is-fullscreen-active .reader-action-icon--enter {
-  display: none !important;
-}
-
-#reader-fullscreen.is-fullscreen-active .reader-action-icon--exit {
-  display: block !important;
 }
 
 @media (max-width: 820px) {
