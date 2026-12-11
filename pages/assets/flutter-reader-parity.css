@@ -1102,3 +1102,336 @@ body {
     transform: none !important;
   }
 }
+
+
+/* Second Flutter parity pass: match desktop controls, compact drawers and immersive mode. */
+
+/* Flutter keeps the desktop book title at 32vw and centers the chapter title
+   inside the actual reading column, even at the compact desktop breakpoint. */
+@media (min-width: 821px) and (max-width: 1050px) {
+  #reading-workspace:not(.reader-immersive-mode) .reader-book-copy {
+    width: clamp(180px, 32vw, 420px);
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    width: clamp(120px, calc(42vw - 110.88px), 260px);
+    max-width: clamp(120px, calc(42vw - 110.88px), 260px);
+    font-size: 22px;
+  }
+}
+
+/* Flutter's <=560px compact header decision is based on the inner width
+   (viewport minus the 14px shell inset on each side), not raw viewport width. */
+@media (min-width: 561px) and (max-width: 588px) {
+  .app-shell > .topbar {
+    flex-basis: 42px;
+    height: 42px;
+    min-height: 42px;
+    width: calc(100% - 22px);
+  }
+
+  .app-shell > .topbar .brand {
+    font-size: 11px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #book-title {
+    font-size: 15px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #progress-detail {
+    font-size: 20px;
+  }
+}
+
+/* Desktop Flutter sidebar header includes refresh and close actions. */
+@media (min-width: 821px) {
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-refresh,
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-close {
+    display: grid !important;
+    flex: 0 0 auto;
+    place-items: center;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    color: #aaa2b8;
+    background: transparent;
+    box-shadow: none;
+    line-height: 1;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-refresh {
+    width: 31px;
+    min-width: 31px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-refresh svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-close {
+    width: 28px;
+    min-width: 28px;
+    color: #aaa2b8;
+    font-size: 20px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-refresh:hover,
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-close:hover {
+    color: #f4f0fa;
+    background: rgba(180,154,225,.12);
+    transform: none;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar .annotation-list-toggle {
+    font-size: 11px;
+    text-align: left;
+  }
+}
+
+/* Compact drawer follows Flutter's 46px title row and 42px three-way tab rail. */
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-kicker {
+    display: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-head {
+    border-bottom: 0 !important;
+    padding-bottom: 12px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-head h3 {
+    font-size: 14px !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-refresh {
+    display: none !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-close {
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
+    min-height: 42px;
+    border-radius: 12px;
+    font-size: 22px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-mobile-tabs {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin: 2px 2px 4px;
+    padding: 4px;
+    border: 1px solid rgba(193,170,238,.14);
+    border-radius: 12px;
+    background: rgba(11,9,16,.42);
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-mobile-tabs button {
+    min-width: 0;
+    min-height: 42px;
+    margin: 0 3px;
+    padding: 0 4px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: #9e93ad;
+    background: transparent;
+    font-family: inherit;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-mobile-tabs button.is-active,
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-mobile-tabs button[aria-pressed="true"] {
+    border-color: rgba(167,139,250,.35);
+    color: #f2ebff;
+    background: linear-gradient(135deg, rgba(128,97,208,.36), rgba(76,57,112,.38));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-bookmarks-section {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    gap: 12px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-bookmarks-section .bookmark-list {
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+    align-content: start;
+    padding-bottom: 12px;
+  }
+
+  #reader-appearance-panel[open] .setting-grid {
+    column-gap: 12px;
+    row-gap: 8px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-frame {
+    padding: 7px;
+    border-radius: 14px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > button {
+    font-size: 12px;
+  }
+}
+
+/* Flutter switches the bottom navigation to its two-row compact arrangement
+   only at <=720px, not throughout the full 821px mobile drawer breakpoint. */
+@media (min-width: 721px) and (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls {
+    grid-template-columns: minmax(116px, 1fr) minmax(220px, 300px) minmax(116px, 1fr);
+    grid-template-rows: none;
+    column-gap: 12px;
+    row-gap: 0;
+    padding: 8px 0 0;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > #prev-page {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > #next-page {
+    grid-column: 3;
+    grid-row: auto;
+    justify-self: end;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls > button {
+    width: 116px;
+    min-width: 116px;
+    max-width: 116px;
+    height: 37px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-progress-panel {
+    grid-column: 2;
+    grid-row: auto;
+    max-width: 300px;
+    padding: 0 10px;
+  }
+}
+
+/* Immersive mode is a clean reading canvas in Flutter: no chrome, sidebar,
+   status rows or page controls, with the content frame filling the viewport.
+   These rules also cover the Flutter host's fullscreen iframe case. */
+#reading-workspace.reader-immersive-mode {
+  display: flex !important;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0 16px 2px;
+  overflow: hidden;
+  background: var(--reader-chrome);
+}
+
+#reading-workspace.reader-immersive-mode .book-heading,
+#reading-workspace.reader-immersive-mode .reader-controls,
+#reading-workspace.reader-immersive-mode .reader-sidebar,
+#reading-workspace.reader-immersive-mode .reader-status,
+#reading-workspace.reader-immersive-mode .reading-session-indicator {
+  display: none !important;
+}
+
+#reading-workspace.reader-immersive-mode .reader-sidebar-backdrop {
+  display: none !important;
+}
+
+#reading-workspace.reader-immersive-mode .reader-layout {
+  position: relative;
+  display: block !important;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 0;
+  overflow: hidden;
+}
+
+#reading-workspace.reader-immersive-mode .reader-main-column {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+#reading-workspace.reader-immersive-mode .reader-frame {
+  display: flex;
+  flex: 1 1 0%;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(207,190,239,.14);
+  border-radius: 14px;
+  background: #171420;
+  box-shadow: none;
+}
+
+#reading-workspace.reader-immersive-mode .reader-viewport {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+}
+
+#reading-workspace.reader-immersive-mode .reader-viewport foliate-view {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+body.reader-immersive-open > .app-shell > .topbar {
+  display: none !important;
+}
+
+@media (max-width: 820px) {
+  #reading-workspace.reader-immersive-mode {
+    padding: 0 14px 2px;
+  }
+}
+
+@media (max-width: 560px) {
+  #reading-workspace.reader-immersive-mode {
+    padding: 0 10px 2px;
+  }
+}
+
+@media (max-width: 420px) {
+  #reading-workspace.reader-immersive-mode {
+    padding: 0 11px 2px;
+  }
+}
