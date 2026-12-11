@@ -1127,7 +1127,6 @@ body {
     flex-basis: 42px;
     height: 42px;
     min-height: 42px;
-    width: calc(100% - 22px);
   }
 
   .app-shell > .topbar .brand {
