@@ -1,0 +1,80 @@
+name: PWA integrity
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pages/manifest.webmanifest"
+      - "pages/service-worker.js"
+      - "pages/assets/pwa-register.js"
+      - "pages/index.html"
+      - "pages/epub-lab/index.html"
+      - "pages/reading-stats/index.html"
+      - "pages/cloud/index.html"
+      - "pages/device-link/index.html"
+      - "pages/_headers"
+      - ".github/workflows/pwa-ci.yml"
+  pull_request:
+    paths:
+      - "pages/manifest.webmanifest"
+      - "pages/service-worker.js"
+      - "pages/assets/pwa-register.js"
+      - "pages/index.html"
+      - "pages/epub-lab/index.html"
+      - "pages/reading-stats/index.html"
+      - "pages/cloud/index.html"
+      - "pages/device-link/index.html"
+      - "pages/_headers"
+      - ".github/workflows/pwa-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  pwa-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate web app manifest
+        run: node -e "JSON.parse(require('node:fs').readFileSync('pages/manifest.webmanifest', 'utf8'))"
+
+      - name: Validate Service Worker and registration syntax
+        run: |
+          node --check pages/service-worker.js
+          node --check pages/assets/pwa-register.js
+
+      - name: Validate route integration and cache boundaries
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const assert = require("node:assert/strict");
+
+          const routes = [
+            "pages/index.html",
+            "pages/epub-lab/index.html",
+            "pages/reading-stats/index.html",
+            "pages/cloud/index.html",
+            "pages/device-link/index.html"
+          ];
+
+          for (const path of routes) {
+            const html = fs.readFileSync(path, "utf8");
+            assert.equal((html.match(/rel="manifest"/g) || []).length, 1, path + " manifest link");
+            assert.equal((html.match(/pwa-register\.js/g) || []).length, 1, path + " registration script");
+          }
+
+          const worker = fs.readFileSync("pages/service-worker.js", "utf8");
+          const register = fs.readFileSync("pages/assets/pwa-register.js", "utf8");
+          assert.match(worker, /path\.startsWith\("\/api\/"\)/, "API paths must be excluded");
+          assert.match(worker, /path === "\/health\.json"/, "health endpoint must be excluded");
+          assert.match(worker, /request\.headers\.has\("range"\)/, "Range requests must be excluded");
+          assert.match(worker, /url\.origin !== self\.location\.origin/, "external origins must be excluded");
+          assert.match(worker, /new Request\(new URL\(route, self\.location\.origin\)\.href\)/, "HTML cache key must omit query strings");
+          assert.match(register, /window\.FRAME_LOCAL_APP/, "native Tauri runtime must skip registration");
+          assert.match(fs.readFileSync("pages/_headers", "utf8"), /Service-Worker-Allowed: \/\//, "worker root scope header");
+          NODE
