@@ -210,7 +210,6 @@ public final class MainActivity extends Activity {
         setStatus("安全限制：已封鎖非本地 HTTP 連線（" + host + "）");
         byte[] body = "{\"error\":\"Cleartext HTTP is restricted to local network hosts.\"}"
                 .getBytes(StandardCharsets.UTF_8);
-                .getBytes(StandardCharsets.UTF_8);
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Cache-Control", "no-store");
         headers.put("Content-Length", String.valueOf(body.length));
