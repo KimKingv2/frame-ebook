@@ -10,7 +10,7 @@
   <script src="/mac/runtime.js"></script>
   <title>Reading Room · FRAME Reader</title>
   <link rel="stylesheet" href="/assets/epub-lab.css?v=20261118-reading-progress-r1">
-  <link rel="stylesheet" href="/assets/flutter-reader-parity.css?v=20261211-r3">
+  <link rel="stylesheet" href="/assets/flutter-reader-parity.css?v=20261211-r4">
 </head>
 <body>
   <div class="app-shell">
@@ -230,6 +230,7 @@
               </button>
               <button id="reader-sidebar-close" class="reader-sidebar-close" type="button" aria-label="關閉閱讀導覽">×</button>
             </div>
+            <div class="reader-sidebar-content">
             <nav class="reader-sidebar-mobile-tabs" aria-label="閱讀導覽分類">
               <button type="button" class="is-active" data-reader-pane="toc" aria-pressed="true">目錄</button>
               <button type="button" data-reader-pane="notes" aria-pressed="false">筆記</button>
@@ -266,6 +267,7 @@
                 <p class="annotation-empty">載入書籍後顯示書籤。</p>
               </div>
             </section>
+            </div>
             <p class="reader-sidebar-footnote">閱讀位置、筆記與書籤都會同步保存至雲端</p>
           </aside>
           <div class="reader-main-column">
