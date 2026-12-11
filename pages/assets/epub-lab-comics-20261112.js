@@ -462,7 +462,10 @@
       else if (target.id === 'reader-appearance-toggle') toggleSettings(event);
     }, true);
 
-    if (sidebarClose) sidebarClose.addEventListener('click', closeSidebar);
+    if (sidebarClose) sidebarClose.addEventListener('click', function () {
+      if (isMobile()) closeSidebar();
+      else setSidebar(false);
+    });
     if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', closeSidebar);
     paneButtons.forEach(function (button) {
       button.addEventListener('click', function () {
