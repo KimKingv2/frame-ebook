@@ -1460,3 +1460,75 @@ body.reader-immersive-open > .app-shell > .topbar {
     width: calc(100% - 20px);
   }
 }
+
+
+/* Flutter's bottom status line: equal message/status columns, 4px top inset,
+   18px content height. Keep the JS reading-time recorder running but do not
+   render its extra indicator, which is not part of the Flutter chrome. */
+#reading-workspace:not(.reader-immersive-mode) .reader-status-line {
+  display: flex;
+  flex: 0 0 22px;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  padding: 4px 0 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+#reading-workspace:not(.reader-immersive-mode) .reader-status-line .reader-status,
+#reading-workspace:not(.reader-immersive-mode) .reader-status-line .engine-status {
+  display: block !important;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#reading-workspace:not(.reader-immersive-mode) .reader-status-line .reader-status {
+  color: #a99eb7;
+  font-size: 9px;
+  line-height: 1.8;
+  text-align: left;
+}
+
+#reading-workspace:not(.reader-immersive-mode) .reader-status-line .engine-status {
+  color: #a79bb8;
+  font-size: 8px;
+  line-height: 1;
+  text-align: right;
+}
+
+#reading-workspace:not(.reader-immersive-mode) .reading-session-indicator {
+  display: none !important;
+}
+
+#reading-workspace.reader-immersive-mode .reader-status-line {
+  display: none !important;
+}
+
+/* The Flutter progress widget has a 2px horizontal inset, 6px top inset,
+   and 2px bottom inset in both its wide and compact arrangements. */
+#reading-workspace:not(.reader-immersive-mode) .reader-controls {
+  padding: 6px 2px 2px;
+}
+
+@media (min-width: 721px) and (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls {
+    padding: 6px 2px 2px;
+  }
+}
+
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .reader-controls {
+    padding: 6px 2px 2px;
+  }
+}
