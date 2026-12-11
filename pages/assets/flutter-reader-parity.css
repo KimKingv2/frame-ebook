@@ -2766,3 +2766,26 @@ body.reader-immersive-open > .app-shell > .topbar {
     font-weight: 650;
   }
 }
+
+/* Mobile r21: use the heading itself as the vertical-centering reference.
+   Absolute positioning removes the action dock from the two-row grid alignment
+   path, which was not reliably centering it on actual phone layouts. */
+@media (max-width: 820px) {
+  #reading-workspace:not(.reader-immersive-mode) .book-heading {
+    position: relative !important;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) #reader-quick-actions {
+    position: absolute !important;
+    top: 50% !important;
+    right: 0 !important;
+    bottom: auto !important;
+    left: auto !important;
+    grid-area: auto !important;
+    grid-row: auto !important;
+    align-self: auto !important;
+    justify-self: auto !important;
+    transform: translateY(-50%) !important;
+    align-items: center !important;
+  }
+}
