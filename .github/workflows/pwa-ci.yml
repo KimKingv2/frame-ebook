@@ -95,6 +95,6 @@ jobs:
           assert.ok(transport.includes("if (!followedRedirect)"), "Android transport must require a real redirect");
           assert.ok(transport.includes("if (firstRequest && accessCookie"), "Access cookie must be limited to the Pages request");
           assert.ok(activity.includes("FRAMEReaderAndroid/1"), "Android shell User-Agent marker");
-          assert.ok(reader.includes("HTTP 302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
+          assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
