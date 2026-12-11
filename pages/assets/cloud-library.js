@@ -238,7 +238,7 @@ async function saveSourceSettings() {
   const provider = state.editProvider || $("cloud-provider").value;
   if (!Object.prototype.hasOwnProperty.call(PROVIDER_LABELS, provider)) throw new Error("請選擇有效的 Alist／OpenList 來源。");
   if(provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
     const baseUrl = String($("cloud-local-base-url").value || "").trim();
     const username = String($("cloud-local-username").value || "").trim();
     const password = String($("cloud-local-password").value || "");
@@ -269,7 +269,7 @@ async function saveSourceSettings() {
     throw new Error(PROVIDER_LABELS[provider] + " 尚未在 Cloudflare Pages Variables／Secrets 完成伺服器端設定。");
   }
   if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
     await local.logoutLocalOpenList();
   }
   state.localConnectionReady = false;
@@ -487,7 +487,7 @@ function indexScanProgressText(scanState,batch,finished=false) {
 async function fetchScanDirectory(path, page, perPage) {
   const scope = indexScope();
   if(scope.provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
     const result = await local.listLocalOpenListDirectory(path,page,perPage);
     return {ok:true,...result};
   }
@@ -620,7 +620,7 @@ async function makeCoverRangeReader(item,onEvent=()=>{}) {
     path:item.path
   });
   if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
     return new HttpRangeReader(size,async(start,end)=>{
       const response=await local.fetchLocalFileRange(item.path,start,end);
       return readRangeResponse(response,start,end,size);
@@ -1432,7 +1432,7 @@ async function checkSession() {
       state.activeLibrary = selectedLibrary;
       $("cloud-provider").value = selectedProvider;
       $("cloud-library-type").value = selectedLibrary;
-      const localModule = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+      const localModule = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
       const restoredLocalSession = await localModule.restoreLocalOpenListSession();
       state.localConnectionReady = localModule.isLocalOpenListReady();
       state.localConnectionPersistent = localModule.isLocalOpenListSecurelyPersisted();
@@ -1493,7 +1493,7 @@ async function checkSession() {
 }
 async function logout() {
   try {
-    const local = await import("/assets/local-openlist.js?v=20261213-secure-session-r1");
+    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
     await local.logoutLocalOpenList();
   } catch (_) {}
   location.href=new URL("/cdn-cgi/access/logout",location.origin).href;
@@ -1791,7 +1791,7 @@ $("cloud-provider").addEventListener("change", event => {
   state.editProvider = provider;
   $("cloud-local-connection").hidden = provider !== "local";
   if(provider==="local") {
-    void import("/assets/local-openlist.js?v=20261213-secure-session-r1").then(local=>{
+    void import("/assets/local-openlist.js?v=20261212-local-session-r2").then(local=>{
       if(!$("cloud-local-base-url").value)$("cloud-local-base-url").value=local.getSavedLocalOpenListBaseUrl();
     });
   }
