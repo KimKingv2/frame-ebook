@@ -1532,3 +1532,41 @@ body.reader-immersive-open > .app-shell > .topbar {
     padding: 6px 2px 2px;
   }
 }
+
+
+/* Desktop sidebar heading uses Flutter's asymmetric 14px / 8px insets and
+   keeps the F mark + refresh + close controls grouped on the right. */
+@media (min-width: 821px) {
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-head {
+    justify-content: flex-start;
+    margin-right: -7px;
+    padding: 0 1px 11px 0;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-head > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-mark {
+    flex: 0 0 31px;
+    margin-right: 3px;
+  }
+
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-refresh,
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar-close {
+    margin: 0;
+  }
+}
+
+/* Settings grid row rhythm follows each Flutter group rather than one global gap. */
+#reader-appearance-panel[open] .layout-group .setting-grid,
+#reader-appearance-panel[open] .comic-group .setting-grid {
+  row-gap: 8px;
+}
+
+@media (min-width: 821px) {
+  #reader-appearance-panel[open] .appearance-status {
+    padding-bottom: 18px;
+  }
+}
