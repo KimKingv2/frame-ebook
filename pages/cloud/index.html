@@ -84,7 +84,7 @@
             <div class="cloud-root-field"><label for="cloud-local-username">帳號</label><input id="cloud-local-username" type="text" autocomplete="username" spellcheck="false"></div>
             <div class="cloud-root-field"><label for="cloud-local-password">密碼</label><input id="cloud-local-password" type="password" autocomplete="current-password"></div>
           </div>
-          <p>帳號與密碼只用於本次登入，不會保存到 D1 或雲端。Android App 會透過 Android Keystore 將 OpenList Token 與網址加密保存於此裝置，切換閱讀頁或重新開啟 App 時自動恢復；不保存帳號密碼。一般瀏覽器仍只在目前頁面記憶體保存 Token。若 OpenList 回傳登入失效，會清除加密憑證並要求重新登入。本地 OpenList 必須允許本網站來源的 CORS（Authorization、Content-Type）。</p>
+          <p>帳號與密碼只用於本次登入，不會保存到 D1 或雲端。一般 Web 瀏覽器會使用 Web Crypto AES-GCM 將 OpenList Token 與網址加密後保存於本機 IndexedDB，切換閱讀頁或重新開啟此瀏覽器時自動恢復；Android App 優先使用 Android Keystore。兩者都不保存帳號密碼。若 OpenList 回傳登入失效或你主動登出，會清除本機加密憑證。本地 OpenList 必須允許本網站來源的 CORS（Authorization、Content-Type）。</p>
         </div>
         <div class="cloud-root-settings">
           <div class="cloud-root-settings-heading"><strong>書庫目錄設定</strong><span>BOOKS &amp; COMICS</span></div>
@@ -204,6 +204,6 @@
     <footer class="footer"><a class="footer-brand" href="/">FRAME READER</a><span>OPENLIST · CLOUDFLARE FUNCTIONS</span><span>PRIVATE BY DESIGN</span></footer>
   </main>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/cloud-library.js?v=20261213-secure-local-session-r1"></script>
+  <script type="module" src="/assets/cloud-library.js?v=20261212-local-session-r2"></script>
 </body>
 </html>
