@@ -1,6 +1,39 @@
 /* Small, opt-in compatibility shims for the EPUB Lab only. */
 (function (window) {
   'use strict';
+  if (typeof Object.groupBy !== 'function') {
+    Object.defineProperty(Object, 'groupBy', {
+      configurable: true, writable: true,
+      value: function (items, callbackFn) {
+        if (items == null) throw new TypeError('Object.groupBy requires an iterable');
+        if (typeof callbackFn !== 'function') throw new TypeError('callbackFn must be callable');
+        var groups = Object.create(null), index = 0;
+        for (var item of items) {
+          var key = callbackFn(item, index++);
+          var propertyKey = typeof key === 'symbol' ? key : String(key);
+          if (!Object.prototype.hasOwnProperty.call(groups, propertyKey)) groups[propertyKey] = [];
+          groups[propertyKey].push(item);
+        }
+        return groups;
+      }
+    });
+  }
+  if (typeof Map.groupBy !== 'function') {
+    Object.defineProperty(Map, 'groupBy', {
+      configurable: true, writable: true,
+      value: function (items, callbackFn) {
+        if (items == null) throw new TypeError('Map.groupBy requires an iterable');
+        if (typeof callbackFn !== 'function') throw new TypeError('callbackFn must be callable');
+        var groups = new Map(), index = 0;
+        for (var item of items) {
+          var key = callbackFn(item, index++);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(item);
+        }
+        return groups;
+      }
+    });
+  }
   if (typeof window.matchMedia !== 'function') {
     window.matchMedia = function (query) {
       return { media: query, matches: false, addListener: function () {}, removeListener: function () {}, addEventListener: function () {}, removeEventListener: function () {} };
