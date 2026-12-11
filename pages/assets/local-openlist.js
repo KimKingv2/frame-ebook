@@ -1,14 +1,114 @@
 const STORAGE_KEY = "frame-reader-local-openlist-base-url";
 const ANDROID_BRIDGE_NAME = "FrameLocalOpenListSecure";
+const WEB_SESSION_DB = "frame-reader-local-openlist-secure";
+const WEB_SESSION_STORE = "vault";
+const WEB_SESSION_KEY_ID = "aes-gcm-key-v1";
+const WEB_SESSION_DATA_ID = "credentials-v1";
 const IS_ANDROID_NATIVE_SHELL = (navigator.userAgent || "").indexOf("FRAMEReaderAndroid/1") >= 0;
 let connection = { baseUrl: "", token: "" };
 let restorePromise = null;
 let nativeSessionPersisted = false;
+let browserSessionPersisted = false;
+let browserSessionDbPromise = null;
 let nativeBridgeHandlerInstalled = false;
 let nativeRequestSequence = 0;
 const pendingNativeRequests = new Map();
 const fileInfoCache = new Map();
 
+
+function openBrowserSessionDb() {
+  if (!window.indexedDB || !window.crypto || !window.crypto.subtle) return Promise.resolve(null);
+  if (browserSessionDbPromise) return browserSessionDbPromise;
+  browserSessionDbPromise = new Promise((resolve, reject) => {
+    const request = window.indexedDB.open(WEB_SESSION_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(WEB_SESSION_STORE)) db.createObjectStore(WEB_SESSION_STORE, { keyPath: "id" });
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => { db.close(); browserSessionDbPromise = null; };
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+    request.onblocked = () => reject(new Error("IndexedDB is blocked by another tab"));
+  }).catch(() => { browserSessionDbPromise = null; return null; });
+  return browserSessionDbPromise;
+}
+function browserDbRequest(mode, operation) {
+  return openBrowserSessionDb().then(db => {
+    if (!db) return null;
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = db.transaction(WEB_SESSION_STORE, mode);
+        const request = operation(tx.objectStore(WEB_SESSION_STORE));
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
+        tx.onabort = () => reject(tx.error || new Error("IndexedDB transaction aborted"));
+      } catch (error) { reject(error); }
+    });
+  });
+}
+async function browserDbGet(id) { return browserDbRequest("readonly", store => store.get(id)); }
+async function browserDbPut(record) { return browserDbRequest("readwrite", store => store.put(record)); }
+async function browserDbAdd(record) { return browserDbRequest("readwrite", store => store.add(record)); }
+async function browserDbDelete(id) { return browserDbRequest("readwrite", store => store.delete(id)); }
+function encodeBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return window.btoa(binary);
+}
+function decodeBase64(value) {
+  const binary = window.atob(String(value || ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+async function getBrowserSessionKey(createIfMissing) {
+  const existing = await browserDbGet(WEB_SESSION_KEY_ID);
+  if (existing && existing.key) return existing.key;
+  if (!createIfMissing) return null;
+  const generated = await window.crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  try { await browserDbAdd({ id: WEB_SESSION_KEY_ID, key: generated }); } catch (_) {}
+  const saved = await browserDbGet(WEB_SESSION_KEY_ID);
+  if (!saved || !saved.key) throw new Error("瀏覽器無法持久保存非匯出的加密金鑰。");
+  return saved.key;
+}
+async function saveBrowserEncryptedSession(baseUrl, token) {
+  try {
+    if (!await openBrowserSessionDb()) return false;
+    const key = await getBrowserSessionKey(true);
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const plaintext = new TextEncoder().encode(JSON.stringify({ baseUrl, token }));
+    const ciphertext = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, plaintext);
+    await browserDbPut({ id: WEB_SESSION_DATA_ID, version: 1, iv: encodeBase64(iv), ciphertext: encodeBase64(new Uint8Array(ciphertext)) });
+    const verified = await loadBrowserEncryptedSession();
+    return !!(verified && verified.baseUrl === baseUrl && verified.token === token);
+  } catch (_) { return false; }
+}
+async function loadBrowserEncryptedSession() {
+  try {
+    const record = await browserDbGet(WEB_SESSION_DATA_ID);
+    if (!record) return null;
+    if (Number(record.version) !== 1) throw new Error("Unsupported browser credential format");
+    const key = await getBrowserSessionKey(false);
+    if (!key) throw new Error("Browser credential key is missing");
+    const plaintext = await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: decodeBase64(record.iv), tagLength: 128 }, key, decodeBase64(record.ciphertext)
+    );
+    const payload = JSON.parse(new TextDecoder().decode(plaintext));
+    const baseUrl = String(payload && payload.baseUrl || "");
+    const token = String(payload && payload.token || "");
+    if (!baseUrl || !token) throw new Error("Browser credential payload is incomplete");
+    return { baseUrl, token };
+  } catch (_) {
+    await clearBrowserEncryptedSession();
+    return null;
+  }
+}
+async function clearBrowserEncryptedSession() {
+  try { await browserDbDelete(WEB_SESSION_DATA_ID); await browserDbDelete(WEB_SESSION_KEY_ID); } catch (_) {}
+}
 function getNativeBridge() {
   const bridge = window[ANDROID_BRIDGE_NAME];
   return bridge && typeof bridge.postMessage === "function" ? bridge : null;
@@ -50,29 +150,43 @@ function nativeRequest(action, payload = {}) {
 
 export async function restoreLocalOpenListSession() {
   if (connection.baseUrl && connection.token) return true;
-  if (!IS_ANDROID_NATIVE_SHELL) return false;
   if (restorePromise) return restorePromise;
   restorePromise = (async () => {
-    const result = await nativeRequest("load");
-    const credentials = result && result.ok ? result.credentials : null;
+    let credentials = null;
+    let storage = "";
+    if (IS_ANDROID_NATIVE_SHELL) {
+      const result = await nativeRequest("load");
+      credentials = result && result.ok ? result.credentials : null;
+      if (credentials) storage = "android";
+    }
+    if (!credentials) {
+      credentials = await loadBrowserEncryptedSession();
+      if (credentials) storage = "browser";
+    }
     const baseUrl = String(credentials?.baseUrl || "");
     const token = String(credentials?.token || "");
     if (!baseUrl || !token) return false;
     let normalized;
     try { normalized = normalizeLocalOpenListUrl(baseUrl); }
-    catch (_) { return false; }
-    if (normalized !== baseUrl) return false;
+    catch (_) {
+      if (storage === "android") await clearStoredNativeCredentials();
+      else await clearBrowserEncryptedSession();
+      return false;
+    }
+    if (normalized !== baseUrl) {
+      if (storage === "android") await clearStoredNativeCredentials();
+      else await clearBrowserEncryptedSession();
+      return false;
+    }
     connection = { baseUrl: normalized, token };
-    nativeSessionPersisted = true;
+    nativeSessionPersisted = storage === "android";
+    browserSessionPersisted = storage === "browser";
     fileInfoCache.clear();
     saveBaseUrl(normalized);
     return true;
   })();
-  try {
-    return await restorePromise;
-  } finally {
-    restorePromise = null;
-  }
+  try { return await restorePromise; }
+  finally { restorePromise = null; }
 }
 async function requireConnection() {
   if (connection.baseUrl && connection.token) return connection;
@@ -81,6 +195,8 @@ async function requireConnection() {
 }
 async function clearStoredNativeCredentials() {
   try { await nativeRequest("clear"); } catch (_) {}
+  await clearBrowserEncryptedSession();
+  browserSessionPersisted = false;
 }
 
 function addressSpace(urlValue) {
@@ -126,6 +242,7 @@ async function parseOpenListResponse(response, operation) {
     if (response.status === 401 || Number(payload?.code) === 401) {
       connection.token = "";
       nativeSessionPersisted = false;
+      browserSessionPersisted = false;
       fileInfoCache.clear();
       await clearStoredNativeCredentials();
       throw new Error("本地 OpenList 登入已失效，已清除此裝置保存的憑證，請重新登入。");
@@ -178,12 +295,28 @@ export async function loginLocalOpenList({baseUrl,username,password}) {
     fileInfoCache.clear();
     saveBaseUrl(normalized);
     let persisted = false;
+    let storage = "memory";
+    nativeSessionPersisted = false;
+    browserSessionPersisted = false;
     if (IS_ANDROID_NATIVE_SHELL) {
       const saved = await nativeRequest("save", { baseUrl: normalized, token });
-      persisted = !!(saved && saved.ok && saved.saved);
+      if (saved && saved.ok && saved.saved) {
+        persisted = true;
+        storage = "android-keystore";
+        nativeSessionPersisted = true;
+        await clearBrowserEncryptedSession();
+      }
     }
-    nativeSessionPersisted = persisted;
-    return { baseUrl: normalized, persisted, secureStorage: IS_ANDROID_NATIVE_SHELL };
+    if (!persisted) {
+      browserSessionPersisted = await saveBrowserEncryptedSession(normalized, token);
+      persisted = browserSessionPersisted;
+      if (persisted) storage = "web-crypto";
+    }
+    return {
+      baseUrl: normalized, persisted, secureStorage: persisted, storage,
+      storageLabel: storage === "android-keystore" ? "Android Keystore" :
+        storage === "web-crypto" ? "Web Crypto / IndexedDB" : "目前頁面記憶體"
+    };
   }catch(error){
     if(error?.name==="AbortError")throw new Error("本地 OpenList 登入逾時。");
     if(/登入失敗|不是有效 JSON/.test(String(error?.message||"")))throw error;
@@ -194,11 +327,17 @@ export function isLocalOpenListReady() {
   return !!(connection.baseUrl && connection.token);
 }
 export function isLocalOpenListSecurelyPersisted() {
-  return nativeSessionPersisted;
+  return nativeSessionPersisted || browserSessionPersisted;
+}
+export function getLocalOpenListStorageLabel() {
+  if (nativeSessionPersisted) return "Android Keystore";
+  if (browserSessionPersisted) return "Web Crypto / IndexedDB";
+  return "目前頁面記憶體";
 }
 export async function logoutLocalOpenList() {
   connection = { baseUrl: "", token: "" };
   nativeSessionPersisted = false;
+  browserSessionPersisted = false;
   fileInfoCache.clear();
   await clearStoredNativeCredentials();
 }
