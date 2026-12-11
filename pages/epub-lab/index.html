@@ -10,6 +10,7 @@
   <script src="/mac/runtime.js"></script>
   <title>Reading Room · FRAME Reader</title>
   <link rel="stylesheet" href="/assets/epub-lab.css?v=20261118-reading-progress-r1">
+  <link rel="stylesheet" href="/assets/flutter-reader-parity.css?v=20261211-r1">
 </head>
 <body>
   <div class="app-shell">
@@ -46,10 +47,15 @@
       <section id="reading-workspace" class="reading-workspace" aria-label="閱讀工作區">
 
         <section class="book-heading">
-          <div>
-            <p class="book-kicker">NOW READING</p>
-            <h2 id="book-title">尚未載入書籍</h2>
-            <p id="book-author" class="book-author">從雲端書架開啟已掃描索引的書籍。</p>
+          <div class="reader-book-identity">
+            <a class="reader-back-library" href="/" aria-label="返回書架" title="返回書架">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>
+            </a>
+            <div class="reader-book-copy">
+              <p class="book-kicker">NOW READING</p>
+              <h2 id="book-title">尚未載入書籍</h2>
+              <p id="book-author" class="book-author">從雲端書架開啟已掃描索引的書籍。</p>
+            </div>
           </div>
           <div class="book-progress">
             <strong id="progress-detail">等待閱讀</strong>
