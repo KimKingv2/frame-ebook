@@ -248,7 +248,8 @@ jobs:
             for (const line of mediaLines) {
               const match = line.match(/max-width\s*:\s*(\d+(?:\.\d+)?)px/i);
               if (match && Number(match[1]) <= 820) {
-                assert.match(line, /any-pointer\s*:\s*fine/i, label + " compact breakpoint must support narrow desktop windows: " + line);\n              assert.match(line, /any-pointer\s*:\s*coarse/i, label + " compact breakpoint must preserve small touch devices: " + line);
+                assert.match(line, /any-pointer\s*:\s*fine/i, label + " compact breakpoint must support narrow desktop windows: " + line);
+              assert.match(line, /any-pointer\s*:\s*coarse/i, label + " compact breakpoint must preserve small touch devices: " + line);
               assert.match(line, /max-device-width\s*:\s*820px/i, label + " compact breakpoint must exclude wide-screen touch tablets: " + line);
               }
             }
