@@ -237,7 +237,7 @@ jobs:
           assert.ok(reader.includes("Opening source:") && reader.includes("deliveryMode"), "Reader logs source metadata and Android delivery mode before opening");
           assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5") && new Set(reader.match(/\/vendor\/foliate-js\/view\.js\?v=[^\x27"]+/g) || []).size === 1, "All Reader entry points load the same current Foliate module URL");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
-          assert.ok(worker.includes("20261212-reader-polish-r14") && readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && readerHtml.includes("flutter-reader-parity.css?v=20261212-r31-desktop-collapse"), "Reader PWA refreshes the desktop/mobile breakpoint assets and Foliate module graph");
+          assert.ok(worker.includes("20261212-epub2-fixed-layout-r1") && readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && readerHtml.includes("flutter-reader-parity.css?v=20261212-r31-desktop-collapse"), "Reader PWA refreshes the desktop/mobile breakpoint assets and Foliate module graph");
           assert.ok(reader.includes("readerPageTurnQueue") && reader.includes("await activeView.prev()") && reader.includes("await activeView.next()") && !reader.includes("readerLayoutRefreshPromise"), "UI page turns are serialized and awaited without a removed layout-refresh promise");
           assert.ok(paginator.includes("finally {") && paginator.includes("this.#locked = false"), "Foliate always releases its page-turn lock after chapter load errors");
           assert.ok(paginator.includes("#staging = false") && paginator.includes("if (this.#staging) return") && paginator.includes("this.#staging = true") && paginator.includes("this.#staging = false"), "Foliate suppresses relocation events while a candidate chapter iframe is staged");
@@ -261,7 +261,7 @@ jobs:
               }
             }
           }
-          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && worker.includes("CACHE_VERSION = \"20261212-reader-polish-r14\""), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
+          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && worker.includes("CACHE_VERSION = \"20261212-epub2-fixed-layout-r1\""), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
           assert.ok(readingTracker.includes("frame-reader-reading-events-outbox-v1") && readingTracker.includes("flushPendingEvents") && readingTracker.includes("addEventListener(\"online\""), "Reading statistics are queued locally and retried when the network returns");
           assert.ok(libraryStore.includes("deduplicated by INSERT OR IGNORE") && libraryStore.includes("return true;"), "The client treats a successful idempotent event response as delivered");
           assert.ok(activity.includes("onShowCustomView(View view, CustomViewCallback callback)") && activity.includes("onHideCustomView()") && activity.includes("FLAG_IMMERSIVE_STICKY"), "Android WebView hosts native fullscreen custom views");
