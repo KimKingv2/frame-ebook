@@ -35,7 +35,7 @@ export async function onRequestGet({ request, env }) {
       password: "",
       page,
       per_page: perPage,
-      refresh: false
+      refresh: url.searchParams.get("refresh") === "1"
     }, provider, library);
     const content = Array.isArray(data?.content) ? data.content : [];
     const items = content.map(item => {

@@ -341,10 +341,10 @@ export async function logoutLocalOpenList() {
   fileInfoCache.clear();
   await clearStoredNativeCredentials();
 }
-export async function listLocalOpenListDirectory(path,page=1,perPage=100){
+export async function listLocalOpenListDirectory(path,page=1,perPage=100,refresh=false){
   const safePath=String(path||"/");
   if(!safePath.startsWith("/")||safePath.includes("\0"))throw new Error("本地 OpenList 目錄路徑無效。");
-  const data=await postApi("list",{path:safePath,password:"",page:Math.max(1,Number(page)||1),per_page:Math.max(1,Math.min(500,Number(perPage)||100)),refresh:false},45000);
+  const data=await postApi("list",{path:safePath,password:"",page:Math.max(1,Number(page)||1),per_page:Math.max(1,Math.min(500,Number(perPage)||100)),refresh:refresh===true},45000);
   const content=Array.isArray(data.content)?data.content:[];
   return {
     provider:"local",path:safePath,page:Number(data.page)||page,perPage:Number(data.per_page)||perPage,

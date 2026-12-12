@@ -22,6 +22,7 @@ const state = {
   items:[],
   query:"",
   busy:new Set(),
+  folderBusy:new Set(),
   page:1,
   perPage:80,
   total:0,
@@ -252,7 +253,7 @@ async function saveSourceSettings() {
   const provider = state.editProvider || $("cloud-provider").value;
   if (!Object.prototype.hasOwnProperty.call(PROVIDER_LABELS, provider)) throw new Error("請選擇有效的 Alist／OpenList 來源。");
   if(provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1");
     const baseUrl = String($("cloud-local-base-url").value || "").trim();
     const username = String($("cloud-local-username").value || "").trim();
     const password = String($("cloud-local-password").value || "");
@@ -283,7 +284,7 @@ async function saveSourceSettings() {
     throw new Error(PROVIDER_LABELS[provider] + " 尚未在 Cloudflare Pages Variables／Secrets 完成伺服器端設定。");
   }
   if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1");
     await local.logoutLocalOpenList();
   }
   state.localConnectionReady = false;
@@ -504,7 +505,7 @@ function indexScanProgressText(scanState,batch,finished=false) {
 async function fetchScanDirectory(path, page, perPage) {
   const scope = indexScope();
   if(scope.provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1");
     const result = await local.listLocalOpenListDirectory(path,page,perPage);
     return {ok:true,...result};
   }
@@ -637,7 +638,7 @@ async function makeCoverRangeReader(item,onEvent=()=>{}) {
     path:item.path
   });
   if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1");
     return new HttpRangeReader(size,async(start,end)=>{
       const response=await local.fetchLocalFileRange(item.path,start,end);
       return readRangeResponse(response,start,end,size);
@@ -1538,7 +1539,7 @@ async function checkSession() {
       state.activeLibrary = selectedLibrary;
       $("cloud-provider").value = selectedProvider;
       $("cloud-library-type").value = selectedLibrary;
-      const localModule = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
+      const localModule = await import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1");
       const restoredLocalSession = await localModule.restoreLocalOpenListSession();
       state.localConnectionReady = localModule.isLocalOpenListReady();
       state.localConnectionPersistent = localModule.isLocalOpenListSecurelyPersisted();
@@ -1606,7 +1607,7 @@ async function checkSession() {
 }
 async function logout() {
   try {
-    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
+    const local = await import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1");
     await local.logoutLocalOpenList();
   } catch (_) {}
   location.href=new URL("/cdn-cgi/access/logout",location.origin).href;
@@ -1627,59 +1628,145 @@ async function loadDirectory(path=getActiveRoot(),page=1) {
     setSourceStatus(message,true);
     return;
   }
-  $("cloud-browser-status").textContent="正在讀取 D1 書庫索引……";
+  $("cloud-browser-status").textContent="正在即時讀取 Alist／OpenList 目錄……";
   $("cloud-refresh").disabled=true;
   $("cloud-test-source").disabled=true;
   try {
-    const query=new URLSearchParams({
-      path:safePath,
-      root_path:selected,
-      page:String(state.page),
-      per_page:String(state.perPage),
-      provider:state.activeProvider,
-      library:state.activeLibrary
-    });
-    if(safePath===selected)query.set("recursive","1");
-    const response=await fetch("/api/cloud/books?"+query.toString(),{credentials:"same-origin"});
-    const data=await readJsonResponse(response,"D1 書庫索引讀取失敗。");
+    const scope=indexScope(state.activeLibrary,state.activeProvider);
+    let data;
+    if(scope.provider==="local") {
+      const local=await import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1");
+      const result=await local.listLocalOpenListDirectory(safePath,state.page,state.perPage,true);
+      const items=(Array.isArray(result.items)?result.items:[]).map(item=>({
+        ...item,format:item.isDir?"":fileKind(item)
+      })).filter(item=>item.isDir||
+        (scope.library==="books"?item.format==="EPUB":item.format==="EPUB"||item.format==="CBZ"));
+      data={...result,ok:true,items};
+    } else {
+      const query=new URLSearchParams({
+        path:safePath,
+        root_path:selected,
+        page:String(state.page),
+        per_page:String(state.perPage),
+        provider:state.activeProvider,
+        library:state.activeLibrary,
+        refresh:"1"
+      });
+      const response=await fetch("/api/cloud/scan-list?"+query.toString(),{
+        credentials:"same-origin",cache:"no-store"
+      });
+      data=await readJsonResponse(response,"Alist／OpenList 即時目錄讀取失敗。");
+    }
+
+    let indexedFolders=new Set();
+    let folderStatusReady=true;
+    try {
+      const statusQuery=new URLSearchParams({
+        provider:state.activeProvider,
+        library:state.activeLibrary,
+        root_path:selected,
+        path:safePath
+      });
+      const statusResponse=await fetch("/api/cloud/folder-status?"+statusQuery.toString(),{
+        credentials:"same-origin",cache:"no-store"
+      });
+      const statusData=await readJsonResponse(statusResponse,"讀取資料夾書架狀態失敗。");
+      indexedFolders=new Set(Array.isArray(statusData.indexedFolders)?statusData.indexedFolders.map(normalizePath):[]);
+    } catch(error) {
+      folderStatusReady=false;
+      console.warn("[FRAME Reader] Folder shelf status unavailable:",error);
+    }
+
     state.currentPath=data.path||safePath;
-    state.items=Array.isArray(data.items)?data.items:[];
-    state.total=Number(data.total)||0;
+    state.items=(Array.isArray(data.items)?data.items:[]).map(item=>({
+      ...item,
+      inShelf:!!item.isDir&&indexedFolders.has(normalizePath(item.path)),
+      shelfStatusKnown:folderStatusReady
+    }));
+    state.total=Number(data.total)||state.items.length;
     state.page=Number(data.page)||state.page;
     state.connected=true;
-    renderIndexStatus(data.scanState);
-    $("cloud-connection-status").textContent=data.indexed
-      ?"已載入 D1 索引 · "+PROVIDER_LABELS[state.activeProvider]
-      :data.scanState?"索引尚未完成 · "+PROVIDER_LABELS[state.activeProvider]:"尚無索引 · "+PROVIDER_LABELS[state.activeProvider];
+    $("cloud-connection-status").textContent="已即時連接 · "+PROVIDER_LABELS[state.activeProvider];
     $("cloud-breadcrumb").textContent=breadcrumb(state.currentPath);
     $("cloud-item-count").textContent="顯示 "+state.items.length+" / "+state.total+" 個項目";
     $("cloud-page-label").textContent="第 "+state.page+" 頁 · 共 "+Math.max(1,Math.ceil(state.total/state.perPage))+" 頁";
     $("cloud-prev-page").disabled=state.page<=1;
     $("cloud-next-page").disabled=state.page*state.perPage>=state.total;
     renderItems();
-    if(data.indexed) {
-      $("cloud-browser-status").textContent="已從 D1 載入索引目錄。掃描完成的書籍會自動加入我的書架；只有開啟閱讀時才讀取原始檔案。";
-      setSourceStatus("索引讀取成功："+PROVIDER_LABELS[state.activeProvider]+" · "+LIBRARY_LABELS[state.activeLibrary]+" · "+safePath);
-  
-    } else if(data.scanState) {
-      $("cloud-browser-status").textContent="目前顯示已建立的部分索引。掃描尚未完成，點擊「手動掃描／續掃」可繼續。";
-      setSourceStatus("已讀取部分 D1 索引；尚有目錄待掃描。",true);
-    } else {
-      $("cloud-browser-status").textContent="這個來源與分類尚未建立索引。請先點擊「手動掃描／續掃」。";
-      setSourceStatus("尚無索引："+PROVIDER_LABELS[state.activeProvider]+" · "+LIBRARY_LABELS[state.activeLibrary]+"。首次使用請手動掃描。",true);
-    }
+    $("cloud-browser-status").textContent=folderStatusReady
+      ?"目前目錄已直接從 "+PROVIDER_LABELS[state.activeProvider]+" 即時讀取。資料夾可在此加入書架；加入時會自動掃描並建立索引。"
+      :"目錄已即時讀取，但目前無法確認哪些資料夾已在書架中，資料夾操作暫時停用。";
+    setSourceStatus("即時目錄讀取成功："+PROVIDER_LABELS[state.activeProvider]+" · "+LIBRARY_LABELS[state.activeLibrary]+" · "+safePath);
   } catch(error) {
     state.connected=false;
     $("cloud-items").replaceChildren();
-    $("cloud-page-label").textContent="索引尚未載入";
+    $("cloud-page-label").textContent="目錄尚未載入";
     $("cloud-prev-page").disabled=true;
     $("cloud-next-page").disabled=true;
-    $("cloud-connection-status").textContent="索引讀取失敗";
+    $("cloud-connection-status").textContent="即時目錄讀取失敗";
     $("cloud-browser-status").textContent=error.message||String(error);
     setSourceStatus(error.message||String(error),true);
   } finally {
     $("cloud-refresh").disabled=false;
     $("cloud-test-source").disabled=false;
+  }
+}
+function startFolderShelfScan(item) {
+  const scope=indexScope(state.activeLibrary,state.activeProvider);
+  const targetPath=normalizePath(item?.path||"");
+  if(!item?.isDir||!targetPath||targetPath===scope.rootPath||!isWithinRoot(targetPath,scope.rootPath)) {
+    $("cloud-browser-status").textContent="資料夾路徑無效，無法加入書架。";
+    return;
+  }
+  const target=new URL("/cloud/",location.origin);
+  target.searchParams.set("folder_scan","1");
+  target.searchParams.set("library",scope.library);
+  target.searchParams.set("root_path",scope.rootPath);
+  target.searchParams.set("target_path",targetPath);
+  target.searchParams.set("folder_title",String(item.name||"資料夾"));
+  target.searchParams.set("mode","incremental");
+  location.href=target.href;
+}
+async function deleteCloudFolder(item) {
+  const scope=indexScope(state.activeLibrary,state.activeProvider);
+  const targetPath=normalizePath(item?.path||"");
+  if(!item?.isDir||!targetPath||targetPath===scope.rootPath||!isWithinRoot(targetPath,scope.rootPath)) {
+    $("cloud-browser-status").textContent="資料夾路徑無效，無法刪除書庫資料。";
+    return;
+  }
+  if(state.folderBusy.has(targetPath))return;
+  const accepted=window.confirm(
+    "確定將「"+String(item.name||"資料夾")+"」從 FRAME 書庫刪除？\n\n"+
+    "會刪除 FRAME 內此資料夾及子資料夾的 D1 索引、未被其他書目共用的 R2 封面、閱讀進度與外觀、自訂資訊、筆記、高亮、書籤、閱讀統計及漫畫資料，並將刪除同步到其他裝置。\n\n"+
+    "不會刪除 Alist／OpenList 裡的原始檔案。之後仍可在此看到遠端資料夾，重新加入或對它執行增量掃描即可再次入庫。"
+  );
+  if(!accepted)return;
+  state.folderBusy.add(targetPath);
+  renderItems();
+  $("cloud-browser-status").textContent="正在清除 FRAME 書庫資料……";
+  try {
+    const response=await fetch("/api/cloud/index/reset",{
+      method:"POST",credentials:"same-origin",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        provider:scope.provider,library:scope.library,rootPath:scope.rootPath,
+        targetPath,purgePersonalData:true
+      })
+    });
+    const cleared=await readJsonResponse(response,"刪除資料夾書庫資料失敗。");
+    const currentPath=state.currentPath,currentPage=state.page;
+    await loadDirectory(currentPath,currentPage);
+    $("cloud-browser-status").textContent=
+      "已刪除 FRAME 書庫資料："+Number(cleared.deletedIndexRows||0)+" 筆索引、"+
+      Number(cleared.deletedCoverObjects||0)+" 個未共用封面及 "+
+      Number(cleared.purgedBooks||0)+" 本書的個人資料。遠端原始資料夾與檔案均未刪除；之後仍可重新加入或增量掃描。";
+    setSourceStatus("已從 FRAME 書架刪除「"+String(item.name||"資料夾")+"」；Alist／OpenList 原始檔案保留。");
+  } catch(error) {
+    $("cloud-browser-status").textContent="刪除書庫失敗："+(error.message||String(error));
+    setSourceStatus("刪除資料夾書庫資料失敗："+(error.message||String(error)),true);
+  } finally {
+    state.folderBusy.delete(targetPath);
+    renderItems();
   }
 }
 function makeItem(item) {
@@ -1689,12 +1776,22 @@ function makeItem(item) {
     const icon=document.createElement("span");icon.className="cloud-item-icon";icon.textContent="▰";
     const copy=document.createElement("div");copy.className="cloud-item-copy";
     const title=document.createElement("strong");title.textContent=item.name;
-    const meta=document.createElement("span");meta.textContent="資料夾";
+    const meta=document.createElement("span");meta.textContent=item.inShelf?"已在書架":"遠端資料夾";
     copy.append(title,meta);
-    const actions=document.createElement("div");actions.className="cloud-item-actions";
+    const actions=document.createElement("div");actions.className="cloud-item-actions cloud-folder-actions";
     const open=document.createElement("button");open.type="button";open.className="cloud-folder-button";open.textContent="開啟資料夾";
     open.addEventListener("click",()=>loadDirectory(item.path,1));
-    actions.append(open);row.append(icon,copy,actions);
+    const add=document.createElement("button");add.type="button";add.className="cloud-add-folder-button";
+    const remove=document.createElement("button");remove.type="button";remove.className="cloud-delete-folder-button";
+    const statusKnown=item.shelfStatusKnown!==false;
+    const busy=state.folderBusy.has(item.path);
+    add.textContent=!statusKnown?"狀態未確認":item.inShelf?"已在書架":busy?"處理中……":"加入書架";
+    add.disabled=!statusKnown||!!item.inShelf||busy;
+    if(statusKnown&&!item.inShelf&&!busy)add.addEventListener("click",()=>startFolderShelfScan(item));
+    remove.textContent="刪除書庫";
+    remove.disabled=!statusKnown||!item.inShelf||busy;
+    if(statusKnown&&item.inShelf&&!busy)remove.addEventListener("click",()=>void deleteCloudFolder(item));
+    actions.append(open,add,remove);row.append(icon,copy,actions);
     return row;
   }
 
@@ -1877,7 +1974,7 @@ $("cloud-provider").addEventListener("change", event => {
   state.editProvider = provider;
   $("cloud-local-connection").hidden = provider !== "local";
   if(provider==="local") {
-    void import("/assets/local-openlist.js?v=20261212-local-session-r2").then(local=>{
+    void import("/assets/local-openlist.js?v=20261213-live-folder-shelf-r1").then(local=>{
       if(!$("cloud-local-base-url").value)$("cloud-local-base-url").value=local.getSavedLocalOpenListBaseUrl();
     });
   }
