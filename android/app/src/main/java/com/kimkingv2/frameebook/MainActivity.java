@@ -8,7 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Build;
 import android.view.Gravity;
-import android.view.FrameLayout;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -144,6 +144,8 @@ public final class MainActivity extends Activity {
         webView.setBackgroundColor(COLOR_BACKGROUND);
         webView.setVerticalScrollBarEnabled(true);
         webView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        webView.setDefaultFocusHighlightEnabled(false);
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         installSecureCredentialBridge(webView);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
