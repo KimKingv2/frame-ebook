@@ -149,7 +149,11 @@ jobs:
           assert.ok(!reader.includes("await libraryStore.listAnnotations(currentBookId)"), "Cloud annotations must not block first-page layout");
           assert.ok(reader.includes("libraryStore.updateBook(currentBookId, metadataPatch).catch"), "Metadata sync must not block first-page layout");
           assert.ok(reader.includes("正在初始化 EPUB 首章排版"), "Reader reports the true first-page layout phase");
-          assert.ok(worker.includes("20261212-android-zip-r3") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-android-zip-r3"), "Reader Android ZIP loader assets are cache-busted");
+          assert.ok(reader.includes("processed < 48") && reader.includes("scheduleReaderFrame(processBatch)"), "TOC DOM is built progressively in small animation-frame batches");
+          assert.ok(!reader.includes("function flattenTOC("), "Reader must not synchronously recurse through the entire TOC before first-page layout");
+          assert.ok(!reader.includes("var overlayModule = await overlayerModulePromise"), "Annotation overlay module must not block book opening");
+          assert.ok(reader.includes("return overlayerModulePromise.then") && reader.includes("正在分批建立章節目錄"), "Annotation overlay is lazy and TOC startup is non-blocking");
+          assert.ok(worker.includes("20261212-android-zip-r4") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-android-zip-r4"), "Reader Android ZIP loader assets are cache-busted");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
