@@ -114,3 +114,12 @@ This is an Android-native change: install the 0.2.3 APK to receive it. Updating 
 - WebView JavaScript console errors are surfaced in the native status line (truncated) to help distinguish a Foliate/runtime failure from a native layout problem.
 - The existing Reader-specific Android Keystore credential bridge, local-network cleartext guard, Service Worker interception and authenticated native 302/Range delivery path are retained.
 - Preview 3 uses application ID `com.kimkingv2.frameebook.preview3` and launcher label `FRAME Reader 0.2.5 Preview 3`. It can be installed alongside Preview 2 and older builds. This is a shell/diagnostic change, not proof that EPUB rendering is fixed; real-device Access and EPUB tests remain required.
+
+
+## Android 0.2.6 Preview 4: Foliate Blob iframe navigation and system inset correction
+
+- Android WebView navigation now explicitly allows HTTPS, about: and blob: schemes. Foliate creates each EPUB section as a Blob URL and loads it in a sandboxed iframe; the previous Reader shell blocked every non-HTTPS navigation, which could prevent the iframe load event and produce the 45-second first-page timeout. A deprecated String URL callback is retained for older WebView providers.
+- System bar handling now mirrors FRAME Audio: Android 15+ enables edge-to-edge and applies systemBars plus displayCutout insets once; Android 14 and earlier leave decor fitting in charge and explicitly use zero root padding. This avoids double-counting status/navigation bar space on pre-Android-15 devices and keeps the Access form viewport larger.
+- Existing Keystore credentials, origin restriction, local HTTP request guard, service-worker interception and native 302/Range transport are preserved.
+- Preview 4 uses application ID `com.kimkingv2.frameebook.preview4`, launcher label `FRAME Reader 0.2.6 Preview 4`, versionCode 8 / versionName 0.2.6. It can coexist with Preview 3. Re-login to Access and local OpenList is required because WebView cookies and Keystore state are app-ID scoped.
+- The code-level Blob navigation issue is fixed, but EPUB rendering and the Access button position still require real-device confirmation. The Access inset correction is conditional on Android version; if clipping remains on Android 15+, capture the exact device Android version and Access screen for another targeted pass.
