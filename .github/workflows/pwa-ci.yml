@@ -228,7 +228,7 @@ jobs:
           assert.ok(reader.includes("Opening source:") && reader.includes("deliveryMode"), "Reader logs source metadata and Android delivery mode before opening");
           assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r11") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5"), "All Reader entry points load the same current Foliate module URL");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
-          assert.ok(worker.includes("20261212-reader-polish-r2") && readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r2"), "Reader PWA refreshes the runtime assets");
+          assert.ok(worker.includes("20261212-reader-polish-r3") && readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r3"), "Reader PWA refreshes the runtime assets");
           assert.ok(reader.includes("readerPageTurnQueue") && reader.includes("await activeView.prev()") && reader.includes("await activeView.next()"), "UI page turns are serialized and awaited");
           assert.ok(paginator.includes("finally {") && paginator.includes("this.#locked = false"), "Foliate always releases its page-turn lock after chapter load errors");
           assert.ok(paginator.includes("Keep the currently visible section alive") && paginator.includes("previousView.destroy()") && paginator.includes("this.#index = previousIndex"), "Chapter rendering stages the next iframe and restores the previous page if it fails");
