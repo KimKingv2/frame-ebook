@@ -105,7 +105,7 @@
           <div class="cloud-index-copy">
             <p class="section-kicker">PERSISTENT CLOUD INDEX</p>
             <h3>書庫掃描與索引</h3>
-            <p>電子書與漫畫均以根目錄下一層資料夾作為一本作品；資料夾內的 EPUB／CBZ 會合併成同一張書架卡，封面以多冊堆疊呈現。索引會逐批加入書架，支援完整重掃與 D1 游標續掃。暫停只停止新的目錄遍歷，已寫入 D1 的書籍仍會繼續處理封面；關閉管理視窗則會停止後續工作。原始書檔不會被下載或修改。</p>
+            <p>電子書與漫畫均以根目錄下一層資料夾作為一本作品；資料夾內的 EPUB／CBZ 會合併成同一張書架卡，封面以多冊堆疊呈現。完整重掃會先清理目標範圍的 D1 書目、metadata 與掃描游標，再刪除不再被其他書目引用的 R2 封面，最後重新建立索引；共用封面及閱讀進度、外觀、筆記、書籤都會保留。增量掃描與續掃不會執行清空。原始書檔不會被下載或修改。</p>
           </div>
           <div class="cloud-index-actions">
             <span id="cloud-index-status" class="cloud-index-status">尚未建立索引</span>
