@@ -25,6 +25,8 @@ on:
       - "pages/assets/flutter-reader-parity.css"
       - "pages/vendor/foliate-js/comic-book.js"
       - "pages/vendor/foliate-js/fixed-layout.js"
+      - "pages/vendor/foliate-js/epub.js"
+      - ".github/workflows/pwa-ci.yml"
       - "pages/vendor/foliate-js/paginator.js"
       - "pages/vendor/foliate-js/view.js"
       - "pages/index.html"
