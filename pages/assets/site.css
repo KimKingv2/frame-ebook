@@ -220,7 +220,17 @@ a { color: inherit; }
 .library-progress-track { display: block; height: 3px; overflow: hidden; border-radius: 5px; background: rgba(205,188,239,.12); }
 .library-progress-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#8870c4,#c6adf4); }
 .library-progress small { color: #81788f; font-size: 8px; }
-.library-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.library-card-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap:wrap; gap: 8px; margin-top: 10px; }
+.library-folder-scan-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; width:100%; }
+.library-folder-scan-button {
+  min-width:0; min-height:27px; padding:0 5px; border:1px solid rgba(179,154,216,.18);
+  border-radius:5px; color:#b9a7d8; background:rgba(65,49,89,.22); font:inherit;
+  font-size:8px; line-height:1.2; white-space:nowrap; cursor:pointer;
+}
+.library-folder-scan-button:hover { border-color:rgba(193,166,232,.42); color:#efe5ff; background:rgba(93,69,128,.32); }
+.library-folder-scan-button.is-destructive { border-color:rgba(185,116,142,.2); color:#c99aaa; background:rgba(75,39,55,.2); }
+.library-folder-scan-button.is-destructive:hover { border-color:rgba(210,139,164,.42); color:#f0c8d4; background:rgba(100,48,68,.34); }
+.library-folder-scan-button:disabled { opacity:.45; cursor:not-allowed; }
 .library-open-link { color: #c6b3ed; text-decoration: none; font-size: 9px; }
 .library-open-link:hover { color: white; }
 .library-details-button { min-height: 29px; padding: 0 8px; border-color: rgba(205,188,239,.13); color: #9c92aa; background: rgba(30,26,40,.6); font-size: 8px; }
