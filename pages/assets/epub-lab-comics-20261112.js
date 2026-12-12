@@ -41,8 +41,8 @@
     comicReadingMode: 'paginated',
     comicPageLayout: '2',
     comicImageFit: 'fit-page',
-    backdrop: 'wood',
-    theme: 'paper'
+    backdrop: 'slate',
+    theme: 'sepia'
   };
   var el = function (id) { return document.getElementById(id); };
   var activeDeliveryLabel = '';
@@ -1400,7 +1400,7 @@
       fontScale: '1', lineHeight: '1.65', verticalMargin: '16', horizontalMargin: '7',
       fontFamily: 'original', fontWeight: 'original', paragraphSpacing: 'original', textAlign: 'original',
       readingMode: 'paginated', pageLayout: '2', comicReadingMode: 'paginated',
-      comicPageLayout: '2', comicImageFit: 'fit-page', backdrop: 'wood', theme: 'paper'
+      comicPageLayout: '2', comicImageFit: 'fit-page', backdrop: 'slate', theme: 'sepia'
     });
     var value = savedValue && typeof savedValue === 'object' ? savedValue : {};
     if (value && typeof value === 'object') {
