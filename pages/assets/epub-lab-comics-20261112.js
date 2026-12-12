@@ -19,7 +19,7 @@
   var Overlayer = null;
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261118-preference-metadata-fix-r1');
-  var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261116-cloud-only-r2');
+  var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261212-offline-outbox-r1');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261212-local-session-r2');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
@@ -63,6 +63,12 @@
     return '連線方式待識別';
   }
   var pageTapBoundDocuments = new WeakSet();
+
+  function isReaderDrawerLayout() {
+    if (!window.matchMedia) return false;
+    return window.matchMedia('(max-width: 820px)').matches ||
+      window.matchMedia('(min-width: 821px) and (max-height: 760px) and (orientation: landscape)').matches;
+  }
 
   function isReaderFullscreen() {
     var workspace = el('reading-workspace');
@@ -148,10 +154,11 @@
   var readerLayoutRefreshResolve = null;
   var readerLayoutRefreshGeneration = 0;
 
-  function scheduleReaderLayoutRefresh() {
+  function scheduleReaderLayoutRefresh(forceRender) {
     if (!view || !view.renderer) return Promise.resolve();
     if (readerLayoutRefreshTimer) window.clearTimeout(readerLayoutRefreshTimer);
     var generation = ++readerLayoutRefreshGeneration;
+    var shouldRender = !!forceRender;
     if (!readerLayoutRefreshPromise) {
       readerLayoutRefreshPromise = new Promise(function (resolve) {
         readerLayoutRefreshResolve = resolve;
@@ -160,13 +167,18 @@
 
     var reducedMotion = window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Desktop sidebar collapse changes the actual reading width. Wait until
+    // its grid transition has settled, then re-render once using Foliate's
+    // saved CFI/range anchor. Overlay drawers do not change the viewport width.
     readerLayoutRefreshTimer = window.setTimeout(function () {
       readerLayoutRefreshTimer = 0;
       var settle = function () {
         if (generation !== readerLayoutRefreshGeneration) return;
-        // Foliate's ResizeObserver already reflows the paginator to the new
-        // viewport. Do not call renderer.render() here: rebuilding columns
-        // after the transition causes a visible flash of the reading text.
+        if (shouldRender && view && view.renderer &&
+            typeof view.renderer.render === 'function') {
+          try { view.renderer.render(); }
+          catch (error) { console.warn('FRAME Reader layout refresh failed:', error); }
+        }
         var resolve = readerLayoutRefreshResolve;
         readerLayoutRefreshResolve = null;
         readerLayoutRefreshPromise = null;
@@ -176,7 +188,7 @@
       else window.requestAnimationFrame(function () {
         window.requestAnimationFrame(settle);
       });
-    }, reducedMotion ? 0 : 90);
+    }, reducedMotion ? 0 : (shouldRender ? 280 : 90));
 
     return readerLayoutRefreshPromise;
   }
@@ -200,6 +212,7 @@
     });
     readerPageTurnQueue = task.catch(function (error) {
       console.error('FRAME Reader page turn failed:', error);
+      setText('reader-status', '本次翻頁未能完成，已保留目前閱讀畫面；請再試一次。');
     });
     return readerPageTurnQueue;
   }
@@ -396,11 +409,16 @@
     }
 
     function isMobile() {
-      return !!(window.matchMedia && window.matchMedia('(max-width: 820px)').matches);
+      if (!window.matchMedia) return false;
+      return isReaderDrawerLayout() ||
+        (window.matchMedia('(min-width: 821px) and (max-height: 760px) and (orientation: landscape)').matches);
     }
     function setSidebar(open) {
       if (!sidebar || !sidebarToggle || !workspace) return;
       if (isMobile()) {
+        // A short landscape tablet uses the drawer overlay too. Clear any
+        // desktop collapsed-grid state so the reading column keeps its width.
+        workspace.classList.remove('reader-sidebar-collapsed');
         sidebar.classList.toggle('is-open', !!open);
         if (sidebarBackdrop) sidebarBackdrop.hidden = !open;
         sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -408,6 +426,7 @@
       } else {
         workspace.classList.toggle('reader-sidebar-collapsed', !open);
         sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        scheduleReaderLayoutRefresh(true);
       }
     }
     function closeSidebar() {
@@ -517,8 +536,11 @@
         if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'true');
         if (workspace) workspace.classList.remove('reader-sidebar-collapsed');
         document.body.classList.remove('reader-drawer-open');
+      } else if (workspace) {
+        workspace.classList.remove('reader-sidebar-collapsed');
       }
       syncSettings();
+      scheduleReaderLayoutRefresh(false);
     });
     syncSettings();
   }
@@ -742,7 +764,7 @@
         try {
           await view.goTo(bookmarkTarget(bookmark));
           closeFootnotePopover();
-          if (window.matchMedia('(max-width: 820px)').matches && typeof window.frameReaderCloseSidebar === 'function') {
+          if (isReaderDrawerLayout() && typeof window.frameReaderCloseSidebar === 'function') {
             window.frameReaderCloseSidebar();
           }
         } catch (error) {
@@ -1113,7 +1135,7 @@
                 setText('reader-status', '無法開啟這個章節：' + (error.message || String(error)));
               });
             }
-            if (window.matchMedia('(max-width: 820px)').matches) {
+            if (isReaderDrawerLayout()) {
               if (typeof window.frameReaderCloseSidebar === 'function') {
                 window.frameReaderCloseSidebar();
               } else {
@@ -1757,7 +1779,7 @@
     var zip = null;
     if (isCbz) {
       setText('reader-status', '正在載入漫畫封裝與圖片目錄……');
-      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r10');
+      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r11');
     } else if (isAndroidNativeShell) {
       // JSZip.loadAsync reads the entire archive into a large in-memory buffer.
       // Android uses Foliate's BlobReader-backed ZIP loader instead: it reads
@@ -1768,7 +1790,7 @@
         : (archiveSize ? Math.ceil(archiveSize / 1024) + ' KB' : '大小未知');
       setText('reader-status', '正在讀取 EPUB ZIP 目錄索引（' + archiveSizeLabel + '）……');
       setText('engine-status', 'Android · Foliate 分段 ZIP 讀取');
-      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r10');
+      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r11');
       setText('reader-status', '正在解析 EPUB 元資料與章節目錄……');
       var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       parsedBook = await foliateViewModule.makeBook(source);
@@ -2163,7 +2185,7 @@
           if (el('reader-sidebar-toggle') &&
               el('reader-sidebar') &&
               !el('reader-sidebar').classList.contains('is-open') &&
-              window.matchMedia('(max-width: 820px)').matches) {
+              isReaderDrawerLayout()) {
             el('reader-sidebar-toggle').click();
           }
           var paneName = message.command === 'show-notes' ? 'notes' :
@@ -2179,8 +2201,21 @@
   loadAppearance({});
   bindAnnotationControls();
   window.addEventListener('frame-reader-cloud-save-error', function (event) {
-    var message = event && event.detail && event.detail.message;
-    setText('reader-status', '雲端閱讀統計保存失敗：' + String(message || '請檢查網路連線。'));
+    var detail = event && event.detail || {};
+    var message = String(detail.message || '請檢查網路連線。');
+    var pendingCount = Math.max(0, Number(detail.pendingCount) || 0);
+    var reason = message === 'Failed to fetch'
+      ? '目前網路或 Access 連線暫時不可用'
+      : message;
+    setText('reader-status', '雲端統計暫時無法同步（' + pendingCount +
+      ' 筆已暫存，連線恢復後自動補傳）：' + reason);
+  });
+  window.addEventListener('frame-reader-cloud-save-ok', function (event) {
+    var detail = event && event.detail || {};
+    var status = el('reader-status');
+    if (status && status.textContent.indexOf('雲端統計暫時無法同步') === 0) {
+      setText('reader-status', '雲端閱讀統計已恢復同步。');
+    }
   });
   el('font-scale').addEventListener('change', function (event) { setAppearance('fontScale', event.target.value); });
   el('line-height').addEventListener('change', function (event) { setAppearance('lineHeight', event.target.value); });
@@ -2344,7 +2379,7 @@
   }
 
   setText('engine-status', featureSummary());
-  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r10').then(async function () {
+  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r11').then(async function () {
     setText('engine-status', featureSummary() + ' · Foliate ready');
     var params = new URLSearchParams(window.location.search);
     var bookId = params.get('book');
