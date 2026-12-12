@@ -146,7 +146,7 @@ jobs:
           const foliateViewUrls = [...new Set(reader.match(/\/vendor\/foliate-js\/view\.js[^'"]*/g) || [])];
           assert.equal(foliateViewUrls.length, 1, "Foliate view.js must be imported from one canonical module URL to prevent duplicate custom-element registration");
           assert.ok(reader.includes("正在讀取 EPUB ZIP 目錄索引") && reader.includes("正在解析 EPUB 元資料與章節目錄") && reader.includes("正在排版首章並恢復閱讀位置"), "Reader reports distinct archive, metadata, and first-layout stages");
-          assert.ok(worker.includes("20261212-android-zip-r1") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-android-zip-r1"), "Reader Android ZIP loader assets are cache-busted");
+          assert.ok(worker.includes("20261212-android-zip-r2") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-android-zip-r2"), "Reader Android ZIP loader assets are cache-busted");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
