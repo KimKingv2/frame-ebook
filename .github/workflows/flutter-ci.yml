@@ -176,7 +176,7 @@ jobs:
           name: frame-ebook-flutter-web
           path: flutter/build/web/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   macos:
     name: Build macOS
@@ -244,7 +244,7 @@ jobs:
           name: frame-ebook-flutter-android-apk
           path: flutter/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
 
   deploy-preview:
     name: Publish Flutter Web to Cloudflare Preview
