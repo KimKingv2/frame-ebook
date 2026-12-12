@@ -1041,6 +1041,8 @@ export class Paginator extends HTMLElement {
         const { index, src, anchor, onLoad, select } = await promise
         const previousIndex = this.#index
         const previousView = this.#view
+        const previousVertical = this.#vertical
+        const previousRtl = this.#rtl
         const hasFocus = previousView?.document?.hasFocus()
         if (src) {
             const view = this.#createView()
@@ -1087,6 +1089,8 @@ export class Paginator extends HTMLElement {
                 view.element.remove()
                 this.#view = previousView
                 this.#index = previousIndex
+                this.#vertical = previousVertical
+                this.#rtl = previousRtl
                 throw error
             }
         } else {
@@ -1106,7 +1110,8 @@ export class Paginator extends HTMLElement {
         else {
             const oldIndex = this.#index
             const onLoad = detail => {
-                this.sections[oldIndex]?.unload?.()
+                // Keep the old section's ZIP entry alive until the new iframe
+                // has loaded and committed. The renderer swaps views atomically.
                 this.setStyles(this.#styles)
                 this.dispatchEvent(new CustomEvent('load', { detail }))
             }
