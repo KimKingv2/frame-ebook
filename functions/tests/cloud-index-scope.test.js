@@ -118,7 +118,7 @@ test("folder reset rejects targets outside the selected root", async () => {
   const bucket = fakeBucket();
   const response = await resetFolderIndex({
     request: req("/api/cloud/index/reset", {
-      provider: "books", library: "books", rootPath: "/Books", targetPath: "/Elsewhere"
+      provider: "vps", library: "books", rootPath: "/Books", targetPath: "/Elsewhere"
     }),
     env: { FRAME_READER_DB: db, FRAME_READER_COVERS: bucket }
   });
