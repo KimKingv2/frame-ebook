@@ -143,7 +143,7 @@ jobs:
           assert.ok(readerBootstrap.includes("window.FRAME_LOCAL_APP = Boolean(") && readerBootstrap.includes("reader-sidebar-refresh"), "external Reader bootstrap preserves native detection and sidebar refresh");
           assert.ok(macSyncBootstrap.includes("startMacSync") && macSyncBootstrap.includes("FRAME_LOCAL_APP"), "macOS sync bootstrap remains a same-origin ES module");
           assert.ok(/script-src 'self' 'wasm-unsafe-eval'/.test(headers) && !/script-src[^;\r\n]*unsafe-inline/.test(headers), "strict script-src remains enabled without unsafe-inline");
-          assert.ok(/style-src[^;\\r\\n]*blob:/.test(headers), "Foliate Blob-backed EPUB stylesheets are allowed without relaxing script-src");
+          assert.ok(headers.includes("style-src 'self' 'unsafe-inline' blob:"), "Foliate Blob-backed EPUB stylesheets are allowed without relaxing script-src");
           assert.ok(worker.includes("20261212-csp-r1") && worker.includes("/assets/epub-lab-bootstrap.js?v=20261212-csp-r1") && worker.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "PWA cache includes versioned CSP-safe bootstraps");
           assert.ok(source.includes("FRAMEReaderAndroid/1"), "Reader source loader must detect Android shell");
           assert.ok(source.includes('"native-302"'), "native 302 delivery mode");
