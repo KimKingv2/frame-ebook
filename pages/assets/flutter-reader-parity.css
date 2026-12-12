@@ -6,7 +6,7 @@
   src: url("/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf") format("truetype");
   font-style: normal;
   font-weight: 100 900;
-  font-display: optional;
+  font-display: swap;
 }
 
 :root {
@@ -2885,4 +2885,25 @@ body.reader-immersive-open > .app-shell > .topbar {
   grid-column: 1 / -1 !important;
   width: 100% !important;
   min-width: 0 !important;
+}
+
+
+/* Keep Reader navigation headings on one bundled font across cold and warm loads.
+   Responsive font sizes remain intact; only the typeface and weight are fixed. */
+#reading-workspace:not(.reader-immersive-mode) .reader-sidebar-head h3,
+#reading-workspace:not(.reader-immersive-mode) .reader-sidebar .reader-sidebar-section-title,
+#reading-workspace:not(.reader-immersive-mode) .reader-sidebar .reader-sidebar-section-title > span,
+#reading-workspace:not(.reader-immersive-mode) .reader-sidebar .reader-sidebar-section-title > small {
+  font-family: "NotoSansTC", "PingFang TC", "Heiti TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif !important;
+  font-style: normal;
+  font-synthesis: none;
+}
+
+#reading-workspace:not(.reader-immersive-mode) .reader-sidebar-head h3,
+#reading-workspace:not(.reader-immersive-mode) .reader-sidebar .reader-sidebar-section-title {
+  font-weight: 600 !important;
+}
+
+#reading-workspace:not(.reader-immersive-mode) .reader-sidebar .reader-sidebar-section-title > small {
+  font-weight: 500 !important;
 }
