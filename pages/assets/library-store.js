@@ -420,23 +420,72 @@ async function upsertSyncedCatalogItems(items, profiles = []) {
 async function mergeCloudSnapshot(snapshot) {
   const db = await openLocalDatabase();
   const local = await readLocalStores(["books","states","annotations","events","preferences"]);
-  const remoteStates = Array.isArray(snapshot.states) ? snapshot.states : [];
-  const remoteAnnotations = Array.isArray(snapshot.annotations) ? snapshot.annotations : [];
-  const remoteEvents = Array.isArray(snapshot.events) ? snapshot.events : [];
-  const remotePreferences = Array.isArray(snapshot.preferences) ? snapshot.preferences : [];
+  const stateDeleteAt = new Map((Array.isArray(snapshot.stateDeletes) ? snapshot.stateDeletes : [])
+    .map(item => [String(item?.bookId || ""), Number(item?.deletedAt) || 0])
+    .filter(([id, deletedAt]) => !!id && deletedAt > 0));
   const remoteAnnotationDeletes = new Set((Array.isArray(snapshot.annotationDeletes) ? snapshot.annotationDeletes : [])
     .map(value => {
       const match = String(value || "").match(/^(cloud:[a-f0-9]{64}):(.*)$/);
       return match ? match[1] + "::" + match[2] : "";
     }).filter(Boolean));
-  const localStates = new Map((local.states||[]).map(item=>[String(item.id),item]));
-  const localAnnotations = new Map((local.annotations||[]).map(item=>[String(item.bookId)+"::"+String(item.id),item]));
-  const localEvents = new Map((local.events||[]).map(item=>[String(item.id),item]));
+  const remoteEventDeletes = new Set((Array.isArray(snapshot.eventDeletes) ? snapshot.eventDeletes : []).map(String));
+  const deletedAtFor = id => Number(stateDeleteAt.get(String(id || "")) || 0);
+
+  const remoteStates = (Array.isArray(snapshot.states) ? snapshot.states : [])
+    .filter(item => Number(item.updatedAt || item.state?.lastOpenedAt || 0) > deletedAtFor(item.book?.id));
+  const remoteAnnotations = (Array.isArray(snapshot.annotations) ? snapshot.annotations : [])
+    .filter(item => {
+      const bookId = String(item.book?.id || "");
+      const annotation = item.annotation || {};
+      const key = bookId + "::" + String(annotation.id || "");
+      return !!bookId && Number(annotation.updatedAt || annotation.createdAt || 0) > deletedAtFor(bookId) &&
+        !remoteAnnotationDeletes.has(key);
+    });
+  const remoteEvents = (Array.isArray(snapshot.events) ? snapshot.events : [])
+    .filter(item => !!item?.id && !remoteEventDeletes.has(String(item.id)) &&
+      Number(item.startedAt || item.createdAt || 0) > deletedAtFor(item.bookId));
+  const remotePreferences = Array.isArray(snapshot.preferences) ? snapshot.preferences : [];
+
+  const staleStateIds = new Set();
+  const localStates = new Map();
+  for (const item of local.states || []) {
+    const id = String(item.id || "");
+    const updatedAt = Number(item.updatedAt || item.state?.lastOpenedAt || 0);
+    if (id && updatedAt <= deletedAtFor(id)) staleStateIds.add(id);
+    else if (id) localStates.set(id, item);
+  }
+  const staleAnnotationKeys = new Set();
+  const localAnnotations = new Map();
+  for (const item of local.annotations || []) {
+    const bookId = String(item.bookId || "");
+    const key = bookId + "::" + String(item.id || "");
+    const updatedAt = Number(item.updatedAt || item.createdAt || 0);
+    if (bookId && (updatedAt <= deletedAtFor(bookId) || remoteAnnotationDeletes.has(key))) {
+      staleAnnotationKeys.add(key);
+    } else if (bookId && item.id) localAnnotations.set(key, item);
+  }
+  const staleEventIds = new Set();
+  const localEvents = new Map();
+  for (const item of local.events || []) {
+    const id = String(item.id || "");
+    const updatedAt = Number(item.startedAt || item.createdAt || 0);
+    if (id && (updatedAt <= deletedAtFor(item.bookId) || remoteEventDeletes.has(id))) staleEventIds.add(id);
+    else if (id) localEvents.set(id, item);
+  }
   const localPreferences = new Map((local.preferences||[]).map(item=>[String(item.key),item]));
   const localBooks = new Map((local.books||[]).map(item=>[String(item.id),item]));
   const stateWrites=[], annotationWrites=[], eventWrites=[], preferenceWrites=[], outgoing=[];
+  const stateDeletesToApply = new Set(staleStateIds);
+  const annotationDeletesToApply = new Set(staleAnnotationKeys);
+  const eventDeletesToApply = new Set(staleEventIds);
+  const bookDeletesToApply = new Set(staleStateIds);
   const now=Date.now();
 
+  for (const id of stateDeleteAt.keys()) {
+    if (!localStates.has(id) && !remoteStates.some(item=>String(item.book?.id||"")===id)) {
+      bookDeletesToApply.add(id);
+    }
+  }
   for(const remote of remoteStates){
     const id=String(remote.book?.id||"");
     if(!id)continue;
@@ -459,7 +508,7 @@ async function mergeCloudSnapshot(snapshot) {
   for(const remote of remoteAnnotations){
     const annotation=remote.annotation||{},book=remote.book||{};
     const key=String(book.id||"")+"::"+String(annotation.id||"");
-    if(!key.includes("::")||!annotation.id)continue;
+    if(!book.id||!annotation.id)continue;
     const existing=localAnnotations.get(key);
     const localTime=Number(existing?.updatedAt||existing?.createdAt)||0;
     const remoteTime=Number(annotation.updatedAt||annotation.createdAt)||0;
@@ -470,12 +519,7 @@ async function mergeCloudSnapshot(snapshot) {
       annotationWrites.push({...annotation,bookId:String(book.id),key});
     }
   }
-  const annotationDeletesToApply = [];
   for(const [key,existing] of localAnnotations){
-    if(remoteAnnotationDeletes.has(key)){
-      annotationDeletesToApply.push(key);
-      continue;
-    }
     if(!remoteAnnotations.some(item=>String(item.book?.id||"")+"::"+String(item.annotation?.id||"")===key)){
       const [bookId]=key.split("::");
       const bookRecord=localBooks.get(bookId);
@@ -505,6 +549,10 @@ async function mergeCloudSnapshot(snapshot) {
 
   await localTransaction(db,["books","states","annotations","events","preferences","sync_queue","sync_meta"],"readwrite",tx=>{
     const books=tx.objectStore("books"),states=tx.objectStore("states"),annotations=tx.objectStore("annotations"),events=tx.objectStore("events"),preferences=tx.objectStore("preferences");
+    stateDeletesToApply.forEach(id=>states.delete(id));
+    bookDeletesToApply.forEach(id=>{books.delete(id);bookCache.delete(id);});
+    annotationDeletesToApply.forEach(key=>annotations.delete(key));
+    eventDeletesToApply.forEach(id=>events.delete(id));
     stateWrites.forEach(item=>{
       states.put(item);
       const request=books.get(String(item.id));
@@ -516,15 +564,37 @@ async function mergeCloudSnapshot(snapshot) {
         books.put(updated);remember(updated);
       };
     });
-    annotationDeletesToApply.forEach(key=>annotations.delete(key));
     annotationWrites.forEach(item=>annotations.put(item));
     eventWrites.forEach(item=>events.put(item));
     preferenceWrites.forEach(item=>preferences.put(item));
+
+    const queue=tx.objectStore("sync_queue");
+    const queued=queue.getAll();
+    queued.onsuccess=()=>{
+      for(const item of queued.result||[]){
+        const bookId=String(item.book?.id||item.annotation?.bookId||item.event?.bookId||"");
+        const annotationId=String(item.annotation?.id||item.id||"");
+        const annotationKey=bookId&&annotationId?bookId+"::"+annotationId:"";
+        const eventId=String(item.event?.id||"");
+        const updatedAt=Math.max(
+          Number(item.updatedAt||item.state?.lastOpenedAt)||0,
+          Number(item.annotation?.updatedAt||item.annotation?.createdAt)||0,
+          Number(item.event?.startedAt||item.event?.createdAt)||0
+        );
+        if((deletedAtFor(bookId)&&updatedAt<=deletedAtFor(bookId))||
+          (annotationKey&&remoteAnnotationDeletes.has(annotationKey))||
+          (eventId&&remoteEventDeletes.has(eventId)))queue.delete(item.queueId);
+      }
+    };
     outgoing.forEach(change=>queueLocalChange(tx,change));
     tx.objectStore("sync_meta").put({key:"cloudSyncInitialized",value:true});
     tx.objectStore("sync_meta").put({key:"cloudSyncCursor",value:Number(snapshot.cursor)||0});
   });
-  return {states:stateWrites.length,annotations:annotationWrites.length,events:eventWrites.length,preferences:preferenceWrites.length,queued:outgoing.length};
+  return {
+    states:stateWrites.length,annotations:annotationWrites.length,events:eventWrites.length,
+    preferences:preferenceWrites.length,deletedStates:stateDeletesToApply.size,
+    deletedAnnotations:annotationDeletesToApply.size,deletedEvents:eventDeletesToApply.size,queued:outgoing.length
+  };
 }
 async function applyRemoteSyncChanges(changes) {
   const list=Array.isArray(changes)?changes:[];
@@ -532,30 +602,111 @@ async function applyRemoteSyncChanges(changes) {
   const db=await openLocalDatabase();
   const local=await readLocalStores(["books"]);
   const bookMap=new Map((local.books||[]).map(item=>[String(item.id),item]));
-  await localTransaction(db,["states","annotations","events","preferences","books"],"readwrite",tx=>{
+  const stateDeleteAt=new Map();
+  for(const change of list){
+    if(change.entityType!=="state"||change.operation!=="delete")continue;
+    const payload=change.payload||{};
+    const id=String(payload.book?.id||change.entityId||"");
+    if(!id)continue;
+    stateDeleteAt.set(id,Math.max(stateDeleteAt.get(id)||0,Number(change.createdAt)||0));
+  }
+  const deletedAtFor=id=>Number(stateDeleteAt.get(String(id||""))||0);
+
+  await localTransaction(db,["states","annotations","events","preferences","books","sync_queue"],"readwrite",tx=>{
     const states=tx.objectStore("states"),annotations=tx.objectStore("annotations"),events=tx.objectStore("events"),preferences=tx.objectStore("preferences"),books=tx.objectStore("books");
+    const latestStates=new Map(),latestAnnotations=new Map(),latestEvents=new Map(),latestPreferences=new Map();
     for(const change of list){
       const payload=change.payload||{};
-      if(change.entityType==="state"&&payload.book?.id){
-        const id=String(payload.book.id),state=payload.state||{};
-        states.put({id,state,updatedAt:Number(change.createdAt)||Date.now()});
+      const createdAt=Number(change.createdAt)||Date.now();
+      if(change.entityType==="state"){
+        const id=String(payload.book?.id||change.entityId||"");
+        if(id)latestStates.set(id,{operation:change.operation,createdAt,payload});
+      }else if(change.entityType==="annotation"){
+        const annotation=payload.annotation||{};
+        const bookId=String(annotation.bookId||payload.book?.id||"");
+        const id=String(annotation.id||payload.id||"");
+        if(bookId&&id)latestAnnotations.set(bookId+"::"+id,{operation:change.operation,createdAt,payload,bookId,id});
+      }else if(change.entityType==="event"){
+        const id=String(payload.id||change.entityId||"");
+        if(id)latestEvents.set(id,{operation:change.operation,createdAt,payload});
+      }else if(change.entityType==="preference"&&payload.key){
+        latestPreferences.set(String(payload.key),{payload,createdAt});
+      }
+    }
+
+    for(const [id,change] of latestStates){
+      const deleteAt=deletedAtFor(id);
+      if(change.operation==="delete"||change.createdAt<=deleteAt){
+        states.delete(id);books.delete(id);bookCache.delete(id);
+      }else{
+        const state=change.payload.state||{};
+        states.put({id,state,updatedAt:change.createdAt});
         const book=bookMap.get(id);
         if(book){
           const updated={...book,...(state.metadata||{}),progress:state.progress||book.progress,appearance:state.appearance||book.appearance,lastOpenedAt:Number(state.lastOpenedAt)||book.lastOpenedAt||0};
           books.put(updated);remember(updated);
         }
-      }else if(change.entityType==="annotation"&&change.operation==="upsert"&&payload.annotation){
-        const annotation=payload.annotation,bookId=String(annotation.bookId||payload.book?.id||"");
-        annotations.put({...annotation,bookId,key:bookId+"::"+String(annotation.id)});
-      }else if(change.entityType==="annotation"&&change.operation==="delete"){
-        const bookId=String(payload.book?.id||""),id=String(payload.id||"");
-        if(bookId&&id)annotations.delete(bookId+"::"+id);
-      }else if(change.entityType==="event"&&payload.id){
-        events.put(payload);
-      }else if(change.entityType==="preference"&&payload.key){
-        preferences.put({key:String(payload.key),value:payload.value,updatedAt:Number(change.createdAt)||Date.now()});
       }
     }
+    for(const [key,change] of latestAnnotations){
+      const annotation=change.payload.annotation||{};
+      const annotationTime=Number(annotation.updatedAt||annotation.createdAt||change.createdAt)||0;
+      if(change.operation==="delete"||annotationTime<=deletedAtFor(change.bookId)){
+        annotations.delete(key);
+      }else{
+        annotations.put({...annotation,bookId:change.bookId,key});
+      }
+    }
+    for(const [id,change] of latestEvents){
+      const event=change.payload||{};
+      const eventTime=Number(event.startedAt||event.createdAt||change.createdAt)||0;
+      if(change.operation==="delete"||eventTime<=deletedAtFor(event.bookId)){
+        events.delete(id);
+      }else{
+        events.put(event);
+      }
+    }
+    for(const [key,change] of latestPreferences){
+      const payload=change.payload;
+      preferences.put({key:String(payload.key),value:payload.value,updatedAt:change.createdAt});
+    }
+
+    const annotationRequest=annotations.getAll();
+    annotationRequest.onsuccess=()=>{
+      for(const item of annotationRequest.result||[]){
+        const deletedAt=deletedAtFor(item.bookId);
+        const itemTime=Number(item.updatedAt||item.createdAt)||0;
+        if(deletedAt&&itemTime<=deletedAt)annotations.delete(String(item.bookId)+"::"+String(item.id));
+      }
+    };
+    const eventRequest=events.getAll();
+    eventRequest.onsuccess=()=>{
+      for(const item of eventRequest.result||[]){
+        const deletedAt=deletedAtFor(item.bookId);
+        const itemTime=Number(item.startedAt||item.createdAt)||0;
+        if(deletedAt&&itemTime<=deletedAt)events.delete(String(item.id));
+      }
+    };
+    const stateRequest=states.getAll();
+    stateRequest.onsuccess=()=>{
+      for(const item of stateRequest.result||[]){
+        const deletedAt=deletedAtFor(item.id);
+        const itemTime=Number(item.updatedAt||item.state?.lastOpenedAt)||0;
+        if(deletedAt&&itemTime<=deletedAt){states.delete(String(item.id));books.delete(String(item.id));bookCache.delete(String(item.id));}
+      }
+    };
+    const queueRequest=tx.objectStore("sync_queue").getAll();
+    queueRequest.onsuccess=()=>{
+      for(const item of queueRequest.result||[]){
+        const bookId=String(item.book?.id||item.annotation?.bookId||item.event?.bookId||"");
+        const updatedAt=Math.max(
+          Number(item.updatedAt||item.state?.lastOpenedAt)||0,
+          Number(item.annotation?.updatedAt||item.annotation?.createdAt)||0,
+          Number(item.event?.startedAt||item.event?.createdAt)||0
+        );
+        if(deletedAtFor(bookId)&&updatedAt<=deletedAtFor(bookId))tx.objectStore("sync_queue").delete(item.queueId);
+      }
+    };
   });
   return list.length;
 }
