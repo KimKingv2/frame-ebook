@@ -296,6 +296,16 @@ export class FixedLayout extends HTMLElement {
         this.spread = rendition?.spread
         this.defaultViewport = rendition?.viewport
 
+        // Some page-per-spine comic EPUBs mark every image as page-spread-center.
+        // In two-page mode that metadata otherwise forces every page into its
+        // own spread. Keep the opening cover centered, then pair the remaining
+        // center-marked pages when the marker clearly applies to the whole book.
+        const centeredSections = this.book.sections.filter(section =>
+            section.pageSpread === 'center').length
+        const pairCenterMarkedPages = rendition?.spread !== 'none'
+            && this.book.sections.length >= 4
+            && centeredSections >= Math.max(4, Math.ceil(this.book.sections.length * 0.8))
+
         const rtl = this.book.dir === 'rtl'
         const ltr = !rtl
         this.rtl = rtl
@@ -304,7 +314,10 @@ export class FixedLayout extends HTMLElement {
             this.#spreads = this.book.sections.map(section => ({ center: section }))
         else this.#spreads = this.book.sections.reduce((arr, section, i) => {
             const last = arr[arr.length - 1]
-            const { pageSpread } = section
+            const declaredPageSpread = section.pageSpread
+            const pageSpread = pairCenterMarkedPages && i > 0
+                && declaredPageSpread === 'center'
+                ? undefined : declaredPageSpread
             const newSpread = () => {
                 const spread = {}
                 arr.push(spread)
