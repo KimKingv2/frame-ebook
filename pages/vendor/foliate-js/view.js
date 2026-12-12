@@ -31,7 +31,7 @@ const makeZipLoader = async file => {
     const { configure, ZipReader, BlobReader, TextWriter, BlobWriter } =
         await import('./vendor/zip.js')
     const isAndroidWebView = typeof navigator !== 'undefined'
-        && /FRAMEReaderAndroid\\/1/.test(navigator.userAgent || '')
+        && String(navigator.userAgent || '').indexOf('FRAMEReaderAndroid/1') >= 0
     // Older Android System WebView builds can expose CompressionStream but
     // lack reliable "deflate-raw" support. The bundled zip.js version also
     // has a known fallback issue on that path. Force its embedded inflater
@@ -102,7 +102,7 @@ export const makeBook = async file => {
     else if (await isZip(file)) {
         const loader = await makeZipLoader(file)
         if (isCBZ(file)) {
-            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r7')
+            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r7c')
             book = makeComicBook(loader, file)
         }
         else if (isFBZ(file)) {
@@ -266,10 +266,10 @@ export class View extends HTMLElement {
 
         this.isFixedLayout = this.book.rendition?.layout === 'pre-paginated'
         if (this.isFixedLayout) {
-            await import('./fixed-layout.js?v=20261212-reader-recovery-r7')
+            await import('./fixed-layout.js?v=20261212-reader-recovery-r7c')
             this.renderer = document.createElement('foliate-fxl')
         } else {
-            await import('./paginator.js?v=20261212-reader-recovery-r7')
+            await import('./paginator.js?v=20261212-reader-recovery-r7c')
             this.renderer = document.createElement('foliate-paginator')
         }
         this.renderer.setAttribute('exportparts', 'head,foot,filter')
