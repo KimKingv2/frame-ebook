@@ -5,7 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
-const CACHE_VERSION = "20261212-reader-polish-r1";
+const CACHE_VERSION = "20261212-reader-polish-r2";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -27,7 +27,7 @@ const CORE_ASSETS = [
   "/assets/site.css?v=20261116-cloud-manager-r1",
   "/assets/cloud-manager-overlay.css?v=20261116-manager-type-r2",
   "/assets/cloud-library.css?v=20261118-cloud-reset-r1",
-  "/assets/epub-lab.css?v=20261212-reader-polish-r1",
+  "/assets/epub-lab.css?v=20261212-reader-polish-r2",
   "/assets/flutter-reader-parity.css?v=20261211-r25",
   "/assets/reading-stats.css",
   "/assets/cloud-manager-overlay.js?v=20261116-cloud-manager-r1",
@@ -37,23 +37,23 @@ const CORE_ASSETS = [
   "/assets/reading-stats.js?v=20261118-preference-cache-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",
-  "/assets/epub-lab-comics-20261112.js?v=20261212-reader-recovery-r10",
+  "/assets/epub-lab-comics-20261112.js?v=20261212-reader-recovery-r11",
   "/assets/library-store.js?v=20261118-preference-metadata-fix-r1",
-  "/assets/reading-tracker.js?v=20261116-cloud-only-r2",
+  "/assets/reading-tracker.js?v=20261212-offline-outbox-r1",
   "/assets/cloud-book-source.js?v=20261212-local-session-r2",
   "/assets/local-openlist.js?v=20261212-local-session-r2",
   "/vendor/jszip/jszip.min.js",
-  "/vendor/foliate-js/view.js?v=20261212-reader-recovery-r10",
-  "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r10",
+  "/vendor/foliate-js/view.js?v=20261212-reader-recovery-r11",
+  "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r11",
   "/vendor/foliate-js/overlayer.js",
   "/vendor/foliate-js/epub.js",
   "/vendor/foliate-js/epubcfi.js",
   "/vendor/foliate-js/progress.js",
   "/vendor/foliate-js/text-walker.js",
   "/vendor/foliate-js/vendor/zip.js",
-  "/vendor/foliate-js/comic-book.js?v=20261212-reader-recovery-r10",
-  "/vendor/foliate-js/fixed-layout.js?v=20261212-reader-recovery-r10",
-  "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r10",
+  "/vendor/foliate-js/comic-book.js?v=20261212-reader-recovery-r11",
+  "/vendor/foliate-js/fixed-layout.js?v=20261212-reader-recovery-r11",
+  "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r11",
   "/mac/runtime.js",
   "/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf",
   "/flutter-preview/icons/Icon-192.png",
