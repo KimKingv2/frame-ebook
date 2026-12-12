@@ -102,7 +102,7 @@ export const makeBook = async file => {
     else if (await isZip(file)) {
         const loader = await makeZipLoader(file)
         if (isCBZ(file)) {
-            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r7c')
+            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r9')
             book = makeComicBook(loader, file)
         }
         else if (isFBZ(file)) {
@@ -266,10 +266,10 @@ export class View extends HTMLElement {
 
         this.isFixedLayout = this.book.rendition?.layout === 'pre-paginated'
         if (this.isFixedLayout) {
-            await import('./fixed-layout.js?v=20261212-reader-recovery-r7c')
+            await import('./fixed-layout.js?v=20261212-reader-recovery-r9')
             this.renderer = document.createElement('foliate-fxl')
         } else {
-            await import('./paginator.js?v=20261212-reader-recovery-r8')
+            await import('./paginator.js?v=20261212-reader-recovery-r9')
             this.renderer = document.createElement('foliate-paginator')
         }
         this.renderer.setAttribute('exportparts', 'head,foot,filter')
