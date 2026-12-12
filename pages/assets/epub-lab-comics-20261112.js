@@ -1694,7 +1694,7 @@
     var zip = null;
     if (isCbz) {
       setText('reader-status', '正在載入漫畫封裝與圖片目錄……');
-      await import('/vendor/foliate-js/view.js?v=20261212-android-zip-r1');
+      await import('/vendor/foliate-js/view.js?v=20261118-layout-r2');
     } else if (isAndroidNativeShell) {
       // JSZip.loadAsync reads the entire archive into a large in-memory buffer.
       // Android uses Foliate's BlobReader-backed ZIP loader instead: it reads
@@ -1705,7 +1705,7 @@
         : (archiveSize ? Math.ceil(archiveSize / 1024) + ' KB' : '大小未知');
       setText('reader-status', '正在讀取 EPUB ZIP 目錄索引（' + archiveSizeLabel + '）……');
       setText('engine-status', 'Android · Foliate 分段 ZIP 讀取');
-      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-android-zip-r1');
+      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261118-layout-r2');
       setText('reader-status', '正在解析 EPUB 元資料與章節目錄……');
       var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       parsedBook = await foliateViewModule.makeBook(source);
