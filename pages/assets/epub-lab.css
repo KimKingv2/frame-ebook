@@ -852,7 +852,8 @@ button:disabled { opacity: .38; cursor: default; }
 .reading-workspace:fullscreen .reader-controls { flex:none; padding:7px 0 0; }
 .reading-workspace:fullscreen .reader-status,
 .reading-workspace:fullscreen .reading-session-indicator { display:none; }
-.reader-layout, .reader-frame, .reader-sidebar { transition:grid-template-columns .2s ease,opacity .2s ease,border-color .2s ease; }
+.reader-layout { transition:none !important; }
+.reader-frame, .reader-sidebar { transition:opacity .18s ease,border-color .2s ease; }
 @keyframes reader-drawer-in {
   from { opacity:0; transform:translateY(-6px) scale(.99); }
   to { opacity:1; transform:translateY(0) scale(1); }
@@ -4075,124 +4076,41 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
   .reader-progress-track > span { transition:none; }
 }
 
-/* Short landscape tablets use an overlay guide instead of collapsing the
-   reader grid. The text viewport therefore keeps its width when the guide
-   opens or closes. */
+/* Landscape touch tablets keep the desktop two-column reading room.
+   Only narrow touch viewports use the mobile navigation drawer. */
 @media (min-width:821px) and (max-height:900px) and (orientation:landscape) and (any-pointer:coarse) {
-  body.reader-drawer-open,
-  body.reader-settings-open { overflow:hidden; }
-
-  .reader-layout {
+  #reading-workspace:not(.reader-immersive-mode) {
+    --reader-sidebar-width:212px;
+    --reader-sidebar-gap:12px;
+    --reader-sidebar-center-offset:112px;
+  }
+  #reading-workspace:not(.reader-immersive-mode) .reader-layout {
     display:grid !important;
-    grid-template-columns:minmax(0,1fr) !important;
+    grid-template-columns:minmax(190px,212px) minmax(0,1fr) !important;
     align-items:stretch !important;
-    width:100% !important;
     min-width:0 !important;
     min-height:0 !important;
   }
-  .reader-main-column {
-    display:flex !important;
-    flex:1 1 auto !important;
-    flex-direction:column !important;
+  #reading-workspace:not(.reader-immersive-mode) .reader-sidebar {
+    position:relative !important;
+    inset:auto !important;
     width:100% !important;
+    max-width:none !important;
+    max-height:none !important;
+    min-height:0 !important;
+    transform:none !important;
+    opacity:1 !important;
+    visibility:visible !important;
+    pointer-events:auto !important;
+  }
+  #reading-workspace:not(.reader-immersive-mode) .reader-main-column,
+  #reading-workspace:not(.reader-immersive-mode) .reader-frame {
     min-width:0 !important;
-    height:auto;
     min-height:0 !important;
   }
-  .reader-frame {
-    display:flex !important;
-    flex:1 1 auto !important;
-    width:100% !important;
-    min-width:0 !important;
-    min-height:0 !important;
-  }
-  .reader-viewport {
-    flex:1 1 auto !important;
-    width:100% !important;
-    height:min(70dvh, calc(100dvh - 170px)) !important;
+  #reading-workspace:not(.reader-immersive-mode) .reader-viewport {
     min-width:0 !important;
     min-height:260px !important;
   }
-  .reader-viewport foliate-view {
-    width:100% !important;
-    min-width:0 !important;
-  }
-  .reader-sidebar {
-    display:flex !important;
-    position:fixed !important;
-    z-index:2147483001 !important;
-    top:10px !important;
-    right:auto !important;
-    bottom:10px !important;
-    left:0 !important;
-    width:min(460px, 48vw) !important;
-    max-width:calc(100vw - 24px) !important;
-    max-height:none !important;
-    min-height:0 !important;
-    padding:18px 15px;
-    overflow:auto;
-    border:1px solid rgba(193,170,238,.3);
-    border-left:0;
-    border-radius:0 18px 18px 0;
-    background:rgba(27,23,38,.99);
-    box-shadow:0 22px 70px rgba(0,0,0,.62);
-    transform:translateX(-105%);
-    opacity:0;
-    visibility:hidden;
-    pointer-events:none;
-    transition:transform .34s cubic-bezier(.22,1,.36,1), opacity .28s ease, visibility 0s linear .34s;
-  }
-  .reader-sidebar.is-open {
-    transform:translateX(0);
-    opacity:1;
-    visibility:visible;
-    pointer-events:auto;
-    transition:transform .34s cubic-bezier(.22,1,.36,1), opacity .28s ease, visibility 0s;
-  }
-  .reader-sidebar-backdrop:not([hidden]),
-  .reader-settings-backdrop:not([hidden]) { display:block !important; }
-  .reader-sidebar-close {
-    display:grid !important;
-    place-items:center;
-    width:38px;
-    min-width:38px;
-    height:38px;
-    min-height:38px;
-    padding:0;
-    border:1px solid rgba(190,166,229,.2);
-    border-radius:11px;
-    color:#eee7f8;
-    background:rgba(255,255,255,.045);
-    font-size:24px;
-    line-height:1;
-  }
-
-  .reading-workspace:fullscreen .reader-layout {
-    display:grid !important;
-    grid-template-columns:minmax(0,1fr) !important;
-    width:100% !important;
-    min-width:0 !important;
-    min-height:0 !important;
-  }
-  .reading-workspace:fullscreen .reader-main-column {
-    display:flex !important;
-    width:100% !important;
-    height:100%;
-    min-width:0 !important;
-    min-height:0 !important;
-  }
-  .reading-workspace:fullscreen .reader-frame {
-    display:flex !important;
-    flex:1 1 auto !important;
-    width:100% !important;
-    min-width:0 !important;
-    min-height:0 !important;
-  }
-  .reading-workspace:fullscreen .reader-viewport {
-    flex:1 1 auto !important;
-    width:100% !important;
-    height:100% !important;
-    min-width:0 !important;
-    min-height:0 !important;
-  }
+  .reader-sidebar-mobile-tabs { display:none !important; }
 }
