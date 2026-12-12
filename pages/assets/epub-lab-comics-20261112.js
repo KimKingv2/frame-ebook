@@ -801,11 +801,16 @@
 
   function drawAnnotation(annotation) {
     if (!view || !annotation || !annotation.cfi) return Promise.resolve();
-    return view.addAnnotation({
-      value: annotation.cfi,
-      type: annotation.type,
-      color: annotation.color,
-      id: annotation.id
+    var targetView = view;
+    return overlayerModulePromise.then(function (overlayModule) {
+      Overlayer = overlayModule.Overlayer;
+      if (!targetView || view !== targetView) return;
+      return targetView.addAnnotation({
+        value: annotation.cfi,
+        type: annotation.type,
+        color: annotation.color,
+        id: annotation.id
+      });
     }).catch(function (error) {
       console.warn('FRAME Reader could not draw annotation:', error);
     });
@@ -1003,55 +1008,64 @@
     if (Array.isArray(item.children)) return item.children;
     return [];
   }
-  function flattenTOC(items, output, depth) {
-    output = output || [];
-    depth = Number(depth) || 0;
-    (items || []).forEach(function (item) {
-      if (!item || typeof item !== 'object') return;
-      if (item.href) output.push({ label: titleText(item.label), href: String(item.href), depth: depth });
-      flattenTOC(tocChildren(item), output, depth + 1);
-    });
-    return output;
+  var tocBuildSequence = 0;
+  function scheduleReaderFrame(callback) {
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(callback);
+    } else {
+      window.setTimeout(callback, 16);
+    }
   }
   function populateTOC(items) {
     var select = el('toc-select');
     var tree = el('toc-tree');
     if (!select || !tree) return;
-    select.innerHTML = '';
-    tree.textContent = '';
+
+    var buildId = ++tocBuildSequence;
     var roots = Array.isArray(items) ? items : [];
-    var flat = flattenTOC(roots);
-    if (!flat.length) {
+    select.textContent = '';
+    tree.textContent = '';
+    select.disabled = true;
+
+    if (!roots.length) {
       var empty = document.createElement('p');
       empty.className = 'toc-tree-empty';
       empty.textContent = '這本書沒有可用目錄';
       tree.appendChild(empty);
-      var option = document.createElement('option');
-      option.value = '';
-      option.textContent = '這本書沒有可用目錄';
-      select.appendChild(option);
-      select.disabled = true;
+      var emptyOption = document.createElement('option');
+      emptyOption.value = '';
+      emptyOption.textContent = '這本書沒有可用目錄';
+      select.appendChild(emptyOption);
       return;
     }
 
-    flat.forEach(function (item) {
-      var option = document.createElement('option');
-      option.value = item.href;
-      option.textContent = item.label;
-      select.appendChild(option);
-    });
-    select.disabled = false;
+    var list = document.createElement('ul');
+    list.className = 'toc-tree-list';
+    tree.appendChild(list);
+    var stack = [];
+    for (var rootIndex = roots.length - 1; rootIndex >= 0; rootIndex--) {
+      stack.push({ item: roots[rootIndex], parent: list, depth: 0, itemIndex: rootIndex });
+    }
 
-    function appendItems(source, parent, depth) {
-      (source || []).forEach(function (item, itemIndex) {
-        if (!item || typeof item !== 'object') return;
+    var rendered = 0;
+    var startedAt = window.performance && performance.now ? performance.now() : Date.now();
+    function processBatch() {
+      if (buildId !== tocBuildSequence) return;
+      var processed = 0;
+      while (stack.length && processed < 48) {
+        var task = stack.pop();
+        var item = task.item;
+        if (!item || typeof item !== 'object') continue;
+        var parent = task.parent;
+        var depth = task.depth;
+        var itemIndex = task.itemIndex;
         var children = tocChildren(item);
         var href = item.href ? String(item.href) : '';
         var label = titleText(item.label);
+
         var entry = document.createElement('li');
         entry.className = 'toc-tree-item';
         entry.dataset.depth = String(depth);
-
         var row = document.createElement('div');
         row.className = 'toc-tree-row';
 
@@ -1120,24 +1134,58 @@
           nested.hidden = !expandAtStart;
           if (expandAtStart) {
             entry.classList.add('is-expanded');
-            var button = row.querySelector('.toc-tree-disclosure');
-            if (button) {
-              button.textContent = '⌄';
-              button.setAttribute('aria-expanded', 'true');
-              button.setAttribute('aria-label', '收合「' + label + '」子目錄');
+            if (disclosure) {
+              disclosure.textContent = '⌄';
+              disclosure.setAttribute('aria-expanded', 'true');
+              disclosure.setAttribute('aria-label', '收合「' + label + '」子目錄');
             }
           }
-          appendItems(children, nested, depth + 1);
           entry.appendChild(nested);
+          for (var childIndex = children.length - 1; childIndex >= 0; childIndex--) {
+            stack.push({
+              item: children[childIndex],
+              parent: nested,
+              depth: depth + 1,
+              itemIndex: childIndex
+            });
+          }
         }
         parent.appendChild(entry);
-      });
+        if (href) {
+          var option = document.createElement('option');
+          option.value = href;
+          option.textContent = label;
+          select.appendChild(option);
+        }
+        rendered++;
+        processed++;
+      }
+
+      if (stack.length) {
+        scheduleReaderFrame(processBatch);
+      } else {
+        select.disabled = rendered === 0;
+        if (!rendered) {
+          var noEntries = document.createElement('p');
+          noEntries.className = 'toc-tree-empty';
+          noEntries.textContent = '這本書沒有可用目錄';
+          tree.appendChild(noEntries);
+          var noEntriesOption = document.createElement('option');
+          noEntriesOption.value = '';
+          noEntriesOption.textContent = '這本書沒有可用目錄';
+          select.appendChild(noEntriesOption);
+        }
+        var elapsed = ((window.performance && performance.now ? performance.now() : Date.now()) - startedAt) / 1000;
+        console.info('[FRAME Reader] TOC rendered in batches:', {
+          items: rendered,
+          seconds: Number(elapsed.toFixed(2))
+        });
+      }
     }
 
-    var list = document.createElement('ul');
-    list.className = 'toc-tree-list';
-    appendItems(roots, list, 0);
-    tree.appendChild(list);
+    // Yield before touching the tree. The first chapter can start laying out
+    // while the sidebar TOC is progressively populated in small batches.
+    scheduleReaderFrame(processBatch);
   }
   async function flushLibraryProgress() {
     if (progressSaveTimer) {
@@ -1751,8 +1799,11 @@
       void saveMacEpubCover(zip, bookId, initialRecord);
     }
 
-    var overlayModule = await overlayerModulePromise;
-    Overlayer = overlayModule.Overlayer;
+    // Overlayer is not required to open the book. drawAnnotation() awaits
+    // this module only when notes/highlights actually need to be drawn.
+    overlayerModulePromise.catch(function (error) {
+      console.warn('FRAME Reader annotation overlay module unavailable:', error);
+    });
     view.addEventListener('draw-annotation', function (event) {
       var detail = event.detail || {};
       var annotation = detail.annotation || {};
@@ -1793,6 +1844,7 @@
       else setText('reader-status', (annotation.color === 'underline' ? '下劃線原文：' : '高亮原文：') + (annotation.quote || '已定位到標記文字'));
     });
 
+    setText('reader-status', '正在讀取書籍閱讀資料……');
     var metadata = parsedBook.metadata || {};
     currentBookId = String(bookId || '');
     if (!/^cloud:[a-f0-9]{64}$/.test(currentBookId)) {
@@ -1816,6 +1868,7 @@
       ? libraryRecord.title : (titleText(metadata.title) || libraryRecord.title || name));
     setText('book-author', libraryRecord.manualAuthor && libraryRecord.author
       ? libraryRecord.author : (titleText(metadata.author) || libraryRecord.author || (isCbz ? '漫畫圖像檔' : name)));
+    setText('reader-status', '正在分批建立章節目錄，正文會同步開始載入……');
     populateTOC(parsedBook.toc || []);
     var metadataPatch = { lastOpenedAt: Date.now() };
     if (!libraryRecord.manualTitle && titleText(metadata.title)) metadataPatch.title = titleText(metadata.title);
