@@ -5,7 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
-const CACHE_VERSION = "20261212-reader-polish-r12";
+const CACHE_VERSION = "20261212-reader-polish-r13";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -28,7 +28,7 @@ const CORE_ASSETS = [
   "/assets/cloud-manager-overlay.css?v=20261116-manager-type-r2",
   "/assets/cloud-library.css?v=20261118-cloud-reset-r1",
   "/assets/epub-lab.css?v=20261212-reader-polish-r10",
-  "/assets/flutter-reader-parity.css?v=20261212-r30-responsive",
+  "/assets/flutter-reader-parity.css?v=20261212-r31-desktop-collapse",
   "/assets/reading-stats.css",
   "/assets/cloud-manager-overlay.js?v=20261116-cloud-manager-r1",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
