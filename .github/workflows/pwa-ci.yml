@@ -13,6 +13,9 @@ on:
       - "pages/assets/epub-lab-bootstrap.js"
       - "pages/mac/sync-bootstrap.js"
       - "pages/assets/cloud-library.js"
+      - "pages/assets/library.js"
+      - "pages/assets/cloud-manager-overlay.js"
+      - "pages/assets/site.css"
       - "android/app/build.gradle.kts"
       - "android/app/src/main/java/com/kimkingv2/frameebook/EncryptedLocalOpenListStore.java"
       - "android/app/src/main/AndroidManifest.xml"
@@ -21,6 +24,9 @@ on:
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/assets/reading-tracker.js"
       - "pages/assets/library-store.js"
+      - "pages/assets/library.js"
+      - "pages/assets/cloud-manager-overlay.js"
+      - "pages/assets/site.css"
       - "pages/assets/epub-lab.css"
       - "pages/assets/flutter-reader-parity.css"
       - "pages/vendor/foliate-js/comic-book.js"
@@ -52,6 +58,9 @@ on:
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/assets/reading-tracker.js"
       - "pages/assets/library-store.js"
+      - "pages/assets/library.js"
+      - "pages/assets/cloud-manager-overlay.js"
+      - "pages/assets/site.css"
       - "pages/assets/epub-lab.css"
       - "pages/assets/flutter-reader-parity.css"
       - "pages/vendor/foliate-js/comic-book.js"
@@ -91,6 +100,8 @@ jobs:
           node --input-type=module --check < pages/mac/sync-bootstrap.js
           node --input-type=module --check < pages/assets/cloud-book-source.js
           node --input-type=module --check < pages/assets/cloud-library.js
+          node --input-type=module --check < pages/assets/library.js
+          node --check pages/assets/cloud-manager-overlay.js
           node --input-type=module --check < pages/assets/local-openlist.js
           node --check pages/assets/epub-lab-comics-20261112.js
           node --input-type=module --check < pages/assets/reading-tracker.js
@@ -146,7 +157,12 @@ jobs:
           const credentialStore = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/EncryptedLocalOpenListStore.java", "utf8");
           const androidBuild = fs.readFileSync("android/app/build.gradle.kts", "utf8");
           const cloudLibrary = fs.readFileSync("pages/assets/cloud-library.js", "utf8");
+          const libraryPage = fs.readFileSync("pages/assets/library.js", "utf8");
+          const cloudManagerOverlay = fs.readFileSync("pages/assets/cloud-manager-overlay.js", "utf8");
           const cloudPage = fs.readFileSync("pages/cloud/index.html", "utf8");
+          assert.ok(libraryPage.includes("增量掃描") && libraryPage.includes("清空重掃"), "folder cards expose incremental and clear-rescan actions");
+          assert.ok(cloudManagerOverlay.includes("FRAMECloudManagerStartFolderScan") && cloudManagerOverlay.includes("frame-reader-cloud-manager-scan-folder"), "folder scan requests reach the manager iframe");
+          assert.ok(cloudLibrary.includes("target_path") && cloudLibrary.includes("options.incremental===true") && cloudLibrary.includes("/api/cloud/index/reset"), "folder scans use scoped cursors and incremental/reset modes");
           assert.match(worker, /path\.startsWith\("\/api\/"\)/, "API paths must be excluded");
           assert.match(worker, /path === "\/health\.json"/, "health endpoint must be excluded");
           assert.match(worker, /request\.headers\.has\("range"\)/, "Range requests must be excluded");
