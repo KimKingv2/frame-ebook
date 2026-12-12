@@ -123,7 +123,7 @@ export async function onRequestPost({request,env}){
         if(type==="annotation"){
           const kind=String(input.type||"note"),cfi=String(input.cfi||"").slice(0,4000);
           if(!TYPES.has(kind)||!cfi)throw new Error("標註類型或 EPUB 定位資訊無效。");
-          const quote=String(input.quote||"").slice(0,12000),note=String(input.text||"").slice(0,20000),color=String(input.color||"yellow").slice(0,32),created=Number(input.createdAt)||now;
+          const quote=String(input.quote||"").slice(0,12000),note=String(input.text||"").slice(0,20000),color=String(input.color||"yellow").slice(0,32),created=Number(input.createdAt)||writeAt;
           const annotation={id,bookId:book.bookId,type:kind,cfi,quote,text:note,color,createdAt:created,updatedAt:writeAt};
           statements.push(context.db.prepare("INSERT INTO reader_annotations (user_id,book_id,annotation_id,provider,library,root_path,book_path,type,cfi,quote,note_text,color,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,book_id,annotation_id) DO UPDATE SET provider=excluded.provider,library=excluded.library,root_path=excluded.root_path,book_path=excluded.book_path,type=excluded.type,cfi=excluded.cfi,quote=excluded.quote,note_text=excluded.note_text,color=excluded.color,updated_at=excluded.updated_at")
             .bind(context.userId,book.bookId,id,book.provider,book.library,book.rootPath,book.path,kind,cfi,quote,note,color,created,writeAt));
