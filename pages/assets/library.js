@@ -299,17 +299,14 @@ function createFolderScanActions(folder) {
     button.setAttribute("aria-label", label + "：" + folderTitle);
     button.addEventListener("click", event => {
       event.preventDefault();
-      if (typeof window.FRAMECloudManagerStartFolderScan !== "function") {
-        $("folder-detail-status").textContent = "掃描管理器尚未載入，請重新整理頁面後再試。";
-        return;
-      }
-      window.FRAMECloudManagerStartFolderScan({
-        library: source.library,
-        rootPath: source.rootPath,
-        targetPath: source.folderPath,
-        folderTitle,
-        mode
-      });
+      const target = new URL("/cloud/", location.origin);
+      target.searchParams.set("folder_scan", "1");
+      target.searchParams.set("library", source.library || "books");
+      target.searchParams.set("root_path", source.rootPath || "");
+      target.searchParams.set("target_path", source.folderPath || "");
+      target.searchParams.set("folder_title", folderTitle);
+      target.searchParams.set("mode", mode);
+      location.href = target.href;
     });
     return button;
   };
@@ -749,7 +746,8 @@ async function saveDetails(event) {
   await refresh();
 }
 
-$("open-cloud-manager-hero")?.addEventListener("click", () => $("open-cloud-manager")?.click());
+$("open-cloud-manager")?.addEventListener("click", () => { location.href = "/cloud/"; });
+$("open-cloud-manager-hero")?.addEventListener("click", () => { location.href = "/cloud/"; });
 $("folder-detail-back").addEventListener("click", () => {
   state.activeFolderKey = null;
   render();
@@ -777,11 +775,5 @@ $("detail-open").addEventListener("click", () => {
   if (book) location.href = readerUrl(book);
 });
 $("book-dialog").addEventListener("click", event => { if (event.target === $("book-dialog")) $("book-dialog").close(); });
-window.addEventListener("message", event => {
-  const managerFrame = $("cloud-manager-frame");
-  if (event.origin !== location.origin || event.source !== managerFrame?.contentWindow ||
-      event.data?.type !== "frame-reader-cloud-manager-folder-scan-complete") return;
-  void refresh();
-});
 refresh();
 window.addEventListener("focus", refresh);
