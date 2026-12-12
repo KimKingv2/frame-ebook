@@ -1737,7 +1737,7 @@
     el('prev-page').disabled = true;
     el('next-page').disabled = true;
     el('toc-select').disabled = true;
-    var isCbz = /\\.cbz$/i.test(String(source && source.name || name || ''));
+    var isCbz = String(source && source.name || name || '').toLowerCase().endsWith('.cbz');
     var isAndroidNativeShell = String(navigator.userAgent || '').indexOf('FRAMEReaderAndroid/1') >= 0;
     var parsedBook;
     var zip = null;
@@ -1904,6 +1904,12 @@
       setText('engine-status', isCbz
         ? '正在載入漫畫第一組圖片'
         : '正在初始化 EPUB 首章排版');
+      console.info('[FRAME Reader] First layout navigation started:', {
+        format: isCbz ? 'CBZ' : 'EPUB',
+        fixedLayout: !!view.isFixedLayout,
+        sections: parsedBook.sections ? parsedBook.sections.length : 0,
+        restoring: !!restoreCfi || restorePageIndex !== null
+      });
       var firstLayoutStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       if (restoreCfi) {
         await view.init({ lastLocation: restoreCfi, showTextStart: true });

@@ -88,7 +88,7 @@ export const makeBook = async file => {
     else if (await isZip(file)) {
         const loader = await makeZipLoader(file)
         if (isCBZ(file)) {
-            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r5')
+            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r6')
             book = makeComicBook(loader, file)
         }
         else if (isFBZ(file)) {
@@ -252,10 +252,10 @@ export class View extends HTMLElement {
 
         this.isFixedLayout = this.book.rendition?.layout === 'pre-paginated'
         if (this.isFixedLayout) {
-            await import('./fixed-layout.js?v=20261212-reader-recovery-r5')
+            await import('./fixed-layout.js?v=20261212-reader-recovery-r6')
             this.renderer = document.createElement('foliate-fxl')
         } else {
-            await import('./paginator.js?v=20261212-reader-recovery-r5')
+            await import('./paginator.js?v=20261212-reader-recovery-r6')
             this.renderer = document.createElement('foliate-paginator')
         }
         this.renderer.setAttribute('exportparts', 'head,foot,filter')
@@ -459,13 +459,26 @@ export class View extends HTMLElement {
     }
     async goTo(target) {
         const resolved = this.resolveNavigation(target)
+        const startedAt = performance.now()
+        console.info('[Foliate] Navigation started:', {
+            target, index: resolved?.index, fixedLayout: this.isFixedLayout
+        })
         try {
+            if (!resolved) throw new Error('無法解析書籍首頁或閱讀位置')
             await this.renderer.goTo(resolved)
             this.history.pushState(target)
+            console.info('[Foliate] Navigation completed:', {
+                index: resolved.index,
+                seconds: Number(((performance.now() - startedAt) / 1000).toFixed(2))
+            })
             return resolved
-        } catch(e) {
-            console.error(e)
-            console.error(`Could not go to ${target}`)
+        } catch(error) {
+            console.error('[Foliate] Navigation failed:', {
+                target, index: resolved?.index,
+                seconds: Number(((performance.now() - startedAt) / 1000).toFixed(2)),
+                error
+            })
+            throw error
         }
     }
     async goToFraction(frac) {
