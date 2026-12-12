@@ -279,7 +279,7 @@ jobs:
               }
             }
           }
-          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && worker.includes("CACHE_VERSION = \"20261212-epub2-fixed-layout-r1\""), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
+          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && worker.includes("CACHE_VERSION = \"20261212-folder-scan-r1\""), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
           assert.ok(readingTracker.includes("frame-reader-reading-events-outbox-v1") && readingTracker.includes("flushPendingEvents") && readingTracker.includes("addEventListener(\"online\""), "Reading statistics are queued locally and retried when the network returns");
           assert.ok(libraryStore.includes("deduplicated by INSERT OR IGNORE") && libraryStore.includes("return true;"), "The client treats a successful idempotent event response as delivered");
           assert.ok(activity.includes("onShowCustomView(View view, CustomViewCallback callback)") && activity.includes("onHideCustomView()") && activity.includes("FLAG_IMMERSIVE_STICKY"), "Android WebView hosts native fullscreen custom views");
