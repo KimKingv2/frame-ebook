@@ -123,3 +123,13 @@ This is an Android-native change: install the 0.2.3 APK to receive it. Updating 
 - Existing Keystore credentials, origin restriction, local HTTP request guard, service-worker interception and native 302/Range transport are preserved.
 - Preview 4 uses application ID `com.kimkingv2.frameebook.preview4`, launcher label `FRAME Reader 0.2.6 Preview 4`, versionCode 8 / versionName 0.2.6. It can coexist with Preview 3. Re-login to Access and local OpenList is required because WebView cookies and Keystore state are app-ID scoped.
 - The code-level Blob navigation issue is fixed, but EPUB rendering and the Access button position still require real-device confirmation. The Access inset correction is conditional on Android version; if clipping remains on Android 15+, capture the exact device Android version and Access screen for another targeted pass.
+
+
+## Android 0.2.7 Preview 5: strict-CSP Reader bootstrap and dynamic Access form
+
+- The Reading Room's three inline script blocks have been moved into same-origin external JavaScript / ES module files. The Pages CSP remains strict (`script-src 'self' 'wasm-unsafe-eval'`); the app does not enable `unsafe-inline`.
+- The external bootstrap still sets the Tauri local-app flag before PWA registration and restores the Reader sidebar refresh handler after DOM parsing. macOS sync initialization remains a same-origin ES module.
+- The Access form helper now observes late DOM changes and viewport resizing for up to 20 seconds, and scrolls nested overflow containers before correcting the WebView viewport. This is a targeted compatibility attempt and remains subject to real-device confirmation.
+- Native JavaScript error diagnostics now include a shortened source location; errors originating in a Blob-backed EPUB chapter are labelled separately from Reader page scripts.
+- Preview 5 uses application ID `com.kimkingv2.frameebook.preview5`, launcher label `FRAME Reader 0.2.7 Preview 5`, versionCode 9 / versionName 0.2.7. It installs alongside Preview 4 and requires a fresh Access / Local OpenList sign-in because its WebView storage is isolated.
+- CI success and APK packaging do not prove the Access button or EPUB reading issue is fixed on the user's device. Test both on the same device and book before closing either issue.
