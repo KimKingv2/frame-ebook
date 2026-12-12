@@ -225,7 +225,9 @@ public final class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 updatePageChromeMode(url);
-                if (!accessAuthMode) {
+                if (accessAuthMode) {
+                    revealAccessSubmitControl(view);
+                } else {
                     if (progressBar.getProgress() >= 100) progressBar.setVisibility(View.GONE);
                     setStatus("已連線 · " + getWebViewVersionLabel() + " · Android 原生 302 通道已啟用");
                 }
@@ -322,6 +324,40 @@ public final class MainActivity extends Activity {
                 progressBar.setVisibility(View.VISIBLE);
             }
         }
+    }
+
+    /**
+     * Cloudflare Access can place its final verification button just below a
+     * short mobile WebView viewport. Keep the hosted form scrollable and bring
+     * its primary action into view without changing normal Reader pages.
+     */
+    private void revealAccessSubmitControl(WebView target) {
+        String script =
+                "(function() {" +
+                "  function reveal() {" +
+                "    var html = document.documentElement;" +
+                "    var body = document.body;" +
+                "    if (html) html.style.setProperty('overflow-y', 'auto', 'important');" +
+                "    if (body) body.style.setProperty('overflow-y', 'auto', 'important');" +
+                "    var controls = Array.prototype.slice.call(document.querySelectorAll(" +
+                "      'button, input[type=submit], input[type=button], [role=button]' ));" +
+                "    var visible = controls.filter(function(el) {" +
+                "      var rect = el.getBoundingClientRect();" +
+                "      var style = window.getComputedStyle(el);" +
+                "      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';" +
+                "    });" +
+                "    if (!visible.length) return;" +
+                "    var action = visible.find(function(el) {" +
+                "      var label = String(el.innerText || el.value || el.getAttribute('aria-label') || '').toLowerCase();" +
+                "      return /continue|verify|submit|send|confirm|next|確定|繼續|驗證|登入/.test(label);" +
+                "    }) || visible[visible.length - 1];" +
+                "    if (action && action.scrollIntoView) action.scrollIntoView({ block: 'end', inline: 'nearest' });" +
+                "  }" +
+                "  reveal();" +
+                "  window.setTimeout(reveal, 180);" +
+                "  window.setTimeout(reveal, 650);" +
+                "})();";
+        target.evaluateJavascript(script, null);
     }
 
     /**
