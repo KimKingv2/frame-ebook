@@ -1869,11 +1869,13 @@
             break;
           case 'layout-ready':
             status = isFixedLayoutReader
-              ? '漫画首组页面排版已完成'
-              : 'EPUB 首章排版已完成';
+              ? '漫画第 ' + stageIndex + ' 组页面排版已完成'
+              : 'EPUB 第 ' + stageIndex + ' 章排版已完成';
             break;
           case 'failed':
-            status = (isFixedLayoutReader ? '漫画首组页面阶段失败：' : 'EPUB 首章阶段失败：') +
+            status = (isFixedLayoutReader
+              ? '漫画第 ' + stageIndex + ' 组页面阶段失败：'
+              : 'EPUB 第 ' + stageIndex + ' 章阶段失败：') +
               (detail.message || '未知错误');
             break;
         }
@@ -1883,7 +1885,7 @@
           setText('reader-status', status);
           setText('engine-status', status);
         }
-        console.info('[FRAME Reader] First chapter render stage:', {
+        console.info('[FRAME Reader] Section render stage:', {
           renderer: isFixedLayoutReader ? 'fixed-layout' : 'paginator',
           ...detail
         });
