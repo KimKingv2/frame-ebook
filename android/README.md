@@ -105,3 +105,12 @@ This is an Android-native change: install the 0.2.3 APK to receive it. Updating 
 - Reflowable EPUB and fixed-layout EPUB/CBZ renderers now emit the same first-page stage events. A 12-second watchdog displays a diagnostic when no renderer-stage event arrives at all.
 - Android Preview 2 uses independent application ID `com.kimkingv2.frameebook.preview2`, launcher label `FRAME Reader 0.2.4 Preview 2`, versionCode 6 / versionName 0.2.4. It can be installed alongside the existing 0.2.3 Preview and 0.2.2 app without uninstalling either.
 - This remains a diagnostic / viewport correction build; real-device Access and book-opening verification is required before calling either issue fixed.
+
+
+## Android 0.2.5 Preview 3: Audio-style WebView shell and Access viewport
+
+- The native root now uses a full-screen `FrameLayout` WebView with the Reader's toolbar, progress strip and status line layered above it. On Cloudflare Access routes the native chrome is hidden and the WebView uses the full content viewport; in normal Reader routes the WebView reserves the 84dp toolbar/status overlay area.
+- The WebView cookie policy now matches FRAME Audio by accepting third-party cookies, and cookies are explicitly flushed after page navigation. The forced wide-viewport/overview overrides were removed so hosted Access pages and Reader pages use their own viewport metadata and WebView defaults.
+- WebView JavaScript console errors are surfaced in the native status line (truncated) to help distinguish a Foliate/runtime failure from a native layout problem.
+- The existing Reader-specific Android Keystore credential bridge, local-network cleartext guard, Service Worker interception and authenticated native 302/Range delivery path are retained.
+- Preview 3 uses application ID `com.kimkingv2.frameebook.preview3` and launcher label `FRAME Reader 0.2.5 Preview 3`. It can be installed alongside Preview 2 and older builds. This is a shell/diagnostic change, not proof that EPUB rendering is fixed; real-device Access and EPUB tests remain required.
