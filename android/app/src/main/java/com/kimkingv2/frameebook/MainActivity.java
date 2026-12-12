@@ -249,8 +249,25 @@ public final class MainActivity extends Activity {
                 if (message != null && message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
                     String detail = message.message();
                     if (detail != null && !detail.isEmpty()) {
-                        if (detail.length() > 160) detail = detail.substring(0, 160) + "…";
-                        setStatus("頁面 JavaScript 錯誤：" + detail + "（第 " + message.lineNumber() + " 行）");
+                        if (detail.length() > 125) detail = detail.substring(0, 125) + "…";
+                        String source = message.sourceId();
+                        if (source != null && !source.isEmpty()) {
+                            if (source.startsWith("blob:")) {
+                                source = "EPUB Blob 章節";
+                            } else {
+                                Uri sourceUri = Uri.parse(source);
+                                String host = sourceUri.getHost();
+                                String path = sourceUri.getPath();
+                                source = (host == null ? "" : host)
+                                        + (path == null ? "" : path);
+                                if (source.isEmpty()) source = sourceUri.getScheme();
+                            }
+                            if (source.length() > 58) source = source.substring(0, 58) + "…";
+                        }
+                        setStatus("頁面 JavaScript 錯誤：" + detail
+                                + "（第 " + message.lineNumber() + " 行"
+                                + (source == null || source.isEmpty() ? "" : " · " + source) + "）");
+                    }
                     }
                 }
                 return true;
@@ -331,32 +348,121 @@ public final class MainActivity extends Activity {
      * short mobile WebView viewport. Keep the hosted form scrollable and bring
      * its primary action into view without changing normal Reader pages.
      */
+    /**
+     * Cloudflare Access may render or resize its primary action after the first
+     * page-finished callback. Observe the hosted form briefly and scroll every
+     * scrollable ancestor as well as the WebView viewport when the action is clipped.
+     */
     private void revealAccessSubmitControl(WebView target) {
-        String script =
-                "(function() {" +
-                "  function reveal() {" +
-                "    var html = document.documentElement;" +
-                "    var body = document.body;" +
-                "    if (html) html.style.setProperty('overflow-y', 'auto', 'important');" +
-                "    if (body) body.style.setProperty('overflow-y', 'auto', 'important');" +
-                "    var controls = Array.prototype.slice.call(document.querySelectorAll(" +
-                "      'button, input[type=submit], input[type=button], [role=button]' ));" +
-                "    var visible = controls.filter(function(el) {" +
-                "      var rect = el.getBoundingClientRect();" +
-                "      var style = window.getComputedStyle(el);" +
-                "      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';" +
-                "    });" +
-                "    if (!visible.length) return;" +
-                "    var action = visible.find(function(el) {" +
-                "      var label = String(el.innerText || el.value || el.getAttribute('aria-label') || '').toLowerCase();" +
-                "      return /continue|verify|submit|send|confirm|next|確定|繼續|驗證|登入/.test(label);" +
-                "    }) || visible[visible.length - 1];" +
-                "    if (action && action.scrollIntoView) action.scrollIntoView({ block: 'end', inline: 'nearest' });" +
-                "  }" +
-                "  reveal();" +
-                "  window.setTimeout(reveal, 180);" +
-                "  window.setTimeout(reveal, 650);" +
-                "})();";
+        String script = """
+                (function () {
+                  var deadline = Date.now() + 20000;
+                  var observer = null;
+                  var interval = 0;
+                  var frame = 0;
+
+                  function stop() {
+                    if (interval) window.clearInterval(interval);
+                    if (observer) observer.disconnect();
+                    if (frame) window.cancelAnimationFrame(frame);
+                    window.removeEventListener("resize", schedule);
+                    if (window.visualViewport) {
+                      window.visualViewport.removeEventListener("resize", schedule);
+                    }
+                  }
+
+                  function scrollActionIntoView(action) {
+                    action.scrollIntoView({ block: "nearest", inline: "nearest" });
+                    var node = action.parentElement;
+                    while (node && node !== document.body && node !== document.documentElement) {
+                      var style = window.getComputedStyle(node);
+                      var overflowY = style.overflowY || style.overflow;
+                      if (/(auto|scroll|hidden)/.test(overflowY)
+                          && node.scrollHeight > node.clientHeight + 2) {
+                        var box = node.getBoundingClientRect();
+                        var rect = action.getBoundingClientRect();
+                        if (rect.bottom > box.bottom - 14) {
+                          node.scrollTop += rect.bottom - box.bottom + 14;
+                        } else if (rect.top < box.top + 14) {
+                          node.scrollTop -= box.top + 14 - rect.top;
+                        }
+                      }
+                      node = node.parentElement;
+                    }
+
+                    var rect = action.getBoundingClientRect();
+                    var viewport = window.visualViewport;
+                    var top = viewport ? viewport.offsetTop : 0;
+                    var bottom = top + (viewport ? viewport.height : window.innerHeight);
+                    if (rect.bottom > bottom - 14) {
+                      window.scrollBy(0, rect.bottom - bottom + 14);
+                    } else if (rect.top < top + 14) {
+                      window.scrollBy(0, rect.top - top - 14);
+                    }
+                  }
+
+                  function reveal() {
+                    var html = document.documentElement;
+                    var body = document.body;
+                    if (html) html.style.setProperty("overflow-y", "auto", "important");
+                    if (body) body.style.setProperty("overflow-y", "auto", "important");
+
+                    var controls = Array.prototype.slice.call(document.querySelectorAll(
+                      'button, input[type="submit"], input[type="button"], [role="button"]'
+                    ));
+                    var visible = controls.filter(function (el) {
+                      var rect = el.getBoundingClientRect();
+                      var style = window.getComputedStyle(el);
+                      return rect.width > 0 && rect.height > 0
+                        && style.display !== "none"
+                        && style.visibility !== "hidden"
+                        && style.opacity !== "0";
+                    });
+                    if (!visible.length) return;
+
+                    var action = null;
+                    for (var i = visible.length - 1; i >= 0; i--) {
+                      var el = visible[i];
+                      var label = String(el.innerText || el.value
+                        || el.getAttribute("aria-label") || "").toLowerCase();
+                      if (/continue|verify|submit|send|confirm|next|確定|繼續|驗證|登入/.test(label)
+                          || el.matches('button[type="submit"], input[type="submit"]')) {
+                        action = el;
+                        break;
+                      }
+                    }
+                    if (!action) action = visible[visible.length - 1];
+                    if (action) scrollActionIntoView(action);
+                  }
+
+                  function schedule() {
+                    if (frame) return;
+                    frame = window.requestAnimationFrame(function () {
+                      frame = 0;
+                      reveal();
+                    });
+                  }
+
+                  reveal();
+                  if (window.MutationObserver && document.documentElement) {
+                    observer = new MutationObserver(schedule);
+                    observer.observe(document.documentElement, {
+                      childList: true, subtree: true, characterData: true
+                    });
+                  }
+                  window.addEventListener("resize", schedule, { passive: true });
+                  if (window.visualViewport) {
+                    window.visualViewport.addEventListener("resize", schedule, { passive: true });
+                  }
+                  interval = window.setInterval(function () {
+                    if (Date.now() >= deadline) {
+                      stop();
+                      return;
+                    }
+                    reveal();
+                  }, 350);
+                })();
+                """;
         target.evaluateJavascript(script, null);
     }
 
