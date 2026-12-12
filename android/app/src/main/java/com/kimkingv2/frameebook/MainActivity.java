@@ -64,31 +64,34 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(COLOR_SURFACE);
-        getWindow().setNavigationBarColor(COLOR_BACKGROUND);
+        if (Build.VERSION.SDK_INT >= 35) {
+            // Match FRAME Audio: Android 15 edge-to-edge is handled explicitly.
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            );
+        } else {
+            // Before Android 15, decor fitting already excludes system bars.
+            // Do not apply the same insets again or the Access form loses height.
+            getWindow().setStatusBarColor(COLOR_SURFACE);
+            getWindow().setNavigationBarColor(COLOR_BACKGROUND);
+        }
 
         root = new FrameLayout(this);
         root.setBackgroundColor(COLOR_BACKGROUND);
-        // Android 15 enforces edge-to-edge for targetSdk 35. Keep the app's
-        // actual content (including the Access login form) inside safe areas.
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            int left;
-            int top;
-            int right;
-            int bottom;
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                left = bars.left;
-                top = bars.top;
-                right = bars.right;
-                bottom = bars.bottom;
+            if (Build.VERSION.SDK_INT >= 35) {
+                android.graphics.Insets safe = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+                );
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
             } else {
-                left = insets.getSystemWindowInsetLeft();
-                top = insets.getSystemWindowInsetTop();
-                right = insets.getSystemWindowInsetRight();
-                bottom = insets.getSystemWindowInsetBottom();
+                // The Android decor view has already reserved the system bars.
+                view.setPadding(0, 0, 0, 0);
             }
-            view.setPadding(left, top, right, bottom);
             return insets;
         });
 
@@ -198,10 +201,18 @@ public final class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String scheme = request.getUrl().getScheme();
-                // The reader and Cloudflare Access flow are HTTPS-only. Keeping
-                // navigation inside this WebView preserves the Access cookie jar.
-                return scheme == null || !"https".equalsIgnoreCase(scheme);
+                Uri target = request.getUrl();
+                if (shouldKeepNavigationInWebView(target)) return false;
+                if (request.isForMainFrame()) {
+                    setStatus("安全限制：已阻止非 HTTPS 頁面導航。");
+                }
+                return true;
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return !shouldKeepNavigationInWebView(Uri.parse(url));
             }
 
             @Override
@@ -311,6 +322,19 @@ public final class MainActivity extends Activity {
                 progressBar.setVisibility(View.VISIBLE);
             }
         }
+    }
+
+    /**
+     * Foliate renders EPUB sections in sandboxed iframe documents backed by
+     * Blob URLs. Android Audio already keeps these schemes inside its WebView;
+     * blocking blob: here prevents the iframe load event and causes a 45s timeout.
+     */
+    private boolean shouldKeepNavigationInWebView(Uri uri) {
+        if (uri == null || uri.getScheme() == null) return false;
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        return "https".equals(scheme)
+                || "about".equals(scheme)
+                || "blob".equals(scheme);
     }
 
     private boolean isCloudflareAccessUrl(String rawUrl) {
