@@ -5,7 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
-const CACHE_VERSION = "20261212-android-zip-r2";
+const CACHE_VERSION = "20261212-android-zip-r3";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -35,7 +35,7 @@ const CORE_ASSETS = [
   "/assets/reading-stats.js?v=20261118-preference-cache-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",
-  "/assets/epub-lab-comics-20261112.js?v=20261212-android-zip-r2",
+  "/assets/epub-lab-comics-20261112.js?v=20261212-android-zip-r3",
   "/assets/library-store.js?v=20261118-preference-metadata-fix-r1",
   "/assets/reading-tracker.js?v=20261116-cloud-only-r2",
   "/assets/cloud-book-source.js?v=20261212-local-session-r2",
