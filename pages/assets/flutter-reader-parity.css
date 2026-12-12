@@ -2907,3 +2907,21 @@ body.reader-immersive-open > .app-shell > .topbar {
 #reading-workspace:not(.reader-immersive-mode) .reader-sidebar .reader-sidebar-section-title > small {
   font-weight: 500 !important;
 }
+
+/* The settings drawer itself owns vertical scrolling. Nested overflow:auto
+   inside a flex/grid child could trap touch scrolling on mobile WebViews. */
+#reader-appearance-panel[open] {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #514365 transparent;
+}
+
+#reader-appearance-panel[open] .appearance-controls {
+  flex: 0 0 auto !important;
+  min-height: auto !important;
+  overflow: visible !important;
+}
