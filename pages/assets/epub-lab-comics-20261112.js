@@ -1751,7 +1751,7 @@
     var zip = null;
     if (isCbz) {
       setText('reader-status', '正在載入漫畫封裝與圖片目錄……');
-      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r7c');
+      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r8');
     } else if (isAndroidNativeShell) {
       // JSZip.loadAsync reads the entire archive into a large in-memory buffer.
       // Android uses Foliate's BlobReader-backed ZIP loader instead: it reads
@@ -1762,7 +1762,7 @@
         : (archiveSize ? Math.ceil(archiveSize / 1024) + ' KB' : '大小未知');
       setText('reader-status', '正在讀取 EPUB ZIP 目錄索引（' + archiveSizeLabel + '）……');
       setText('engine-status', 'Android · Foliate 分段 ZIP 讀取');
-      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r7c');
+      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r8');
       setText('reader-status', '正在解析 EPUB 元資料與章節目錄……');
       var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       parsedBook = await foliateViewModule.makeBook(source);
@@ -1802,6 +1802,39 @@
     setText('engine-status', '正在初始化 Foliate 排版器');
     await view.open(isCbz ? source : parsedBook);
     parsedBook = view.book;
+    if (!isCbz && !view.isFixedLayout && view.renderer &&
+        typeof view.renderer.addEventListener === 'function') {
+      view.renderer.addEventListener('frame-reader-stage', function (event) {
+        var detail = event.detail || {};
+        var chapter = Number.isInteger(detail.index) ? detail.index + 1 : 1;
+        var status = '';
+        switch (detail.stage) {
+          case 'section-loading':
+            status = '正在读取 EPUB 第 ' + chapter + ' 章资源（ZIP 解压）';
+            break;
+          case 'section-ready':
+            status = '第 ' + chapter + ' 章资源已就绪，正在建立正文画面';
+            break;
+          case 'iframe-loading':
+            status = '正在载入 EPUB 第 ' + chapter + ' 章阅读画面';
+            break;
+          case 'iframe-ready':
+            status = '正文画面已载入，正在恢复阅读位置';
+            break;
+          case 'anchor-restoring':
+            status = '正文已载入，正在计算分页并恢复位置';
+            break;
+          case 'layout-ready':
+            status = 'EPUB 首章排版已完成';
+            break;
+          case 'failed':
+            status = 'EPUB 首章阶段失败：' + (detail.message || '未知错误');
+            break;
+        }
+        if (status) setText('engine-status', status);
+        console.info('[FRAME Reader] First chapter render stage:', detail);
+      });
+    }
     setText('reader-status', 'Foliate 已建立，正在準備閱讀資料與章節目錄……');
     setText('engine-status', featureSummary() + ' · Foliate 核心已就緒');
     if (!isCbz && window.FRAME_LOCAL_APP) {
@@ -2258,7 +2291,7 @@
   }
 
   setText('engine-status', featureSummary());
-  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r7c').then(async function () {
+  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r8').then(async function () {
     setText('engine-status', featureSummary() + ' · Foliate ready');
     var params = new URLSearchParams(window.location.search);
     var bookId = params.get('book');
