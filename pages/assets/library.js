@@ -175,39 +175,6 @@ function createCard(book, compact) {
   details.textContent = folderGroup ? "查看卷冊" : "作品資訊";
   details.addEventListener("click", () => folderGroup ? openFolderDetails(book) : showBookDetails(book.id));
   actions.append(continueLink, details);
-  if (folderGroup && !compact) {
-    const scanActions = document.createElement("div");
-    scanActions.className = "library-folder-scan-actions";
-    const makeFolderScanButton = (label, mode, extraClass) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "library-folder-scan-button" + (extraClass ? " " + extraClass : "");
-      button.textContent = label;
-      button.setAttribute("aria-label", label + "：" + (book.folderTitle || book.title || "資料夾"));
-      button.addEventListener("click", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        const source = book.cloudSource || {};
-        if (typeof window.FRAMECloudManagerStartFolderScan !== "function") {
-          $("library-status").textContent = "掃描管理器尚未載入，請重新整理頁面後再試。";
-          return;
-        }
-        window.FRAMECloudManagerStartFolderScan({
-          library: source.library,
-          rootPath: source.rootPath,
-          targetPath: source.folderPath,
-          folderTitle: book.folderTitle || book.title || "資料夾",
-          mode
-        });
-      });
-      return button;
-    };
-    scanActions.append(
-      makeFolderScanButton("增量掃描", "incremental", ""),
-      makeFolderScanButton("清空重掃", "rescan", "is-destructive")
-    );
-    actions.appendChild(scanActions);
-  }
   article.append(open, meta, progress, actions);
   return article;
 }
@@ -318,6 +285,40 @@ function openFolderDetails(book) {
   render();
   $("folder-detail").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+function createFolderScanActions(folder) {
+  const scanActions = document.createElement("div");
+  scanActions.className = "folder-detail-scan-actions";
+  scanActions.setAttribute("aria-label", "資料夾掃描操作");
+  const source = folder.cloudSource || {};
+  const folderTitle = folder.folderTitle || folder.title || "資料夾";
+  const makeButton = (label, mode, extraClass = "") => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "library-folder-scan-button" + (extraClass ? " " + extraClass : "");
+    button.textContent = label;
+    button.setAttribute("aria-label", label + "：" + folderTitle);
+    button.addEventListener("click", event => {
+      event.preventDefault();
+      if (typeof window.FRAMECloudManagerStartFolderScan !== "function") {
+        $("folder-detail-status").textContent = "掃描管理器尚未載入，請重新整理頁面後再試。";
+        return;
+      }
+      window.FRAMECloudManagerStartFolderScan({
+        library: source.library,
+        rootPath: source.rootPath,
+        targetPath: source.folderPath,
+        folderTitle,
+        mode
+      });
+    });
+    return button;
+  };
+  scanActions.append(
+    makeButton("增量掃描", "incremental"),
+    makeButton("清空重掃", "rescan", "is-destructive")
+  );
+  return scanActions;
+}
 function renderFolderDetail() {
   const shelves = groupedShelfBooks();
   const folder = state.activeFolderKey ? shelves.find(item => item._folderKey === state.activeFolderKey) : null;
@@ -341,6 +342,7 @@ function renderFolderDetail() {
   $("folder-detail-path").textContent = source.folderPath || "雲端資料夾";
   $("folder-detail-count").textContent = volumes.length + " 冊 · " + formatSize(totalSize);
   $("folder-detail-status").textContent = "這個資料夾共有 " + volumes.length + " 個可閱讀檔案。選擇下方任一本作品即可進入閱讀室。";
+  $("folder-detail-scan-actions").replaceChildren(createFolderScanActions(folder));
   const grid = $("folder-books-grid");
   grid.replaceChildren();
   volumes.forEach(volume => grid.appendChild(createCard({
