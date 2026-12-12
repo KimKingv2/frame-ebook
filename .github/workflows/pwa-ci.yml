@@ -146,10 +146,12 @@ jobs:
           assert.ok(credentialStore.includes("AndroidKeyStore") && credentialStore.includes("AES/GCM/NoPadding"), "Local OpenList credentials use Android Keystore AES-GCM encryption");
           assert.ok(credentialStore.includes("setRandomizedEncryptionRequired(true)"), "secure credential encryption uses randomized IVs");
           assert.ok(androidBuild.includes('androidx.webkit:webkit:1.18.0'), "Android WebKit message listener dependency");
-          assert.ok(androidBuild.includes("versionCode = 5") && androidBuild.includes('versionName = "0.2.3"'), "Android shell version 0.2.3");
-          assert.ok(androidBuild.includes('applicationIdSuffix = ".preview"'), "Android Preview installs side by side with the existing Debug app");
-          assert.ok(fs.readFileSync("android/app/src/debug/res/values/strings.xml", "utf8").includes("FRAME Reader 0.2.3 Preview"), "Android Preview has a distinct launcher label");
+          assert.ok(androidBuild.includes("versionCode = 6") && androidBuild.includes('versionName = "0.2.4"'), "Android shell version 0.2.3");
+          assert.ok(androidBuild.includes('applicationIdSuffix = ".preview2"'), "Android Preview installs side by side with the existing Debug app");
+          assert.ok(fs.readFileSync("android/app/src/debug/res/values/strings.xml", "utf8").includes("FRAME Reader 0.2.4 Preview 2"), "Android Preview has a distinct launcher label");
           assert.ok(activity.includes("isCloudflareAccessUrl") && activity.includes("updatePageChromeMode(url)") && activity.includes("toolbarView.setVisibility(visibility)") && activity.includes("statusView.setVisibility(visibility)"), "Cloudflare Access authentication gets the full available WebView viewport");
+          assert.ok(activity.includes("setUseWideViewPort(true)") && activity.includes("setLoadWithOverviewMode(false)"), "Android WebView honors responsive mobile viewport metadata");
+          assert.ok(activity.includes("setOnApplyWindowInsetsListener") && activity.includes("WindowInsets.Type.systemBars()") && activity.includes("view.setPadding(left, top, right, bottom)"), "Android 15 system-bar insets keep the bottom Access controls inside the visible area");
           assert.ok(localOpenList.includes("restoreLocalOpenListSession") && localOpenList.includes('nativeRequest("save"') && localOpenList.includes('nativeRequest("clear"'), "Local OpenList native credential lifecycle");
           assert.ok(localOpenList.includes("indexedDB.open") && localOpenList.includes("AES-GCM") && localOpenList.includes("WEB_SESSION_KEY_ID"), "Web local credentials use IndexedDB and a non-extractable AES-GCM key");
           assert.ok(localOpenList.includes("saveBrowserEncryptedSession") && localOpenList.includes("loadBrowserEncryptedSession") && localOpenList.includes("clearBrowserEncryptedSession"), "Web encrypted credential lifecycle");
@@ -172,7 +174,7 @@ jobs:
           assert.ok(!reader.includes("function flattenTOC("), "Reader must not synchronously recurse through the entire TOC before first-page layout");
           assert.ok(!reader.includes("var overlayModule = await overlayerModulePromise"), "Annotation overlay module must not block book opening");
           assert.ok(reader.includes("return overlayerModulePromise.then") && reader.includes("正在分批建立章節目錄"), "Annotation overlay is lazy and TOC startup is non-blocking");
-          assert.ok(worker.includes("20261212-reader-recovery-r8") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-reader-recovery-r8"), "Reader recovery assets are cache-busted");
+          assert.ok(worker.includes("20261212-reader-recovery-r9") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-reader-recovery-r9"), "Reader recovery assets are cache-busted");
           assert.ok(comicBook.includes("makeDirectoryTOC") && comicBook.includes("subitems"), "Comic TOC groups folders instead of creating one entry per page");
           assert.ok(fixedLayout.includes("#spreadLocations") && fixedLayout.includes("return section ? this.#spreadLocations.get(section)"), "Fixed-layout spread lookup is constant-time");
           assert.ok(fixedLayout.includes("deferNavigation = false") && fixedLayout.includes("if (deferNavigation)"), "Initial fixed-layout configuration can defer loading the first image");
@@ -181,14 +183,17 @@ jobs:
           assert.ok(paginator.includes("Section resource ready") && paginator.includes("Section resource failed") && paginator.includes("（60 秒）"), "Foliate records first-section timings and bounds resource loading");
           assert.ok(["section-loading", "section-ready", "iframe-loading", "iframe-ready", "anchor-restoring", "layout-ready", "failed"].every(stage => paginator.includes("'" + stage + "'")), "Foliate exposes every first-chapter render stage");
           assert.ok(reader.includes("frame-reader-stage") && reader.includes("正在读取 EPUB 第 ") && reader.includes("正文画面已载入") && reader.includes("正在计算分页并恢复位置"), "Reader displays actionable first-chapter stage diagnostics");
+          assert.ok(reader.includes("setText('reader-status', status)") && reader.includes("setText('engine-status', status)"), "Reader stage diagnostics update both visible status lines");
+          assert.ok(reader.includes("First layout stage event missing") && reader.includes("12000"), "Reader surfaces a missing renderer-stage event instead of leaving generic startup text");
+          assert.ok(fixedLayout.includes("frame-reader-stage") && fixedLayout.includes("'section-loading'") && fixedLayout.includes("'iframe-loading'") && fixedLayout.includes("'layout-ready'") && fixedLayout.includes("'failed'"), "Fixed-layout comics expose the same first-page stage diagnostics");
           assert.ok(reader.includes("setPageLayout(appearance.comicPageLayout, { deferNavigation: true })"), "Comic layout preferences do not start rendering before the first-layout status");
           assert.ok(reader.includes(".toLowerCase().endsWith('.cbz')") && !reader.includes("/\\\\.cbz$/i"), "CBZ detection uses a literal .cbz suffix and cannot fall through to the EPUB status branch");
           assert.ok(foliateView.includes("[Foliate] Navigation failed") && foliateView.includes("throw error"), "Foliate navigation failures propagate to the Reader instead of leaving a silent white page");
           assert.ok(reader.includes("正在載入漫畫第一組頁面並恢復閱讀位置"), "Comic first-page loading has its own visible stage");
-          assert.ok(foliateView.includes("comic-book.js?v=20261212-reader-recovery-r7c") && foliateView.includes("fixed-layout.js?v=20261212-reader-recovery-r7c") && foliateView.includes("paginator.js?v=20261212-reader-recovery-r8"), "Foliate internal module graph is versioned together");
+          assert.ok(foliateView.includes("comic-book.js?v=20261212-reader-recovery-r9") && foliateView.includes("fixed-layout.js?v=20261212-reader-recovery-r9") && foliateView.includes("paginator.js?v=20261212-reader-recovery-r9"), "Foliate internal module graph is versioned together");
           assert.ok(foliateView.includes("useCompressionStream: !isAndroidWebView") && foliateView.includes("androidWebView: isAndroidWebView"), "Android WebView uses bundled ZIP decompression while ordinary Web keeps native Compression Streams");
           assert.ok(reader.includes("Opening source:") && reader.includes("deliveryMode"), "Reader logs source metadata and Android delivery mode before opening");
-          assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r8") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5"), "All Reader entry points load the same current Foliate module URL");
+          assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r9") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5"), "All Reader entry points load the same current Foliate module URL");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
