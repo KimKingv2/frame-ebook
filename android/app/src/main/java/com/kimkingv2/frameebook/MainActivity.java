@@ -49,6 +49,8 @@ public final class MainActivity extends Activity {
     private static final int COLOR_ACCENT = Color.rgb(155, 123, 222);
 
     private WebView webView;
+    private View toolbarView;
+    private boolean accessAuthMode;
     private TextView statusView;
     private ProgressBar progressBar;
     private FrameEbookDirectTransport directTransport;
@@ -64,6 +66,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(COLOR_BACKGROUND);
 
         LinearLayout toolbar = new LinearLayout(this);
+        toolbarView = toolbar;
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -164,15 +167,18 @@ public final class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                progressBar.setVisibility(View.VISIBLE);
                 progressBar.setProgress(0);
+                updatePageChromeMode(url);
                 setStatus("正在載入 FRAME Ebook…");
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (progressBar.getProgress() >= 100) progressBar.setVisibility(View.GONE);
-                setStatus("已連線 · Android 原生 302 通道已啟用");
+                updatePageChromeMode(url);
+                if (!accessAuthMode) {
+                    if (progressBar.getProgress() >= 100) progressBar.setVisibility(View.GONE);
+                    setStatus("已連線 · " + getWebViewVersionLabel() + " · Android 原生 302 通道已啟用");
+                }
             }
 
             @Override
@@ -188,8 +194,13 @@ public final class MainActivity extends Activity {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 progressBar.setProgress(newProgress);
-                if (newProgress >= 100) progressBar.setVisibility(View.GONE);
-                else progressBar.setVisibility(View.VISIBLE);
+                if (accessAuthMode) {
+                    progressBar.setVisibility(View.GONE);
+                } else if (newProgress >= 100) {
+                    progressBar.setVisibility(View.GONE);
+                } else {
+                    progressBar.setVisibility(View.VISIBLE);
+                }
             }
         });
 
@@ -206,7 +217,64 @@ public final class MainActivity extends Activity {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         }
-        if (webView.getUrl() == null) webView.loadUrl(HOME_URL);
+        if (webView.getUrl() == null) {
+            webView.loadUrl(HOME_URL);
+        } else {
+            updatePageChromeMode(webView.getUrl());
+        }
+    }
+
+    /**
+     * Cloudflare Access verification runs inside this WebView so its session
+     * cookie is shared with FRAME Reader. Hide the app's fixed chrome while the
+     * hosted login form is active, giving the form the full available viewport.
+     */
+    private void updatePageChromeMode(String rawUrl) {
+        accessAuthMode = isCloudflareAccessUrl(rawUrl);
+        int visibility = accessAuthMode ? View.GONE : View.VISIBLE;
+
+        if (toolbarView != null) toolbarView.setVisibility(visibility);
+        if (statusView != null) statusView.setVisibility(visibility);
+        if (progressBar != null) {
+            if (accessAuthMode || progressBar.getProgress() >= 100) {
+                progressBar.setVisibility(View.GONE);
+            } else {
+                progressBar.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    private boolean isCloudflareAccessUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            String host = uri.getHost();
+            String path = uri.getPath();
+            if (host == null) return false;
+
+            host = host.toLowerCase(Locale.ROOT);
+            boolean accessHost = "cloudflareaccess.com".equals(host)
+                    || host.endsWith(".cloudflareaccess.com");
+            boolean accessPath = "frame-ebook.pages.dev".equals(host)
+                    && path != null
+                    && ("/cdn-cgi/access".equals(path)
+                        || path.startsWith("/cdn-cgi/access/"));
+            return accessHost || accessPath;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String getWebViewVersionLabel() {
+        try {
+            android.content.pm.PackageInfo info = WebView.getCurrentWebViewPackage();
+            if (info != null && info.versionName != null && !info.versionName.isEmpty()) {
+                return "WebView " + info.versionName;
+            }
+        } catch (Exception ignored) {
+            // Keep the app usable even if Android cannot expose the provider version.
+        }
+        return "WebView 版本未知";
     }
 
     /**
