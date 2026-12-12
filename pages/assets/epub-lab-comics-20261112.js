@@ -158,9 +158,8 @@
     var step = direction < 0 ? -1 : 1;
     var task = readerPageTurnQueue.catch(function () {}).then(async function () {
       if (!activeView || view !== activeView) return;
-      // If the user pages during a fullscreen transition, wait for the
-      // final paginator measurement instead of advancing by a stale width.
-      if (readerLayoutRefreshPromise) await readerLayoutRefreshPromise;
+      // Foliate's paginator coalesces viewport changes through ResizeObserver.
+      // Do not wait on the removed manual layout-refresh promise here.
       if (!activeView || view !== activeView) return;
       if (step < 0) await activeView.prev();
       else await activeView.next();
