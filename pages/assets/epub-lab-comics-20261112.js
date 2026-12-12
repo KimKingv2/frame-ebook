@@ -67,7 +67,7 @@
   function isReaderDrawerLayout() {
     if (!window.matchMedia) return false;
     return window.matchMedia('(max-width: 820px)').matches ||
-      window.matchMedia('(min-width: 821px) and (max-height: 900px) and (orientation: landscape)').matches;
+      window.matchMedia('(min-width: 821px) and (max-height: 900px) and (orientation: landscape) and (any-pointer: coarse)').matches;
   }
 
   function isReaderFullscreen() {
@@ -411,7 +411,7 @@
     function isMobile() {
       if (!window.matchMedia) return false;
       return isReaderDrawerLayout() ||
-        (window.matchMedia('(min-width: 821px) and (max-height: 900px) and (orientation: landscape)').matches);
+        (window.matchMedia('(min-width: 821px) and (max-height: 900px) and (orientation: landscape) and (any-pointer: coarse)').matches);
     }
     function setSidebar(open) {
       if (!sidebar || !sidebarToggle || !workspace) return;
