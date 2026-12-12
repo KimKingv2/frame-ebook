@@ -1356,6 +1356,15 @@ async function runLibraryScan(library,options={}) {
     setIndexProgress(message,true);
     return {ok:false,error:message};
   } finally {
+    if(folderScoped&&result?.ok&&result.completed) {
+      try {
+        window.parent.postMessage({
+          type:"frame-reader-cloud-manager-folder-scan-complete",
+          library,
+          targetPath
+        },location.origin);
+      } catch(_) {}
+    }
     state.scanAllRunning=false;
     state.scanTargetPath=null;
     state.scanTargetLibrary=null;
