@@ -453,7 +453,24 @@ export class Paginator extends HTMLElement {
         'max-inline-size', 'max-block-size', 'max-column-count',
     ]
     #root = this.attachShadow({ mode: 'closed' })
-    #observer = new ResizeObserver(() => this.render())
+    #resizeFrame = 0
+    #lastObservedWidth = -1
+    #lastObservedHeight = -1
+    #observer = new ResizeObserver(entries => {
+        const entry = entries[entries.length - 1]
+        if (!entry) return
+        const width = Math.round(entry.contentRect.width * 2) / 2
+        const height = Math.round(entry.contentRect.height * 2) / 2
+        if (Math.abs(width - this.#lastObservedWidth) < 0.5
+            && Math.abs(height - this.#lastObservedHeight) < 0.5) return
+        this.#lastObservedWidth = width
+        this.#lastObservedHeight = height
+        if (this.#resizeFrame) return
+        this.#resizeFrame = requestAnimationFrame(() => {
+            this.#resizeFrame = 0
+            this.render()
+        })
+    })
     #top
     #background
     #container
