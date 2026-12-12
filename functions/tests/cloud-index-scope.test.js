@@ -93,7 +93,7 @@ test("folder reset clears its D1 subtree and only unreferenced R2 covers", async
 });
 
 test("full library reset permits the selected root and clears every scan cursor in that scope", async () => {
-  const db = fakeDb();
+  const db = fakeDb({ oldHashes: ["d".repeat(64)] });
   const bucket = fakeBucket();
   const response = await resetFolderIndex({
     request: req("/api/cloud/index/reset", {
@@ -106,6 +106,8 @@ test("full library reset permits the selected root and clears every scan cursor 
   assert.equal(response.status, 200);
   assert.equal(data.deletedIndexRows, 7);
   assert.equal(data.deletedScanStateRows, 2);
+  assert.equal(data.deletedCoverObjects, 1);
+  assert.deepEqual(bucket.deleted, ["covers/" + "d".repeat(64)]);
   assert.match(db.statements[0].sql, /SELECT DISTINCT cover_hash/);
   assert.match(db.statements[2].sql, /DELETE FROM cloud_catalog WHERE provider IN/);
   assert.doesNotMatch(db.statements[2].sql, /substr\(path/);
