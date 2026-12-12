@@ -177,7 +177,6 @@ jobs:
           const transport = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/FrameEbookDirectTransport.java", "utf8");
           const activity = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java", "utf8");
           const localOpenList = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
-          const libraryStore = fs.readFileSync("pages/assets/library-store.js", "utf8");
           const folderStatus = fs.readFileSync("functions/api/cloud/folder-status.js", "utf8");
           const compat = fs.readFileSync("pages/assets/epub-compat.js", "utf8");
           const manifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
