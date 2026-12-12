@@ -255,6 +255,10 @@ public final class MainActivity extends Activity {
                     callback.onCustomViewHidden();
                     return;
                 }
+                if (root == null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
                 fullscreenView = view;
                 fullscreenCallback = callback;
                 savedSystemUiVisibility = getWindow().getDecorView().getSystemUiVisibility();
@@ -285,20 +289,7 @@ public final class MainActivity extends Activity {
 
             @Override
             public void onHideCustomView() {
-                if (fullscreenView == null) return;
-                if (root != null) root.removeView(fullscreenView);
-                fullscreenView = null;
-                fullscreenCallback = null;
-
-                if (webView != null) webView.setVisibility(View.VISIBLE);
-                if (hadFullscreenWindowFlag) {
-                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                } else {
-                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                }
-                getWindow().getDecorView().setSystemUiVisibility(savedSystemUiVisibility);
-                if (webView != null) updatePageChromeMode(webView.getUrl());
-                root.requestApplyInsets();
+                hideFullscreenCustomView(false);
             }
 
             @Override
@@ -796,24 +787,32 @@ public final class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (fullscreenView != null) {
-            WebChromeClient.CustomViewCallback callback = fullscreenCallback;
-            if (callback != null) callback.onCustomViewHidden();
-            else onHideCustomViewFallback();
+            hideFullscreenCustomView(true);
             return;
         }
         if (webView != null && webView.canGoBack()) webView.goBack();
         else super.onBackPressed();
     }
 
-    private void onHideCustomViewFallback() {
-        if (fullscreenView != null && root != null) root.removeView(fullscreenView);
+    private void hideFullscreenCustomView(boolean notifyWebView) {
+        if (fullscreenView == null) return;
+        View customView = fullscreenView;
+        WebChromeClient.CustomViewCallback callback = fullscreenCallback;
         fullscreenView = null;
         fullscreenCallback = null;
+
+        if (root != null) root.removeView(customView);
         if (webView != null) webView.setVisibility(View.VISIBLE);
-        if (hadFullscreenWindowFlag) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        if (hadFullscreenWindowFlag) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        }
         getWindow().getDecorView().setSystemUiVisibility(savedSystemUiVisibility);
         if (webView != null) updatePageChromeMode(webView.getUrl());
+        if (root != null) root.requestApplyInsets();
+
+        if (notifyWebView && callback != null) callback.onCustomViewHidden();
     }
 
     @Override
@@ -836,7 +835,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (fullscreenView != null) onHideCustomViewFallback();
+        if (fullscreenView != null) hideFullscreenCustomView(true);
         if (webView != null) {
             webView.stopLoading();
             webView.setWebChromeClient(null);
