@@ -11,9 +11,9 @@
   --accent-strong: #9875ec;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; background: var(--bg); }
+html { width:100%; max-width:100%; overflow-x:hidden; overscroll-behavior-x:none; scroll-behavior:smooth; background:var(--bg); }
 body {
-  position: relative; min-height: 100vh; margin: 0; overflow-x: hidden;
+  position: relative; width:100%; max-width:100%; min-height: 100vh; margin: 0; overflow-x: hidden; overscroll-behavior-x:none;
   color: var(--text); background:
     radial-gradient(ellipse at 80% 8%, rgba(98, 65, 153, .16), transparent 32rem),
     radial-gradient(ellipse at 8% 55%, rgba(65, 50, 104, .12), transparent 34rem),
@@ -436,7 +436,7 @@ a { color: inherit; }
   .library-hero-imports { align-items:stretch; gap:9px; }
   .library-hero-imports .primary-link,.library-hero-imports .secondary-import-button { min-height:42px; padding:0 12px; gap:10px; font-size:10px; }
   .library-hero-imports .text-link { width:100%; padding-top:4px; }
-  .library-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:21px 13px; }
+  .library-category-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px 8px; }
   .category-shelf-heading h3 { font-size:20px; }
   .category-empty { min-height:190px; }
 }
@@ -736,9 +736,20 @@ a { color: inherit; }
   .recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
+  .library-category-shelf { padding:15px 10px 14px; }
   .library-category-grid,
   .folder-books-grid,
-  .recent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 19px 11px; }
+  .recent-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px 8px; }
+  .library-category-grid .library-book-meta { min-height:38px; }
+  .library-category-grid .library-book-meta h3,
+  .folder-books-grid .library-book-meta h3 { font-size:9px; line-height:1.4; }
+  .library-category-grid .library-book-meta p,
+  .folder-books-grid .library-book-meta p { font-size:7px; }
+  .library-category-grid .library-cover-fallback { padding:8px 6px; }
+  .library-category-grid .library-cover-fallback strong { font-size:11px; }
+  .library-category-grid .library-details-button { min-height:24px; padding:0 4px; font-size:7px; }
+  .library-folder-card .library-card-actions { gap:4px; }
+  .library-folder-card .library-open-link { font-size:7px; }
   .folder-detail-section { padding-top: 25px; }
   .folder-detail-heading h2 { font-size: 23px; }
 }
