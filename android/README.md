@@ -95,3 +95,13 @@ This is an Android-native change: install the 0.2.3 APK to receive it. Updating 
 - 為避免 0.2.2 舊 Debug APK 與不同 GitHub runner 簽出的新 APK 因憑證不同而無法原地更新，0.2.3 Debug variant 改用獨立 application ID：`com.kimkingv2.frameebook.preview`，啟動器名稱為 `FRAME Reader 0.2.3 Preview`。
 - 舊版 `com.kimkingv2.frameebook.debug` 保留安裝，不需先卸載；兩個 App 的 WebView Cookie、Android Keystore 和 Local OpenList 加密憑證彼此隔離。Preview 需要單獨完成 Cloudflare Access 與本地 OpenList 登入，但不會清除舊 App 的資料。
 - 後續若要把 Preview 升級為正式可持續更新版本，仍需固定簽名金鑰；本次不把 runner 自動產生的 debug signing certificate 當作長期發布金鑰。
+
+
+## Android 0.2.4 Preview 2: system insets and Reader stage visibility
+
+- Target SDK 35 now applies system-bar insets to the native root container. The WebView content no longer extends beneath Android 15's enforced transparent status/navigation areas; this includes the bottom region of hosted Access authentication.
+- The WebView explicitly honours responsive viewport metadata (`setUseWideViewPort(true)`) and avoids overview-mode desktop scaling. Vertical page scrolling remains enabled for hosted authentication forms.
+- The Reader's visible primary status line now changes with every Foliate stage instead of leaving the generic `正在排版首章并恢復閱讀位置` message unchanged. The smaller engine status is updated in parallel.
+- Reflowable EPUB and fixed-layout EPUB/CBZ renderers now emit the same first-page stage events. A 12-second watchdog displays a diagnostic when no renderer-stage event arrives at all.
+- Android Preview 2 uses independent application ID `com.kimkingv2.frameebook.preview2`, launcher label `FRAME Reader 0.2.4 Preview 2`, versionCode 6 / versionName 0.2.4. It can be installed alongside the existing 0.2.3 Preview and 0.2.2 app without uninstalling either.
+- This remains a diagnostic / viewport correction build; real-device Access and book-opening verification is required before calling either issue fixed.
