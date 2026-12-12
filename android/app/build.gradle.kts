@@ -14,8 +14,8 @@ android {
         applicationId = "com.kimkingv2.frameebook"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.2.5"
+        versionCode = 8
+        versionName = "0.2.6"
     }
 
     compileOptions {
@@ -25,8 +25,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview3"
-            versionNameSuffix = "-preview3"
+            applicationIdSuffix = ".preview4"
+            versionNameSuffix = "-preview4"
         }
         release {
             isMinifyEnabled = false
