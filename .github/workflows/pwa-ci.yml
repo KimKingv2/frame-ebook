@@ -131,6 +131,7 @@ jobs:
           const macSyncBootstrap = fs.readFileSync("pages/mac/sync-bootstrap.js", "utf8");
           const headers = fs.readFileSync("pages/_headers", "utf8");
           const comicBook = fs.readFileSync("pages/vendor/foliate-js/comic-book.js", "utf8");
+          const epubParser = fs.readFileSync("pages/vendor/foliate-js/epub.js", "utf8");
           const fixedLayout = fs.readFileSync("pages/vendor/foliate-js/fixed-layout.js", "utf8");
           const paginator = fs.readFileSync("pages/vendor/foliate-js/paginator.js", "utf8");
           const foliateView = fs.readFileSync("pages/vendor/foliate-js/view.js", "utf8");
@@ -215,6 +216,9 @@ jobs:
           assert.ok(fixedLayout.includes("#spreadLocations") && fixedLayout.includes("return section ? this.#spreadLocations.get(section)"), "Fixed-layout spread lookup is constant-time");
           assert.ok(fixedLayout.includes("deferNavigation = false") && fixedLayout.includes("if (deferNavigation)"), "Initial fixed-layout configuration can defer loading the first image");
           assert.ok(fixedLayout.includes("pairCenterMarkedPages") && fixedLayout.includes("centeredSections >= Math.max(4, Math.ceil(this.book.sections.length * 0.8))") && fixedLayout.includes("i > 0") && fixedLayout.includes("declaredPageSpread === 'center'"), "Two-page priority normalizes dominant center-marked page-per-spine EPUBs while preserving the opening cover");
+          assert.ok(epubParser.includes("legacyMeta?.['fixed-layout']?.trim()") && epubParser.includes("rendition.layout = 'pre-paginated'"), "Legacy EPUB 2 fixed-layout metadata selects Foliate's fixed-layout renderer");
+          assert.equal((foliateView.match(/import\('\.\/epub\.js\?v=20261212-epub2-fixed-layout-r1'\)/g) || []).length, 2, "Both EPUB loading paths use the cache-busted fixed-layout-compatible parser");
+          assert.ok(worker.includes("20261212-epub2-fixed-layout-r1") && worker.includes("/vendor/foliate-js/epub.js?v=20261212-epub2-fixed-layout-r1"), "Service Worker precaches the legacy fixed-layout-compatible EPUB parser");
           assert.ok(reader.includes("保留封面並自動配對後續頁面"), "Reader settings explain automatic spread pairing for page-per-spine EPUBs");
           assert.ok(fixedLayout.includes("漫畫第 ") && fixedLayout.includes("載入逾時（45 秒）"), "Comic iframe loading has a visible timeout");
           assert.ok(paginator.includes("EPUB 章節閱讀畫面載入逾時（45 秒）") && paginator.includes("EPUB 章節閱讀 iframe 載入失敗"), "Every EPUB section has an accurately labeled iframe timeout and error");
