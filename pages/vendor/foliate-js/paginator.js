@@ -484,6 +484,7 @@ export class Paginator extends HTMLElement {
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
     #justAnchored = false
     #locked = false // while true, prevent any further navigation
+    #staging = false // suppress relocation events until a candidate section commits
     #styles
     #styleMap = new WeakMap()
     #mediaQuery = matchMedia('(prefers-color-scheme: dark)')
@@ -1019,6 +1020,11 @@ export class Paginator extends HTMLElement {
             this.start - size, this.end - size, this.#getRectMapper())
     }
     #afterScroll(reason) {
+        // A candidate iframe temporarily occupies #view while the previous
+        // readable section stays visible. Do not publish its intermediate
+        // scroll offsets under the previous section index.
+        if (this.#staging) return
+        if (!Number.isInteger(this.#index) || !this.sections?.[this.#index]) return
         const range = this.#getVisibleRange()
         this.#lastVisibleRange = range
         // don't set new anchor if relocation was to scroll to anchor
@@ -1045,6 +1051,7 @@ export class Paginator extends HTMLElement {
         const previousRtl = this.#rtl
         const hasFocus = previousView?.document?.hasFocus()
         if (src) {
+            this.#staging = true
             const view = this.#createView()
             const afterLoad = doc => {
                 if (doc.head) {
@@ -1083,8 +1090,10 @@ export class Paginator extends HTMLElement {
                 view.element.style.removeProperty('inset')
                 this.#view = view
                 this.#index = index
+                this.#staging = false
                 if (previousIndex !== index) this.sections[previousIndex]?.unload?.()
             } catch (error) {
+                this.#staging = false
                 view.destroy()
                 view.element.remove()
                 this.#view = previousView
