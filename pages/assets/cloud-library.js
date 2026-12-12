@@ -1,12 +1,7 @@
 import { ZipReader, BlobWriter, TextWriter } from "/vendor/foliate-js/vendor/zip.js";
 
 const $ = id => document.getElementById(id);
-const isManagerEmbed = new URLSearchParams(window.location.search).get("manager") === "1" && window.parent !== window;
-// Flutter opens this page in a dedicated same-origin iframe and does not
-// need a separate parent postMessage handshake. Open the manager as soon as
-// the Cloudflare Access session check succeeds.
-let embeddedManagerVisible = isManagerEmbed;
-if (isManagerEmbed) document.documentElement.classList.add("cloud-manager-embed");
+// The connection and scan manager is now a direct page, not an embedded dialog.
 const DEFAULT_ROOTS = {
   books: "/中國移動雲盤/Kim King/04 Boooooks/01 Books 歸檔",
   comics: "/中國移動雲盤/Kim King/11 Comic"
@@ -73,6 +68,22 @@ function isWithinRoot(path,root) {
   if(!base)return false;
   return base==="/"?path.startsWith("/"):path===base||path.startsWith(base+"/");
 }
+function readFolderScanRequestFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("folder_scan") !== "1") return null;
+  const library = params.get("library") === "comics" ? "comics" : "books";
+  const rootPath = normalizePath(params.get("root_path") || "");
+  const targetPath = normalizePath(params.get("target_path") || "");
+  if (!rootPath || !targetPath || targetPath === rootPath || !isWithinRoot(targetPath, rootPath)) return null;
+  return {
+    library,
+    rootPath,
+    targetPath,
+    folderTitle: String(params.get("folder_title") || "資料夾").slice(0, 160),
+    mode: params.get("mode") === "rescan" ? "rescan" : "incremental"
+  };
+}
+state.pendingFolderScanRequest = readFolderScanRequestFromUrl();
 function fileKind(item) {
   const ext=String(item.name||"").split(".").pop().toLowerCase();
   return ext==="epub"?"EPUB":ext==="cbz"?"CBZ":"";
@@ -1328,19 +1339,26 @@ async function runLibraryScan(library,options={}) {
   try {
     if(!state.authenticated)throw new Error("尚未通過 Cloudflare Access，無法開始資料夾掃描。");
     if(!isActiveSourceReady())throw new Error("目前 OpenList 來源尚未完成連線設定。請先保存來源設定，再重新執行。");
-    if(continueFullRescan&&folderScoped) {
-      const accepted=window.confirm(
-        "即將清空「"+targetPath+"」及其子資料夾的舊 D1 書庫索引，再重新掃描這個資料夾。\\n\\n"+
-        "只清除這個範圍的書目／目錄／封面索引；不會刪除 Alist／OpenList 原始檔，也不會刪除閱讀進度、閱讀統計、筆記、書籤或 R2 封面物件。確定繼續？"
-      );
-      if(!accepted)return {ok:false,cancelled:true};
+    if(continueFullRescan) {
+      if(folderScoped) {
+        const accepted=window.confirm(
+          "即將清理「"+targetPath+"」及其子資料夾的 D1 書目索引、掃描游標，以及不再被其他書目引用的 R2 封面，再重新掃描。\\n\\n"+
+          "不會刪除 Alist／OpenList 原始檔、閱讀進度、閱讀統計、閱讀外觀、筆記、高亮或書籤。其他資料夾仍在使用的共用封面會保留。確定繼續？"
+        );
+        if(!accepted)return {ok:false,cancelled:true};
+      }
       await saveRootSelections();
       const response=await fetch("/api/cloud/index/reset",{
         method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({provider:state.activeProvider,library,rootPath,targetPath})
       });
-      const cleared=await readJsonResponse(response,"清空指定資料夾的舊索引失敗；尚未開始重掃。");
-      appendIndexLog("指定資料夾舊索引已清空："+Number(cleared.deletedIndexRows||0)+" 筆；掃描游標重置。","warning");
+      const cleared=await readJsonResponse(response,"清理 D1 索引與 R2 孤兒封面失敗；尚未開始重掃。");
+      appendIndexLog(
+        "重掃前清理完成：D1 索引 "+Number(cleared.deletedIndexRows||0)+" 筆；掃描狀態 "+
+        Number(cleared.deletedScanStateRows||0)+" 筆；R2 孤兒封面 "+Number(cleared.deletedCoverObjects||0)+
+        " 個；因其他書目仍在使用而保留共用封面 "+Number(cleared.preservedSharedCoverObjects||0)+" 個。",
+        "warning"
+      );
     }
     do {
       result=await runIndexScan(library,true,{...options,targetPath,forceRescan:firstPass&&continueFullRescan});
@@ -1356,15 +1374,6 @@ async function runLibraryScan(library,options={}) {
     setIndexProgress(message,true);
     return {ok:false,error:message};
   } finally {
-    if(folderScoped&&result?.ok&&result.completed) {
-      try {
-        window.parent.postMessage({
-          type:"frame-reader-cloud-manager-folder-scan-complete",
-          library,
-          targetPath
-        },location.origin);
-      } catch(_) {}
-    }
     state.scanAllRunning=false;
     state.scanTargetPath=null;
     state.scanTargetLibrary=null;
@@ -1471,7 +1480,7 @@ function pauseIndexScan(reason="manual") {
   if(button)button.disabled=true;
   setIndexProgress(reason==="manual"
     ?"已要求暫停目錄掃描；目前目錄頁保存後，會繼續處理已寫入 D1 的封面佇列。"
-    :"已關閉掃描視窗；目前工作完成後會保存 D1 游標，剩餘封面保留在佇列。下次開啟後按「掃描／續掃」繼續。");
+    :"已離開掃描頁面；目前工作完成後會保存 D1 游標，剩餘封面保留在佇列。下次開啟後按「掃描／續掃」繼續。");
 }
 
 async function checkSession() {
@@ -1542,7 +1551,7 @@ async function checkSession() {
       readRootSelections(selectedProvider);
       clearListing();
       await renderAllScanSummaries();
-      if(!isManagerEmbed||embeddedManagerVisible)openCloudSettings(selectedLibrary);
+      openCloudSettings(selectedLibrary);
       if(isActiveSourceReady()) {
         state.currentPath=getActiveRoot();
         setSourceStatus(
@@ -1798,10 +1807,6 @@ document.querySelectorAll("[data-cloud-manager-tab]").forEach(button=>{
 function openCloudSettings(targetLibrary=state.activeLibrary) {
   selectCloudManagerTab("connection");
   if(!settingsDialog)return;
-  if(!settingsDialog.open) {
-    if(typeof settingsDialog.showModal==="function")settingsDialog.showModal();
-    else settingsDialog.setAttribute("open","");
-  }
   if(["books","comics"].includes(targetLibrary)) {
     state.activeLibrary=targetLibrary;
     $("cloud-library-type").value=targetLibrary;
@@ -1811,52 +1816,20 @@ function openCloudSettings(targetLibrary=state.activeLibrary) {
   readRootSelections(state.activeProvider);
   $("cloud-provider").value=state.activeProvider;
   void renderAllScanSummaries(state.activeProvider,state.selectedRoots);
+  settingsDialog.scrollIntoView({behavior:"smooth",block:"start"});
 }
-if(isManagerEmbed) {
-  window.addEventListener("message",event=>{
-    if(event.origin!==location.origin||event.source!==window.parent||!event.data)return;
-    if(event.data.type==="frame-reader-cloud-manager-open") {
-      embeddedManagerVisible=true;
-      if(state.authenticated)openCloudSettings();
-    } else if(event.data.type==="frame-reader-cloud-manager-scan-folder") {
-      const request=event.data.request||{};
-      state.pendingFolderScanRequest={
-        library:request.library==="comics"?"comics":"books",
-        rootPath:String(request.rootPath||""),
-        targetPath:String(request.targetPath||""),
-        mode:request.mode==="rescan"?"rescan":"incremental"
-      };
-      if(state.authenticated)void startPendingFolderScan();
-    } else if(event.data.type==="frame-reader-cloud-manager-close") {
-      embeddedManagerVisible=false;
-      if(state.scanRunning||state.scanAllRunning)pauseIndexScan("close");
-      if(settingsDialog?.open)settingsDialog.close();
-    }
-  });
-}
-$("cloud-settings-open")?.addEventListener("click",openCloudSettings);
-$("cloud-settings-close")?.addEventListener("click",()=>{
-  if(state.scanRunning||state.scanAllRunning)pauseIndexScan("close");
-  if(settingsDialog?.open)settingsDialog.close();
-  state.editProvider=state.activeProvider;
-  readRootSelections(state.activeProvider);
-});
-settingsDialog?.addEventListener("close",()=>{
-  if(state.scanRunning||state.scanAllRunning)pauseIndexScan("close");
-  state.editProvider=state.activeProvider;
-  readRootSelections(state.activeProvider);
-});
+$("cloud-settings-open")?.addEventListener("click",()=>openCloudSettings());
 window.addEventListener("pagehide",()=>{
   if(state.scanRunning||state.scanAllRunning)pauseIndexScan("close");
 });
 $("cloud-scan-books").addEventListener("click",()=>runLibraryScan("books"));
 $("cloud-scan-comics").addEventListener("click",()=>runLibraryScan("comics"));
 $("cloud-scan-books-full").addEventListener("click",()=>{
-  if(window.confirm("將完整重掃電子書根目錄：重新遍歷所有資料夾與 EPUB，更新 D1 書目及封面，完成後清理已不存在的索引。原始檔案與閱讀標註不會被修改。確定開始？"))
+  if(window.confirm("將先清理電子書根目錄的 D1 書目索引、掃描游標及不再被其他書目引用的 R2 封面，再完整重建索引與封面。原始書檔及個人閱讀資料不會被刪除。確定開始？"))
     void runLibraryScan("books",{forceRescan:true});
 });
 $("cloud-scan-comics-full").addEventListener("click",()=>{
-  if(window.confirm("將完整重掃漫畫根目錄：重新遍歷所有資料夾與 EPUB／CBZ，更新 D1 書目及封面，完成後清理已不存在的索引。原始檔案與閱讀標註不會被修改。確定開始？"))
+  if(window.confirm("將先清理漫畫根目錄的 D1 書目索引、掃描游標及不再被其他書目引用的 R2 封面，再完整重建索引與封面。原始書檔及個人閱讀資料不會被刪除。確定開始？"))
     void runLibraryScan("comics",{forceRescan:true});
 });
 $("cloud-scan-all").addEventListener("click",runAllIndexScans);
