@@ -181,21 +181,27 @@
     return readerLayoutRefreshPromise;
   }
 
-  async function turnReaderPage(direction) {
-    if (!view) return;
+  // Foliate ignores navigation requests while its paginator is locked.
+  // Queue UI-originated turns and await each transition so rapid taps are not lost.
+  var readerPageTurnQueue = Promise.resolve();
+
+  function turnReaderPage(direction) {
+    if (!view) return Promise.resolve();
     var activeView = view;
-    try {
+    var step = direction < 0 ? -1 : 1;
+    var task = readerPageTurnQueue.catch(function () {}).then(async function () {
+      if (!activeView || view !== activeView) return;
       // If the user pages during a fullscreen transition, wait for the
       // final paginator measurement instead of advancing by a stale width.
       if (readerLayoutRefreshPromise) await readerLayoutRefreshPromise;
-      if (!view || view !== activeView) return;
-      var result = direction < 0 ? view.prev() : view.next();
-      if (result && typeof result.catch === 'function') {
-        result.catch(function (error) { console.error('FRAME Reader page tap failed:', error); });
-      }
-    } catch (error) {
-      console.error('FRAME Reader page tap failed:', error);
-    }
+      if (!activeView || view !== activeView) return;
+      if (step < 0) await activeView.prev();
+      else await activeView.next();
+    });
+    readerPageTurnQueue = task.catch(function (error) {
+      console.error('FRAME Reader page turn failed:', error);
+    });
+    return readerPageTurnQueue;
   }
 
   function epubTypeTokens(node) {
@@ -1751,7 +1757,7 @@
     var zip = null;
     if (isCbz) {
       setText('reader-status', '正在載入漫畫封裝與圖片目錄……');
-      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r9');
+      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r10');
     } else if (isAndroidNativeShell) {
       // JSZip.loadAsync reads the entire archive into a large in-memory buffer.
       // Android uses Foliate's BlobReader-backed ZIP loader instead: it reads
@@ -1762,7 +1768,7 @@
         : (archiveSize ? Math.ceil(archiveSize / 1024) + ' KB' : '大小未知');
       setText('reader-status', '正在讀取 EPUB ZIP 目錄索引（' + archiveSizeLabel + '）……');
       setText('engine-status', 'Android · Foliate 分段 ZIP 讀取');
-      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r9');
+      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r10');
       setText('reader-status', '正在解析 EPUB 元資料與章節目錄……');
       var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       parsedBook = await foliateViewModule.makeBook(source);
@@ -2338,7 +2344,7 @@
   }
 
   setText('engine-status', featureSummary());
-  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r9').then(async function () {
+  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r10').then(async function () {
     setText('engine-status', featureSummary() + ' · Foliate ready');
     var params = new URLSearchParams(window.location.search);
     var bookId = params.get('book');
