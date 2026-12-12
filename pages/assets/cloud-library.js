@@ -46,6 +46,9 @@ const state = {
   scanPauseReason:"",
   scanState:null,
   scanLogEntries:[],
+  scanTargetPath:null,
+  scanTargetLibrary:null,
+  pendingFolderScanRequest:null,
 };
 
 function formatBytes(bytes) {
@@ -293,12 +296,10 @@ async function readJsonResponse(response, fallback) {
   }
   return data;
 }
-function indexScope(library=state.activeLibrary,provider=state.activeProvider) {
-  return {
-    provider,
-    library,
-    rootPath: getActiveRoot(library)
-  };
+function indexScope(library=state.activeLibrary,provider=state.activeProvider,targetPath=null) {
+  const rootPath=getActiveRoot(library);
+  const selectedTarget=targetPath || (state.scanTargetLibrary===library ? state.scanTargetPath : null) || rootPath;
+  return { provider, library, rootPath, targetPath:normalizePath(selectedTarget)||rootPath };
 }
 function setIndexProgress(message, isError=false) {
   const node = $("cloud-index-progress");
@@ -358,6 +359,7 @@ function renderLibraryScanSummary(library,scanState,rootPath) {
   if(status)status.textContent=complete?"索引完成":"可續掃";
   const lines=[
     "掃描根目錄："+String(scanState.rootPath||rootPath||"/"),
+    "掃描範圍："+String(scanState.targetPath||scanState.rootPath||rootPath||"/"),
     "掃描模式："+String(scanState.scanMode||"完整遞迴掃描"),
     "已檢查："+Number(scanState.scannedCount||0)+" 個目錄項目",
     "已寫入／更新："+Number(scanState.indexedCount||0)+" 筆",
@@ -397,7 +399,8 @@ async function scanStateRequest(method="GET", scanState=null, scopeOverride=null
   const url = new URLSearchParams({
     provider: scope.provider,
     library: scope.library,
-    root_path: scope.rootPath
+    root_path: scope.rootPath,
+    target_path: scope.targetPath || scope.rootPath
   });
   const response = await fetch("/api/cloud/index/state" + (method === "GET" ? "?" + url.toString() : ""), {
     method,
@@ -407,6 +410,7 @@ async function scanStateRequest(method="GET", scanState=null, scopeOverride=null
       provider: scope.provider,
       library: scope.library,
       rootPath: scope.rootPath,
+      targetPath: scope.targetPath || scope.rootPath,
       state: scanState
     }) : undefined
   });
@@ -419,7 +423,7 @@ async function saveIndexScanState(scanState,scopeOverride=null) {
   scanState.updatedAt = new Date().toISOString();
   await scanStateRequest("POST",scanState,scopeOverride);
 }
-function newIndexScanState(rootPath, provider, library) {
+function newIndexScanState(rootPath, provider, library, targetPath=rootPath) {
   const scanId = typeof crypto.randomUUID === "function"
     ? crypto.randomUUID().replace(/-/g, "")
     : "scan_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2,12);
@@ -428,11 +432,12 @@ function newIndexScanState(rootPath, provider, library) {
     provider,
     library,
     rootPath,
+    targetPath,
     scanId,
-    pendingFolders: [rootPath],
+    pendingFolders: [targetPath],
     currentFolder: null,
     page: 1,
-    seenFolders: [rootPath],
+    seenFolders: [targetPath],
     scannedCount: 0,
     indexedCount: 0,
     skippedCount: 0,
@@ -454,6 +459,7 @@ function newIndexScanState(rootPath, provider, library) {
 function indexScanProgressText(scanState,batch,finished=false) {
   const lines=[
     "掃描根目錄："+scanState.rootPath,
+    "掃描範圍："+String(scanState.targetPath||scanState.rootPath),
     "掃描來源／分類："+PROVIDER_LABELS[scanState.provider]+" · "+LIBRARY_LABELS[scanState.library],
     "掃描模式：完整遞迴掃描（每頁同步 D1；不下載原始 EPUB／CBZ）",
     "已檢查目錄項目："+Number(scanState.scannedCount||0),
@@ -884,7 +890,8 @@ async function uploadCover(scope,item,hash,cover) {
 }
 async function fetchPendingCovers(scope,limit=12) {
   const query=new URLSearchParams({
-    provider:scope.provider,library:scope.library,root_path:scope.rootPath,limit:String(limit)
+    provider:scope.provider,library:scope.library,root_path:scope.rootPath,
+    target_path:scope.targetPath||scope.rootPath,limit:String(limit)
   });
   const response=await fetch("/api/cloud/covers?"+query.toString(),{credentials:"same-origin"});
   return readJsonResponse(response,"讀取封面索引佇列失敗。");
@@ -893,7 +900,7 @@ async function retryFailedCovers(scope) {
   const response=await fetch("/api/cloud/covers",{
     method:"POST",credentials:"same-origin",
     headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({action:"retry-errors",provider:scope.provider,library:scope.library,rootPath:scope.rootPath})
+    body:JSON.stringify({action:"retry-errors",provider:scope.provider,library:scope.library,rootPath:scope.rootPath,targetPath:scope.targetPath||scope.rootPath})
   });
   const data=await readJsonResponse(response,"重設失敗封面佇列失敗。");
   return Number(data.retried||0);
@@ -1003,18 +1010,34 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
     scanState=await loadIndexScanState(scope);
     appendIndexLog("D1 掃描進度讀取完成："+(scanState?"找到既有進度":"尚無進度"),scanState?"success":"info");
 
+    const stateMatches = !!scanState &&
+      scanState.rootPath === scope.rootPath &&
+      normalizePath(scanState.targetPath || scanState.rootPath) === scope.targetPath &&
+      scanState.provider === scope.provider && scanState.library === scope.library &&
+      scanState.version === 1;
+
     if(options.forceRescan===true) {
-      scanState=newIndexScanState(scope.rootPath,scope.provider,scope.library);
-      scanState.scanMode="完整重掃";
+      scanState=newIndexScanState(scope.rootPath,scope.provider,scope.library,scope.targetPath);
+      scanState.scanMode=scope.targetPath===scope.rootPath?"完整重掃":"資料夾清空重掃";
       scanState.pausedByUser=false;
       scanState.resumeOnNextOpen=false;
       await saveIndexScanState(scanState,scope);
-      appendIndexLog("已啟用完整重掃：從根目錄重新建立游標，完成後清理不存在的索引。","warning");
-    } else if(scanState&&scanState.rootPath===scope.rootPath&&scanState.provider===scope.provider&&
-       scanState.library===scope.library&&scanState.version===1&&scanState.completed) {
+      appendIndexLog("已建立"+scanState.scanMode+"游標；範圍："+scope.targetPath+"。","warning");
+    } else if(options.incremental===true && stateMatches && !scanState.completed &&
+      scanState.scanMode==="資料夾增量掃描") {
+      appendIndexLog("找到未完成的資料夾增量掃描，將從上次保存的位置續掃。","warning");
+      scanState.pausedByUser=false;
+      scanState.resumeOnNextOpen=false;
+      await saveIndexScanState(scanState,scope);
+    } else if(options.incremental===true) {
+      scanState=newIndexScanState(scope.rootPath,scope.provider,scope.library,scope.targetPath);
+      scanState.scanMode="資料夾增量掃描";
+      await saveIndexScanState(scanState,scope);
+      appendIndexLog("開始資料夾增量掃描；既有索引保留，只新增／更新本資料夾中找到的項目。","success");
+    } else if(stateMatches && scanState.completed) {
       const existingQueue=await fetchPendingCovers(scope,1);
       if(existingQueue.total) {
-        appendIndexLog("目錄索引已完成；本次只續做尚未完成的封面，不重新遍歷 OpenList。","warning");
+        appendIndexLog("目錄索引已完成；本次只續做目前掃描範圍尚未處理的封面，不重新遍歷 OpenList。","warning");
         scanState.pausedByUser=false;
         scanState.resumeOnNextOpen=false;
         await saveIndexScanState(scanState,scope);
@@ -1027,14 +1050,13 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
         outcome={ok:true,completed:coverResult.remaining===0,paused:!!state.scanPauseRequested,coverOnly:true,coverRemaining:coverResult.remaining};
         return outcome;
       }
-      if(!window.confirm("這個來源與分類的目錄索引已完成，目前沒有待處理封面。重新掃描會再次遍歷整個根目錄，更新新增、變更項目，並在完整結束後清理已不存在的索引。確定開始新一輪嗎？"))
+      if(!window.confirm("這個掃描範圍的索引已完成，目前沒有待處理封面。重新掃描會再次遍歷「"+scope.targetPath+"」，更新新增、變更項目，並在完整結束後清理範圍內已不存在的索引。確定開始新一輪嗎？"))
         return {ok:false,cancelled:true};
-      scanState=newIndexScanState(scope.rootPath,scope.provider,scope.library);
-      scanState.scanMode="完整重掃";
+      scanState=newIndexScanState(scope.rootPath,scope.provider,scope.library,scope.targetPath);
+      scanState.scanMode=scope.targetPath===scope.rootPath?"完整重掃":"完整重掃指定資料夾";
       await saveIndexScanState(scanState,scope);
-      appendIndexLog("建立新一輪完整掃描與 D1 進度記錄。","success");
-    } else if(scanState&&scanState.rootPath===scope.rootPath&&scanState.provider===scope.provider&&
-      scanState.library===scope.library&&scanState.version===1&&!scanState.completed) {
+      appendIndexLog("建立新一輪掃描與 D1 進度記錄。","success");
+    } else if(stateMatches && !scanState.completed) {
       appendIndexLog("找到未完成的掃描進度，將從上次保存的位置續掃。","warning");
       scanState.skippedCount=Number(scanState.skippedCount||0);
       scanState.failedCount=Number(scanState.failedCount||0);
@@ -1045,13 +1067,13 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
       scanState.resumeOnNextOpen=false;
       await saveIndexScanState(scanState,scope);
     } else {
-      if(scope.rootPath==="/"&&!window.confirm(
+      if(scope.targetPath===scope.rootPath && scope.rootPath==="/"&&!window.confirm(
         "目前"+LIBRARY_LABELS[targetLibrary]+"根目錄是「/」，代表會遞迴掃描整個 OpenList 根目錄。\\n\\n建議先填入專門的書籍／漫畫資料夾，以免掃描其他雲端檔案。仍要繼續嗎？"
       ))return {ok:false,cancelled:true};
-      scanState=newIndexScanState(scope.rootPath,scope.provider,scope.library);
-      scanState.scanMode="首次完整掃描";
+      scanState=newIndexScanState(scope.rootPath,scope.provider,scope.library,scope.targetPath);
+      scanState.scanMode=scope.targetPath===scope.rootPath?"首次完整掃描":"指定資料夾掃描";
       await saveIndexScanState(scanState,scope);
-      appendIndexLog("建立首次掃描工作與 D1 進度記錄。","success");
+      appendIndexLog("建立掃描工作與 D1 進度記錄；範圍："+scope.targetPath+"。","success");
     }
 
     // Resume any cover jobs left by an earlier paused batch before traversing
@@ -1187,17 +1209,25 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
     }
 
     if(!scanState.currentFolder&&scanState.pendingFolders.length===0) {
-      appendIndexLog("所有資料夾已掃描，開始清理本根目錄中已不存在的索引項目。");
-      const response=await fetch("/api/cloud/index/complete",{
-        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({provider:scope.provider,library:scope.library,rootPath:scope.rootPath,scanId:scanState.scanId})
-      });
-      const completed=await readJsonResponse(response,"清理過期索引失敗。");
-      scanState.completed=true;
-      scanState.completedAt=new Date().toISOString();
-      scanState.removedCount=Number(completed.removed||0);
-      await saveIndexScanState(scanState,scope);
-      appendIndexLog("索引完成；清理已不存在項目 "+scanState.removedCount+" 筆。","success");
+      if(options.incremental===true) {
+        scanState.completed=true;
+        scanState.completedAt=new Date().toISOString();
+        scanState.removedCount=0;
+        await saveIndexScanState(scanState,scope);
+        appendIndexLog("資料夾增量掃描完成；既有但本次未出現的索引保留，未執行刪除。","success");
+      } else {
+        appendIndexLog("目前掃描範圍已完成，開始清理該範圍中已不存在的索引項目。");
+        const response=await fetch("/api/cloud/index/complete",{
+          method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({provider:scope.provider,library:scope.library,rootPath:scope.rootPath,targetPath:scope.targetPath,scanId:scanState.scanId})
+        });
+        const completed=await readJsonResponse(response,"清理過期索引失敗。");
+        scanState.completed=true;
+        scanState.completedAt=new Date().toISOString();
+        scanState.removedCount=Number(completed.removed||0);
+        await saveIndexScanState(scanState,scope);
+        appendIndexLog("索引完成；本次掃描範圍清理已不存在項目 "+scanState.removedCount+" 筆。","success");
+      }
     }
 
     if(scanState.completed) {
@@ -1276,28 +1306,59 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
   }
 }
 async function runLibraryScan(library,options={}) {
-  if(state.scanAllRunning||state.scanRunning)return;
+  if(state.scanAllRunning||state.scanRunning)return {ok:false,reason:"already_running"};
   const continueFullRescan=options.forceRescan===true;
+  const rootPath=getActiveRoot(library);
+  const targetPath=normalizePath(options.targetPath||rootPath||"");
+  if(!targetPath||!isWithinRoot(targetPath,rootPath)) {
+    setIndexProgress("掃描目標資料夾不在目前"+LIBRARY_LABELS[library]+"根目錄內。",true);
+    return {ok:false,reason:"invalid_target"};
+  }
+  const folderScoped=targetPath!==rootPath;
+  state.scanTargetPath=targetPath;
+  state.scanTargetLibrary=library;
   state.scanAllRunning=true;
   state.scanPauseRequested=false;
   state.scanPauseReason="";
   ["cloud-scan-books","cloud-scan-comics","cloud-scan-all","cloud-retry-covers","cloud-scan-books-full","cloud-scan-comics-full"].forEach(id=>{const button=$(id);if(button)button.disabled=true;});
-  appendIndexLog("========== 開始"+(continueFullRescan?"完整重掃":"掃描／續掃")+"："+LIBRARY_LABELS[library]+" ==========");
+  appendIndexLog("========== 開始"+(options.incremental?"資料夾增量掃描":continueFullRescan?"清空後完整重掃":"掃描／續掃")+"："+LIBRARY_LABELS[library]+" ==========");
+  appendIndexLog("書庫根目錄："+rootPath+"；本次掃描範圍："+targetPath);
   let result={ok:false};
   let firstPass=true;
   try {
-    do {
-      result=await runIndexScan(library,true,{forceRescan:firstPass&&continueFullRescan});
-      firstPass=false;
-      if(!result?.ok||result.paused||result.cancelled||!continueFullRescan)break;
-      if(!result.completed)appendIndexLog("完整重掃本批已保存；自動從 D1 游標接續下一批。","warning");
-    } while(!result.completed);
-    if(result?.ok&&!result.completed&&!result.paused&&!result.cancelled&&!continueFullRescan) {
-      appendIndexLog("本批已結束，D1 游標已保存。再次按「掃描／續掃」即可繼續；開啟網站或管理視窗時不會自動索引。","info");
+    if(!state.authenticated)throw new Error("尚未通過 Cloudflare Access，無法開始資料夾掃描。");
+    if(!isActiveSourceReady())throw new Error("目前 OpenList 來源尚未完成連線設定。請先保存來源設定，再重新執行。");
+    if(continueFullRescan&&folderScoped) {
+      const accepted=window.confirm(
+        "即將清空「"+targetPath+"」及其子資料夾的舊 D1 書庫索引，再重新掃描這個資料夾。\\n\\n"+
+        "只清除這個範圍的書目／目錄／封面索引；不會刪除 Alist／OpenList 原始檔，也不會刪除閱讀進度、閱讀統計、筆記、書籤或 R2 封面物件。確定繼續？"
+      );
+      if(!accepted)return {ok:false,cancelled:true};
+      await saveRootSelections();
+      const response=await fetch("/api/cloud/index/reset",{
+        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({provider:state.activeProvider,library,rootPath,targetPath})
+      });
+      const cleared=await readJsonResponse(response,"清空指定資料夾的舊索引失敗；尚未開始重掃。");
+      appendIndexLog("指定資料夾舊索引已清空："+Number(cleared.deletedIndexRows||0)+" 筆；掃描游標重置。","warning");
     }
+    do {
+      result=await runIndexScan(library,true,{...options,targetPath,forceRescan:firstPass&&continueFullRescan});
+      firstPass=false;
+      if(!result?.ok||result.paused||result.cancelled||(!continueFullRescan&&!options.incremental))break;
+      if(!result.completed)appendIndexLog("本批掃描已保存；自動從目前資料夾的 D1 游標接續下一批。","warning");
+    } while(!result.completed);
+    if(result?.ok&&result.completed)appendIndexLog("========== "+LIBRARY_LABELS[library]+"／"+targetPath+" 掃描完成 ==========","success");
     return result;
+  } catch(error) {
+    const message=String(error?.message||error);
+    appendIndexLog("資料夾掃描未完成："+message,"error");
+    setIndexProgress(message,true);
+    return {ok:false,error:message};
   } finally {
     state.scanAllRunning=false;
+    state.scanTargetPath=null;
+    state.scanTargetLibrary=null;
     ["cloud-scan-books","cloud-scan-comics","cloud-scan-all","cloud-retry-covers","cloud-scan-books-full","cloud-scan-comics-full"].forEach(id=>{const button=$(id);if(button)button.disabled=false;});
     ["cloud-provider","cloud-library-type","cloud-books-root","cloud-comics-root","cloud-save-roots","cloud-save-source","cloud-test-source"].forEach(id=>{const control=$(id);if(control)control.disabled=false;});
   }
@@ -1361,6 +1422,32 @@ async function retryCurrentLibraryCovers() {
     if(button)button.disabled=state.scanRunning||state.scanAllRunning;
   }
 }
+async function startPendingFolderScan() {
+  const request=state.pendingFolderScanRequest;
+  if(!request||!state.authenticated||state.scanRunning||state.scanAllRunning)return;
+  const library=request.library==="comics"?"comics":"books";
+  const rootPath=normalizePath(getActiveRoot(library)||"");
+  const expectedRoot=normalizePath(request.rootPath||"");
+  const targetPath=normalizePath(request.targetPath||"");
+  if(!rootPath||!expectedRoot||expectedRoot!==rootPath||!targetPath||targetPath===rootPath||!isWithinRoot(targetPath,rootPath)) {
+    state.pendingFolderScanRequest=null;
+    setSourceStatus("資料夾掃描已取消：書庫根目錄已變更，或目標資料夾不在目前根目錄內。",true);
+    return;
+  }
+  if(!isActiveSourceReady()) {
+    openCloudSettings(library);
+    setSourceStatus("請先完成目前 "+PROVIDER_LABELS[state.activeProvider]+" 的連線設定，再繼續掃描「"+targetPath+"」。",true);
+    return;
+  }
+  state.pendingFolderScanRequest=null;
+  state.activeLibrary=library;
+  $("cloud-library-type").value=library;
+  try { await saveRemotePreference("activeLibrary",library); }
+  catch(error) { setSourceStatus("保存目前書庫分類失敗："+(error.message||error),true); return; }
+  const options=request.mode==="rescan"?{targetPath,forceRescan:true}:{targetPath,incremental:true};
+  await runLibraryScan(library,options);
+}
+
 function pauseIndexScan(reason="manual") {
   if(!state.scanRunning&&!state.scanAllRunning)return;
   // Closing the manager is stronger than a prior manual directory pause:
@@ -1462,6 +1549,7 @@ async function checkSession() {
           true
         );
       }
+      if(state.pendingFolderScanRequest)await startPendingFolderScan();
     } else {
       $("cloud-login-panel").hidden=false;
       $("cloud-browser").hidden=true;
@@ -1721,6 +1809,15 @@ if(isManagerEmbed) {
     if(event.data.type==="frame-reader-cloud-manager-open") {
       embeddedManagerVisible=true;
       if(state.authenticated)openCloudSettings();
+    } else if(event.data.type==="frame-reader-cloud-manager-scan-folder") {
+      const request=event.data.request||{};
+      state.pendingFolderScanRequest={
+        library:request.library==="comics"?"comics":"books",
+        rootPath:String(request.rootPath||""),
+        targetPath:String(request.targetPath||""),
+        mode:request.mode==="rescan"?"rescan":"incremental"
+      };
+      if(state.authenticated)void startPendingFolderScan();
     } else if(event.data.type==="frame-reader-cloud-manager-close") {
       embeddedManagerVisible=false;
       if(state.scanRunning||state.scanAllRunning)pauseIndexScan("close");
@@ -1819,6 +1916,7 @@ $("cloud-save-source").addEventListener("click", async () => {
       state.currentPath = getActiveRoot();
       await renderAllScanSummaries(provider, state.selectedRoots);
       await loadDirectory(state.currentPath, 1);
+      if(state.pendingFolderScanRequest)await startPendingFolderScan();
     }
   } catch (error) { setSourceStatus(error.message || String(error), true); }
 });
