@@ -5,7 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
-const CACHE_VERSION = "20261212-reader-polish-r7";
+const CACHE_VERSION = "20261212-reader-polish-r8";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -27,8 +27,8 @@ const CORE_ASSETS = [
   "/assets/site.css?v=20261116-cloud-manager-r1",
   "/assets/cloud-manager-overlay.css?v=20261116-manager-type-r2",
   "/assets/cloud-library.css?v=20261118-cloud-reset-r1",
-  "/assets/epub-lab.css?v=20261212-reader-polish-r6",
-  "/assets/flutter-reader-parity.css?v=20261212-r27-tablet-layout",
+  "/assets/epub-lab.css?v=20261212-reader-polish-r7",
+  "/assets/flutter-reader-parity.css?v=20261212-r28-device-width-tablet",
   "/assets/reading-stats.css",
   "/assets/cloud-manager-overlay.js?v=20261116-cloud-manager-r1",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
@@ -37,7 +37,7 @@ const CORE_ASSETS = [
   "/assets/reading-stats.js?v=20261118-preference-cache-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",
-  "/assets/epub-lab-comics-20261112.js?v=20261212-reader-recovery-r15",
+  "/assets/epub-lab-comics-20261112.js?v=20261212-reader-recovery-r16",
   "/assets/library-store.js?v=20261118-preference-metadata-fix-r1",
   "/assets/reading-tracker.js?v=20261212-offline-outbox-r1",
   "/assets/cloud-book-source.js?v=20261212-local-session-r2",
