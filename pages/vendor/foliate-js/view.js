@@ -269,7 +269,7 @@ export class View extends HTMLElement {
             await import('./fixed-layout.js?v=20261212-reader-recovery-r11')
             this.renderer = document.createElement('foliate-fxl')
         } else {
-            await import('./paginator.js?v=20261212-reader-recovery-r11')
+            await import('./paginator.js?v=20261212-reader-recovery-r12')
             this.renderer = document.createElement('foliate-paginator')
         }
         this.renderer.setAttribute('exportparts', 'head,foot,filter')
@@ -341,6 +341,15 @@ export class View extends HTMLElement {
         return this.dispatchEvent(new CustomEvent(name, { detail, cancelable }))
     }
     #onRelocate({ reason, range, index, fraction, size }) {
+        const sections = this.book?.sections
+        if (!Array.isArray(sections) || !Number.isInteger(index) || !sections[index]) {
+            // A hidden candidate iframe can dispatch a scroll event while its
+            // section is still being staged. It has no committed reading CFI.
+            console.warn('[Foliate] Ignoring relocation without a valid section:', {
+                index, sectionCount: sections?.length, reason,
+            })
+            return
+        }
         const progress = this.#sectionProgress?.getProgress(index, fraction, size) ?? {}
         const tocItem = this.#tocProgress?.getProgress(index, range)
         const pageItem = this.#pageProgress?.getProgress(index, range)
@@ -443,7 +452,11 @@ export class View extends HTMLElement {
         }
     }
     getCFI(index, range) {
-        const baseCFI = this.book.sections[index].cfi ?? CFI.fake.fromIndex(index)
+        const section = Number.isInteger(index) ? this.book?.sections?.[index] : null
+        if (!section) {
+            throw new RangeError('[Foliate] Cannot create CFI for invalid section index: ' + index)
+        }
+        const baseCFI = section.cfi ?? CFI.fake.fromIndex(index)
         if (!range) return baseCFI
         return CFI.joinIndir(baseCFI, CFI.fromRange(range))
     }
