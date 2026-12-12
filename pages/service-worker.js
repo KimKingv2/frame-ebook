@@ -5,7 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
-const CACHE_VERSION = "20261212-reader-polish-r14";
+const CACHE_VERSION = "20261212-epub2-fixed-layout-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -46,7 +46,7 @@ const CORE_ASSETS = [
   "/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13",
   "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r12",
   "/vendor/foliate-js/overlayer.js",
-  "/vendor/foliate-js/epub.js",
+  "/vendor/foliate-js/epub.js?v=20261212-epub2-fixed-layout-r1",
   "/vendor/foliate-js/epubcfi.js",
   "/vendor/foliate-js/progress.js",
   "/vendor/foliate-js/text-walker.js",
