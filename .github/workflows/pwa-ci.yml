@@ -10,6 +10,8 @@ on:
       - "pages/assets/cloud-book-source.js"
       - "pages/assets/local-openlist.js"
       - "pages/assets/epub-compat.js"
+      - "pages/assets/epub-lab-bootstrap.js"
+      - "pages/mac/sync-bootstrap.js"
       - "pages/assets/cloud-library.js"
       - "android/app/build.gradle.kts"
       - "android/app/src/main/java/com/kimkingv2/frameebook/EncryptedLocalOpenListStore.java"
@@ -36,6 +38,8 @@ on:
       - "pages/assets/cloud-book-source.js"
       - "pages/assets/local-openlist.js"
       - "pages/assets/epub-compat.js"
+      - "pages/assets/epub-lab-bootstrap.js"
+      - "pages/mac/sync-bootstrap.js"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/res/xml/network_security_config.xml"
       - "android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java"
@@ -73,6 +77,8 @@ jobs:
           node --check pages/service-worker.js
           node --check pages/assets/pwa-register.js
           node --check pages/assets/epub-compat.js
+          node --check pages/assets/epub-lab-bootstrap.js
+          node --input-type=module --check < pages/mac/sync-bootstrap.js
           node --input-type=module --check < pages/assets/cloud-book-source.js
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/local-openlist.js
@@ -106,6 +112,10 @@ jobs:
           const register = fs.readFileSync("pages/assets/pwa-register.js", "utf8");
           const source = fs.readFileSync("pages/assets/cloud-book-source.js", "utf8");
           const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
+          const readerHtml = fs.readFileSync("pages/epub-lab/index.html", "utf8");
+          const readerBootstrap = fs.readFileSync("pages/assets/epub-lab-bootstrap.js", "utf8");
+          const macSyncBootstrap = fs.readFileSync("pages/mac/sync-bootstrap.js", "utf8");
+          const headers = fs.readFileSync("pages/_headers", "utf8");
           const comicBook = fs.readFileSync("pages/vendor/foliate-js/comic-book.js", "utf8");
           const fixedLayout = fs.readFileSync("pages/vendor/foliate-js/fixed-layout.js", "utf8");
           const paginator = fs.readFileSync("pages/vendor/foliate-js/paginator.js", "utf8");
@@ -128,6 +138,12 @@ jobs:
           assert.match(register, /window\.FRAME_LOCAL_APP/, "native Tauri runtime must skip registration");
           assert.ok(register.includes("FRAMEReaderAndroid/1"), "native Android shell must skip PWA registration");
           assert.ok(worker.includes("FRAMEReaderAndroid/1"), "PWA worker must bypass native Android shell");
+          assert.ok(readerHtml.includes("/assets/epub-lab-bootstrap.js?v=20261212-csp-r1") && readerHtml.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "Reader loads its same-origin CSP-safe external bootstraps");
+          assert.ok(!/<script\b(?![^>]*\bsrc\s*=)[^>]*>[\s\S]*?<\/script>/i.test(readerHtml), "Reading Room must not contain inline script blocks under strict CSP");
+          assert.ok(readerBootstrap.includes("window.FRAME_LOCAL_APP = Boolean(") && readerBootstrap.includes("reader-sidebar-refresh"), "external Reader bootstrap preserves native detection and sidebar refresh");
+          assert.ok(macSyncBootstrap.includes("startMacSync") && macSyncBootstrap.includes("FRAME_LOCAL_APP"), "macOS sync bootstrap remains a same-origin ES module");
+          assert.ok(/script-src 'self' 'wasm-unsafe-eval'/.test(headers) && !/script-src[^;\r\n]*unsafe-inline/.test(headers), "strict script-src remains enabled without unsafe-inline");
+          assert.ok(worker.includes("20261212-csp-r1") && worker.includes("/assets/epub-lab-bootstrap.js?v=20261212-csp-r1") && worker.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "PWA cache includes versioned CSP-safe bootstraps");
           assert.ok(source.includes("FRAMEReaderAndroid/1"), "Reader source loader must detect Android shell");
           assert.ok(source.includes('"native-302"'), "native 302 delivery mode");
           assert.ok(source.includes('"cloudflare-proxy"'), "Cloudflare proxy fallback mode");
@@ -146,15 +162,15 @@ jobs:
           assert.ok(credentialStore.includes("AndroidKeyStore") && credentialStore.includes("AES/GCM/NoPadding"), "Local OpenList credentials use Android Keystore AES-GCM encryption");
           assert.ok(credentialStore.includes("setRandomizedEncryptionRequired(true)"), "secure credential encryption uses randomized IVs");
           assert.ok(androidBuild.includes('androidx.webkit:webkit:1.18.0'), "Android WebKit message listener dependency");
-          assert.ok(androidBuild.includes("versionCode = 8") && androidBuild.includes('versionName = "0.2.6"'), "Android shell version 0.2.6");
-          assert.ok(androidBuild.includes('applicationIdSuffix = ".preview4"'), "Android Preview installs side by side with Preview 3");
-          assert.ok(fs.readFileSync("android/app/src/debug/res/values/strings.xml", "utf8").includes("FRAME Reader 0.2.6 Preview 4"), "Android Preview has a distinct launcher label");
+          assert.ok(androidBuild.includes("versionCode = 9") && androidBuild.includes('versionName = "0.2.7"'), "Android shell version 0.2.6");
+          assert.ok(androidBuild.includes('applicationIdSuffix = ".preview5"'), "Android Preview installs side by side with Preview 3");
+          assert.ok(fs.readFileSync("android/app/src/debug/res/values/strings.xml", "utf8").includes("FRAME Reader 0.2.7 Preview 5"), "Android Preview has a distinct launcher label");
           assert.ok(activity.includes("isCloudflareAccessUrl") && activity.includes("updatePageChromeMode(url)") && activity.includes("toolbarView.setVisibility(visibility)") && activity.includes("statusView.setVisibility(visibility)"), "Cloudflare Access authentication gets the full available WebView viewport");
           assert.ok(activity.includes("root = new FrameLayout(this)") && activity.includes("root.addView(chrome, new FrameLayout.LayoutParams(") && activity.includes("topInset = accessAuthMode ? 0 : dp(84)"), "Android Reader uses an Audio-style full-screen WebView with Access chrome overlay");
           assert.ok(activity.includes("setAcceptThirdPartyCookies(webView, true)") && activity.includes("CookieManager.getInstance().flush()"), "Android Access uses the Audio cookie policy and persists cookies");
           assert.ok(!activity.includes("setUseWideViewPort(true)") && !activity.includes("setLoadWithOverviewMode(false)"), "Android WebView uses page viewport metadata without forced scaling");
           assert.ok(activity.includes("onConsoleMessage(ConsoleMessage message)"), "Android WebView surfaces JavaScript errors in the native status line");
-          assert.ok(activity.includes("revealAccessSubmitControl(view)") && activity.includes("action.scrollIntoView"), "Cloudflare Access primary action is scrolled into the mobile viewport");
+          assert.ok(activity.includes("revealAccessSubmitControl(view)") && activity.includes("new MutationObserver") && activity.includes("node.scrollTop") && activity.includes("action.scrollIntoView"), "Cloudflare Access primary action is scrolled into the mobile viewport");
           assert.ok(activity.includes("Build.VERSION.SDK_INT >= 35") && activity.includes("WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()") && activity.includes("view.setPadding(safe.left, safe.top, safe.right, safe.bottom)") && activity.includes("view.setPadding(0, 0, 0, 0)"), "Android 15 applies system insets once and older Android avoids double insets");
           assert.ok(activity.includes("shouldKeepNavigationInWebView") && activity.includes('"blob".equals(scheme)') && activity.includes('"about".equals(scheme)'), "Foliate Blob iframe navigations remain inside WebView");
           assert.ok(localOpenList.includes("restoreLocalOpenListSession") && localOpenList.includes('nativeRequest("save"') && localOpenList.includes('nativeRequest("clear"'), "Local OpenList native credential lifecycle");
