@@ -5,7 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
-const CACHE_VERSION = "20261212-reader-recovery-r9";
+const CACHE_VERSION = "20261212-csp-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -20,6 +20,8 @@ const APP_ROUTES = [
 
 const CORE_ASSETS = [
   "/assets/pwa-register.js?v=20261211-pwa-r2",
+  "/assets/epub-lab-bootstrap.js?v=20261212-csp-r1",
+  "/mac/sync-bootstrap.js?v=20261212-csp-r1",
   "/assets/site.css?v=20261116-fan-stack-r6",
   "/assets/site.css?v=20261116-cloud-only-r3",
   "/assets/site.css?v=20261116-cloud-manager-r1",
