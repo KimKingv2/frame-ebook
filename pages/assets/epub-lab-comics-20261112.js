@@ -1745,7 +1745,8 @@
     setText('engine-status', '正在初始化 Foliate 排版器');
     await view.open(isCbz ? source : parsedBook);
     parsedBook = view.book;
-    setText('reader-status', '正在載入閱讀位置、目錄與標註……');
+    setText('reader-status', 'Foliate 已建立，正在準備閱讀資料與章節目錄……');
+    setText('engine-status', featureSummary() + ' · Foliate 核心已就緒');
     if (!isCbz && window.FRAME_LOCAL_APP) {
       void saveMacEpubCover(zip, bookId, initialRecord);
     }
@@ -1801,24 +1802,9 @@
     var libraryRecord = initialRecord || await libraryStore.getBook(currentBookId);
     if (!libraryRecord) throw new Error('無法讀取這本書的雲端索引與閱讀資料，請返回書架重新開啟。');
     loadAppearance(libraryRecord.appearance || {});
-    var annotationLoadWarning = '';
-    try {
-      activeAnnotations = await libraryStore.listAnnotations(currentBookId);
-      activeAnnotations.forEach(function (annotation) {
-        if (annotation.type === 'bookmark' && /^frame-fixed:\d+$/.test(annotation.cfi)) {
-          annotation.sectionIndex = Number(annotation.cfi.split(':')[1]);
-        } else {
-          var navigation = view.resolveNavigation(annotation.cfi);
-          annotation.sectionIndex = navigation && navigation.index;
-        }
-      });
-    } catch (annotationError) {
-      // A temporary annotation API/D1 issue must never prevent the book itself
-      // from opening. The user can retry from the annotations panel afterward.
-      activeAnnotations = [];
-      annotationLoadWarning = '（標註暫時無法讀取，可在「筆記與標註」中重新整理）';
-      console.warn('FRAME Reader could not restore annotations:', annotationError);
-    }
+    // The first page and saved reading position must not wait for the D1
+    // annotations endpoint. Load annotations after the reader becomes usable.
+    activeAnnotations = [];
     renderAnnotationList();
     renderBookmarkList();
     var savedProgress = libraryRecord.progress || {};
@@ -1836,7 +1822,11 @@
     if (!libraryRecord.manualAuthor && titleText(metadata.author)) metadataPatch.author = titleText(metadata.author);
     if (metadata.language) metadataPatch.language = String(metadata.language);
     if (!Number(libraryRecord.pageCount) && parsedBook.sections) metadataPatch.pageCount = parsedBook.sections.length;
-    await libraryStore.updateBook(currentBookId, metadataPatch);
+    // Metadata synchronization is ancillary. Do not let a slow D1 write hold
+    // the reader before the first chapter is laid out.
+    libraryStore.updateBook(currentBookId, metadataPatch).catch(function (error) {
+      console.warn('FRAME Reader could not sync book metadata:', error);
+    });
 
     if (view.isFixedLayout) {
       if (typeof view.renderer.setPageLayout === 'function') await view.renderer.setPageLayout(appearance.comicPageLayout);
@@ -1851,6 +1841,8 @@
         source.frameDeliveryMode === 'stream-fallback' ? ' 漫畫來源不支援瀏覽器跨來源讀取，已自動回退串流。' : '');
     try {
       setText('reader-status', '正在排版首章並恢復閱讀位置……');
+      setText('engine-status', '正在初始化 EPUB 首章排版');
+      var firstLayoutStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       if (restoreCfi) {
         await view.init({ lastLocation: restoreCfi, showTextStart: true });
         locationMessage = '已從雲端恢復上次的閱讀位置。';
@@ -1873,6 +1865,12 @@
         throw navigationError;
       }
     }
+    var firstLayoutElapsed = ((window.performance && performance.now ? performance.now() : Date.now()) - firstLayoutStartedAt) / 1000;
+    console.info('[FRAME Reader] First chapter layout completed:', {
+      bookId: currentBookId,
+      seconds: Number(firstLayoutElapsed.toFixed(2)),
+      sections: parsedBook.sections ? parsedBook.sections.length : 0
+    });
     restoring = false;
     if (view && view.lastLocation) updateLocation(view.lastLocation);
     restoreCfi = null;
@@ -1882,8 +1880,48 @@
     syncBookmarkButton();
     el('prev-page').disabled = false;
     el('next-page').disabled = false;
-    setText('reader-status', locationMessage + annotationLoadWarning);
+    setText('reader-status', locationMessage);
     setText('engine-status', featureSummary() + ' · Foliate ready');
+
+    // Restore notes and highlights in the background. A slow or unavailable
+    // D1 annotations endpoint must never leave the EPUB on a white screen.
+    var annotationBookId = currentBookId;
+    var annotationView = view;
+    var annotationStartedAt = window.performance && performance.now ? performance.now() : Date.now();
+    libraryStore.listAnnotations(annotationBookId).then(function (annotations) {
+      if (currentBookId !== annotationBookId || view !== annotationView) return;
+      activeAnnotations = Array.isArray(annotations) ? annotations : [];
+      activeAnnotations.forEach(function (annotation) {
+        if (annotation.type === 'bookmark' && /^frame-fixed:\d+$/.test(annotation.cfi)) {
+          annotation.sectionIndex = Number(annotation.cfi.split(':')[1]);
+        } else {
+          var navigation = view.resolveNavigation(annotation.cfi);
+          annotation.sectionIndex = navigation && navigation.index;
+        }
+      });
+      renderAnnotationList();
+      renderBookmarkList();
+      activeAnnotations.forEach(function (annotation) {
+        if (annotation.type !== 'bookmark') drawAnnotation(annotation);
+      });
+      var annotationElapsed = ((window.performance && performance.now ? performance.now() : Date.now()) - annotationStartedAt) / 1000;
+      console.info('[FRAME Reader] Cloud annotations restored:', {
+        count: activeAnnotations.length,
+        seconds: Number(annotationElapsed.toFixed(2))
+      });
+    }).catch(function (annotationError) {
+      if (currentBookId !== annotationBookId || view !== annotationView) return;
+      console.warn('FRAME Reader could not restore annotations:', annotationError);
+      var list = el('annotation-list');
+      if (list && !activeAnnotations.length) {
+        list.textContent = '';
+        var empty = document.createElement('p');
+        empty.className = 'annotation-empty';
+        empty.textContent = '雲端標註暫時無法讀取，請點擊「重新整理」重試。';
+        list.appendChild(empty);
+      }
+    });
+
     var trackerTitle = libraryRecord.title || titleText(metadata.title) || name || '未命名書籍';
     await readingTrackerPromise.then(function (tracker) {
       return tracker.start({ id: currentBookId, title: trackerTitle, format: isCbz ? 'CBZ' : 'EPUB' });
