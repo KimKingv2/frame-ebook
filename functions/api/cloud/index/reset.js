@@ -1,4 +1,5 @@
-import { json, requireAuth, getDatabase, isSameOrigin, normalizePath, isWithinRoot } from "../../../_lib/common.js";
+import { json, requireAuth, getDatabase, isSameOrigin, normalizePath, isWithinRoot, getAccessIdentity } from "../../../_lib/common.js";
+import { readerBookIdForFilename } from "../../../_lib/reader-data.js";
 
 const PROVIDERS = new Set(["vps", "worker", "mobile", "local"]);
 const LIBRARIES = new Set(["books", "comics"]);
@@ -30,6 +31,83 @@ function scopeBindings(library, rootPath, targetPath) {
   return [library, rootPath, targetPath, prefix.length, prefix];
 }
 
+async function purgeFolderReadingData(db, userId, scopeSql, scopeParams, catalogFiles) {
+  const names = Array.from(new Set((catalogFiles || [])
+    .map(row => String(row.name || ""))
+    .filter(Boolean)));
+  const outside = new Set();
+  for (let offset = 0; offset < names.length; offset += HASH_QUERY_BATCH) {
+    const chunk = names.slice(offset, offset + HASH_QUERY_BATCH);
+    const marks = chunk.map(() => "?").join(",");
+    const rows = await db.prepare(
+      "SELECT DISTINCT name FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') " +
+      "AND is_dir=0 AND format IN ('EPUB','CBZ') AND name IN (" + marks + ") AND NOT (" + scopeSql + ")"
+    ).bind(...chunk, ...scopeParams).all();
+    for (const row of rows.results || []) outside.add(String(row.name || ""));
+  }
+
+  const books = [];
+  for (const name of names) {
+    if (outside.has(name)) continue;
+    const row = (catalogFiles || []).find(item => String(item.name || "") === name);
+    books.push({ id: await readerBookIdForFilename(name), name, path: String(row?.path || "") });
+  }
+  const ids = books.map(book => book.id);
+  if (!ids.length) return { books: 0, annotations: 0, events: 0 };
+
+  const annotations = [];
+  const events = [];
+  for (let offset = 0; offset < ids.length; offset += HASH_QUERY_BATCH) {
+    const chunk = ids.slice(offset, offset + HASH_QUERY_BATCH);
+    const marks = chunk.map(() => "?").join(",");
+    const [a,e] = await Promise.all([
+      db.prepare("SELECT book_id AS bookId,annotation_id AS id FROM reader_annotations WHERE user_id=? AND book_id IN (" + marks + ")").bind(userId,...chunk).all(),
+      db.prepare("SELECT event_id AS id,book_id AS bookId FROM reader_reading_events WHERE user_id=? AND book_id IN (" + marks + ")").bind(userId,...chunk).all()
+    ]);
+    annotations.push(...(a.results || []));
+    events.push(...(e.results || []));
+  }
+
+  const now = Date.now();
+  const tombstones = books.map(book => db.prepare(
+    "INSERT INTO reader_sync_changes (user_id,entity_type,entity_id,operation,payload_json,created_at) VALUES (?,'state',?,'delete',?,?)"
+  ).bind(userId,book.id,JSON.stringify({book:{id:book.id,provider:CATALOG_PROVIDER,path:book.path}}),now));
+  for (const row of annotations) {
+    tombstones.push(db.prepare(
+      "INSERT INTO reader_sync_changes (user_id,entity_type,entity_id,operation,payload_json,created_at) VALUES (?,'annotation',?,'delete',?,?)"
+    ).bind(userId,String(row.bookId)+":"+String(row.id),JSON.stringify({book:{id:String(row.bookId)},id:String(row.id)}),now));
+  }
+  for (const row of events) {
+    tombstones.push(db.prepare(
+      "INSERT INTO reader_sync_changes (user_id,entity_type,entity_id,operation,payload_json,created_at) VALUES (?,'event',?,'delete',?,?)"
+    ).bind(userId,String(row.id),JSON.stringify({id:String(row.id),bookId:String(row.bookId)}),now));
+  }
+  for (let offset = 0; offset < tombstones.length; offset += 80) {
+    await db.batch(tombstones.slice(offset,offset+80));
+  }
+
+  const comic = await db.prepare(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='reader_comic_metadata'"
+  ).first();
+  const deletes = [];
+  for (let offset = 0; offset < ids.length; offset += HASH_QUERY_BATCH) {
+    const chunk = ids.slice(offset,offset+HASH_QUERY_BATCH);
+    const marks = chunk.map(() => "?").join(",");
+    deletes.push(
+      db.prepare("DELETE FROM reader_book_state WHERE user_id=? AND book_id IN (" + marks + ")").bind(userId,...chunk),
+      db.prepare("DELETE FROM reader_annotations WHERE user_id=? AND book_id IN (" + marks + ")").bind(userId,...chunk),
+      db.prepare("DELETE FROM reader_reading_events WHERE user_id=? AND book_id IN (" + marks + ")").bind(userId,...chunk)
+    );
+    if (comic) deletes.push(db.prepare(
+      "DELETE FROM reader_comic_metadata WHERE user_id=? AND book_id IN (" + marks + ")"
+    ).bind(userId,...chunk));
+  }
+  for (let offset = 0; offset < deletes.length; offset += 80) {
+    await db.batch(deletes.slice(offset,offset+80));
+  }
+  return { books: ids.length, annotations: annotations.length, events: events.length };
+}
+
 export async function onRequestPost({ request, env }) {
   if (!isSameOrigin(request)) return json({ error: "不允許跨來源清空資料夾索引。" }, 403);
   const denied = await requireAuth(request, env);
@@ -52,9 +130,13 @@ export async function onRequestPost({ request, env }) {
   const library = String(body?.library || "");
   const rootPath = normalizePath(body?.rootPath || "");
   const targetPath = normalizePath(body?.targetPath || "");
+  const purgePersonalData = body?.purgePersonalData === true;
   if (!PROVIDERS.has(provider) || !LIBRARIES.has(library) || !rootPath || !targetPath ||
       !isWithinRoot(targetPath, rootPath)) {
     return json({ error: "掃描目標無效，必須位於目前書庫根目錄內。" }, 400);
+  }
+  if (purgePersonalData && targetPath === rootPath) {
+    return json({ error: "刪除書庫資料只允許指定子資料夾，不能清空整個根目錄的個人資料。" }, 400);
   }
 
   const scopeSql = scopePredicate(targetPath, rootPath);
@@ -90,6 +172,19 @@ export async function onRequestPost({ request, env }) {
       await bucket.delete(keys);
     }
 
+    let personalPurge = { books: 0, annotations: 0, events: 0 };
+    if (purgePersonalData) {
+      const files = await db.prepare(
+        "SELECT DISTINCT name,path FROM cloud_catalog WHERE " + scopeSql + " AND is_dir=0 AND format IN ('EPUB','CBZ')"
+      ).bind(...scopeParams).all();
+      let identity;
+      try { identity = await getAccessIdentity(request, env); }
+      catch (error) {
+        return json({ error: error?.message || "無法確認書架資料所有者。" }, error?.status || 401);
+      }
+      personalPurge = await purgeFolderReadingData(db, identity.userId, scopeSql, scopeParams, files.results || []);
+    }
+
     const catalogDelete = db.prepare(
       "DELETE FROM cloud_catalog WHERE " + scopeSql
     ).bind(...scopeParams);
@@ -119,12 +214,18 @@ export async function onRequestPost({ request, env }) {
       deletedScanStateRows: Number(results?.[1]?.meta?.changes || 0),
       deletedCoverObjects: orphanCandidates.length,
       preservedSharedCoverObjects: sharedHashes.size,
-      preserved: ["original_files", "reading_progress", "reading_events", "annotations", "bookmarks", "reading_appearance", "reading_preferences", "reading_history", "shared_R2_cover_objects"]
+      purgedBooks: personalPurge.books,
+      purgedAnnotations: personalPurge.annotations,
+      purgedReadingEvents: personalPurge.events,
+      purgePersonalData,
+      preserved: purgePersonalData
+        ? ["original_files", "reader_preferences", "shared_R2_cover_objects", "other_books_with_same_filename"]
+        : ["original_files", "reading_progress", "reading_events", "annotations", "bookmarks", "reading_appearance", "reader_preferences", "reading_history", "shared_R2_cover_objects"]
     });
   } catch (error) {
     return json({
       error: "完整清理失敗：" + String(error?.message || error).slice(0, 300) +
-        "。若 R2 已部分清理，原 D1 索引仍保留；可安全重試，原始書檔與個人閱讀資料未被刪除。"
+        "。若流程中斷可安全重試；Alist／OpenList 原始書檔不會被刪除。"
     }, 503);
   }
 }
