@@ -308,6 +308,12 @@ const getMetadata = opf => {
         else if (key.startsWith(PREFIX.media))
             media[camel(key.replace(PREFIX.media, ''))] = one(val)
     }
+    // Some EPUB 2 comic generators use the legacy OPF fixed-layout flag
+    // instead of the EPUB 3 rendition:layout property. Promote it only when
+    // no explicit rendition layout is present.
+    if (!rendition.layout
+        && /^true$/i.test(legacyMeta?.['fixed-layout']?.trim() ?? ''))
+        rendition.layout = 'pre-paginated'
     if (media.duration) media.duration = parseClock(media.duration)
     return { metadata, rendition, media }
 }
