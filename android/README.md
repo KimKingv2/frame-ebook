@@ -67,7 +67,7 @@ Open the android/ folder in Android Studio, or build from a machine with JDK 17,
 
 The GitHub Actions workflow builds the debug APK and uploads it as the artifact frame-ebook-android-debug-apk.
 
-The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.3-debug. It can be installed alongside a future release build.
+The 0.2.3 Preview APK application ID is com.kimkingv2.frameebook.preview; version 0.2.3-preview. It installs alongside the existing com.kimkingv2.frameebook.debug app, preserving the older app and its local data.
 
 ## First-use checklist
 
