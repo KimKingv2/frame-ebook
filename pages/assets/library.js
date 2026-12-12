@@ -746,8 +746,6 @@ async function saveDetails(event) {
   await refresh();
 }
 
-$("open-cloud-manager")?.addEventListener("click", () => { location.href = "/cloud/"; });
-$("open-cloud-manager-hero")?.addEventListener("click", () => { location.href = "/cloud/"; });
 $("folder-detail-back").addEventListener("click", () => {
   state.activeFolderKey = null;
   render();
