@@ -4083,19 +4083,39 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
   body.reader-settings-open { overflow:hidden; }
 
   .reader-layout {
-    display:block !important;
+    display:grid !important;
+    grid-template-columns:minmax(0,1fr) !important;
+    align-items:stretch !important;
+    width:100% !important;
+    min-width:0 !important;
     min-height:0 !important;
   }
   .reader-main-column {
+    display:flex !important;
+    flex:1 1 auto !important;
+    flex-direction:column !important;
+    width:100% !important;
+    min-width:0 !important;
     height:auto;
     min-height:0 !important;
   }
   .reader-frame {
+    display:flex !important;
+    flex:1 1 auto !important;
+    width:100% !important;
+    min-width:0 !important;
     min-height:0 !important;
   }
   .reader-viewport {
+    flex:1 1 auto !important;
+    width:100% !important;
     height:min(70dvh, calc(100dvh - 170px)) !important;
+    min-width:0 !important;
     min-height:260px !important;
+  }
+  .reader-viewport foliate-view {
+    width:100% !important;
+    min-width:0 !important;
   }
   .reader-sidebar {
     display:flex !important;
@@ -4148,21 +4168,31 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
   }
 
   .reading-workspace:fullscreen .reader-layout {
-    display:block !important;
+    display:grid !important;
+    grid-template-columns:minmax(0,1fr) !important;
+    width:100% !important;
+    min-width:0 !important;
     min-height:0 !important;
   }
   .reading-workspace:fullscreen .reader-main-column {
+    display:flex !important;
+    width:100% !important;
     height:100%;
+    min-width:0 !important;
     min-height:0 !important;
   }
   .reading-workspace:fullscreen .reader-frame {
-    display:flex;
-    flex:1;
+    display:flex !important;
+    flex:1 1 auto !important;
+    width:100% !important;
+    min-width:0 !important;
     min-height:0 !important;
   }
   .reading-workspace:fullscreen .reader-viewport {
-    flex:1;
+    flex:1 1 auto !important;
+    width:100% !important;
     height:100% !important;
+    min-width:0 !important;
     min-height:0 !important;
   }
 }
