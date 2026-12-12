@@ -66,7 +66,7 @@
 
   function isReaderDrawerLayout() {
     if (!window.matchMedia) return false;
-    return window.matchMedia('(max-width: 820px) and (any-pointer: coarse) and (max-device-width: 999px)').matches;
+    return window.matchMedia('(max-width: 820px) and (any-pointer: coarse) and (max-device-width: 820px)').matches;
   }
 
   function isReaderFullscreen() {
