@@ -66,8 +66,7 @@
 
   function isReaderDrawerLayout() {
     if (!window.matchMedia) return false;
-    return window.matchMedia('(max-width: 820px) and (any-pointer: coarse)').matches ||
-      window.matchMedia('(min-width: 821px) and (max-height: 900px) and (orientation: landscape) and (any-pointer: coarse)').matches;
+    return window.matchMedia('(max-width: 820px) and (any-pointer: coarse)').matches;
   }
 
   function isReaderFullscreen() {
@@ -147,50 +146,6 @@
     event.stopPropagation();
     if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
     return true;
-  }
-
-  var readerLayoutRefreshTimer = 0;
-  var readerLayoutRefreshPromise = null;
-  var readerLayoutRefreshResolve = null;
-  var readerLayoutRefreshGeneration = 0;
-
-  function scheduleReaderLayoutRefresh(forceRender) {
-    if (!view || !view.renderer) return Promise.resolve();
-    if (readerLayoutRefreshTimer) window.clearTimeout(readerLayoutRefreshTimer);
-    var generation = ++readerLayoutRefreshGeneration;
-    var shouldRender = !!forceRender;
-    if (!readerLayoutRefreshPromise) {
-      readerLayoutRefreshPromise = new Promise(function (resolve) {
-        readerLayoutRefreshResolve = resolve;
-      });
-    }
-
-    var reducedMotion = window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // Desktop sidebar collapse changes the actual reading width. Wait until
-    // its grid transition has settled, then re-render once using Foliate's
-    // saved CFI/range anchor. Overlay drawers do not change the viewport width.
-    readerLayoutRefreshTimer = window.setTimeout(function () {
-      readerLayoutRefreshTimer = 0;
-      var settle = function () {
-        if (generation !== readerLayoutRefreshGeneration) return;
-        if (shouldRender && view && view.renderer &&
-            typeof view.renderer.render === 'function') {
-          try { view.renderer.render(); }
-          catch (error) { console.warn('FRAME Reader layout refresh failed:', error); }
-        }
-        var resolve = readerLayoutRefreshResolve;
-        readerLayoutRefreshResolve = null;
-        readerLayoutRefreshPromise = null;
-        if (resolve) resolve();
-      };
-      if (document.hidden) settle();
-      else window.requestAnimationFrame(function () {
-        window.requestAnimationFrame(settle);
-      });
-    }, reducedMotion ? 0 : (shouldRender ? 280 : 90));
-
-    return readerLayoutRefreshPromise;
   }
 
   // Foliate ignores navigation requests while its paginator is locked.
@@ -425,7 +380,6 @@
       } else {
         workspace.classList.toggle('reader-sidebar-collapsed', !open);
         sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-        scheduleReaderLayoutRefresh(true);
       }
     }
     function closeSidebar() {
@@ -539,7 +493,6 @@
         workspace.classList.remove('reader-sidebar-collapsed');
       }
       syncSettings();
-      scheduleReaderLayoutRefresh(false);
     });
     syncSettings();
   }
@@ -2275,7 +2228,6 @@
     workspace.classList.toggle('reader-immersive-mode', !!active);
     document.body.classList.toggle('reader-immersive-open', !!active);
     updateReaderFullscreenButton();
-    scheduleReaderLayoutRefresh();
   }
 
   function getReaderFullscreenDocument() {
@@ -2327,7 +2279,6 @@
 
   function handleReaderFullscreenChange() {
     updateReaderFullscreenButton();
-    scheduleReaderLayoutRefresh();
   }
 
   el('reader-fullscreen').addEventListener('click', toggleReaderFullscreen);
