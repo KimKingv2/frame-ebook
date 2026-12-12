@@ -658,6 +658,31 @@ a { color: inherit; }
   font-size: 10px;
   line-height: 1.7;
 }
+.folder-detail-scan-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 15px;
+}
+.folder-detail-scan-actions .library-folder-scan-button {
+  min-width: 118px;
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: 9px;
+}
+@media (max-width: 520px) {
+  .folder-detail-scan-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .folder-detail-scan-actions .library-folder-scan-button {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    font-size: 10px;
+  }
+}
 .folder-books-grid {
   grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
   align-items: start;
