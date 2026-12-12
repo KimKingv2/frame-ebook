@@ -86,7 +86,7 @@ button:disabled { opacity: .38; cursor: default; }
 .footer { display: flex; justify-content: space-between; gap: 10px; padding: 17px 0 22px; border-top: 1px solid var(--line); font-size: 8px; }
 .footer a { color: #bba8f3; text-decoration: none; }
 @keyframes lab-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-@media (max-width: 720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media (max-width: 720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .app-shell { width: calc(100% - 30px); }
   .intro { padding-top: 27px; }
   .engine-status { width: 100%; margin-left: 0; }
@@ -106,7 +106,7 @@ button:disabled { opacity: .38; cursor: default; }
   .toc-wrap select { flex: 1; max-width: none; }
   .footer { display: block; line-height: 1.9; }
 }
-@media (max-width: 420px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media (max-width: 420px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .app-shell { width: calc(100% - 22px); }
   .lab-tag { font-size: 8px; }
   .toolbar { gap: 8px; padding: 10px; }
@@ -128,7 +128,7 @@ button:disabled { opacity: .38; cursor: default; }
 .reader-top-actions { display:flex; align-items:center; gap:18px; }
 .back-shelf-link { color:#bba9df; text-decoration:none; font-size:10px; transition:color .2s ease; }
 .back-shelf-link:hover { color:#fff; }
-@media (max-width:520px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media (max-width:520px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-top-actions { gap:10px; }
   .back-shelf-link { font-size:9px; }
 }
@@ -138,7 +138,7 @@ button:disabled { opacity: .38; cursor: default; }
 .reading-session-indicator .record-dot { width:6px; height:6px; border-radius:50%; background:#9c83ce; box-shadow:0 0 10px rgba(167,139,224,.55); }
 .reading-session-indicator strong { margin-left:3px; color:#d4c4ef; font:400 11px Georgia,serif; letter-spacing:.5px; }
 .reading-session-indicator small { margin-left:auto; color:#756c80; font-size:8px; }
-@media (max-width:520px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media (max-width:520px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reading-session-indicator { flex-wrap:wrap; }
   .reading-session-indicator small { width:100%; margin-left:14px; }
 }
@@ -210,7 +210,7 @@ button:disabled { opacity: .38; cursor: default; }
 .reading-workspace:fullscreen .reader-controls button {
   min-height:35px;
 }
-@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reading-workspace:fullscreen {
     padding:8px 9px 7px;
   }
@@ -276,7 +276,7 @@ button:disabled { opacity: .38; cursor: default; }
 }
 .local-reader-login-fields button:disabled { opacity: .55; cursor: wait; }
 .local-reader-login-fields #reader-local-login-status { min-height: 16px; margin: 0; }
-@media (max-width: 720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media (max-width: 720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .local-reader-login { grid-template-columns: 1fr; padding: 14px; }
 }
 
@@ -469,7 +469,7 @@ button:disabled { opacity: .38; cursor: default; }
 .annotation-note-actions .annotation-note-save { border-color:#8061d0; color:#fff; background:linear-gradient(110deg,#8061d0,#6348a7); }
 @keyframes annotation-dialog-in { from { opacity:0; transform:translateY(7px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
 
-@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .annotation-list-toggle { flex:1 1 100%; }
   .annotation-selection-toolbar { gap:5px; padding:6px 7px; border-radius:10px; }
   .annotation-toolbar-label { font-size:8px; }
@@ -478,7 +478,7 @@ button:disabled { opacity: .38; cursor: default; }
   .annotation-panel { padding:12px; }
   .annotation-note-dialog { padding:17px; }
 }
-@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .annotation-selection-toolbar { gap:4px; padding:6px; }
   .annotation-selection-toolbar .annotation-color-button { width:22px; min-width:22px; height:22px; min-height:22px; }
   .annotation-selection-toolbar .annotation-note-action { padding:0 6px; }
@@ -518,14 +518,14 @@ button:disabled { opacity: .38; cursor: default; }
   border-bottom:3px solid var(--annotation-color,#A78BFA);
   box-shadow:none;
 }
-@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .annotation-selection-toolbar .annotation-underline-action {
     min-height:27px;
     padding:0 7px;
     font-size:8px;
   }
 }
-@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .annotation-selection-toolbar .annotation-underline-action {
     padding:0 5px;
     font-size:8px;
@@ -864,7 +864,7 @@ button:disabled { opacity: .38; cursor: default; }
   .reader-sidebar { padding:14px 11px; }
   .reader-viewport { height:min(74vh,900px); }
 }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .app-shell { width:calc(100% - 28px); }
   .reader-layout { display:block; min-height:0; }
   .reader-sidebar {
@@ -900,7 +900,7 @@ button:disabled { opacity: .38; cursor: default; }
   .reading-workspace:fullscreen .reader-frame { min-height:0; }
   .reading-workspace:fullscreen .reader-viewport { min-height:0; }
 }
-@media(max-width:560px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:560px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .app-shell { width:calc(100% - 20px); }
   .topbar { height:60px; }
   .reader-top-actions { gap:8px; }
@@ -1075,10 +1075,10 @@ button:disabled { opacity: .38; cursor: default; }
   pointer-events:auto;
   touch-action:manipulation;
 }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-sidebar .toc-tree { max-height:min(43vh,420px); }
 }
-@media(max-width:560px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:560px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-sidebar .toc-tree { max-height:38vh; }
   .toc-tree-row { grid-template-columns:21px minmax(0,1fr); }
   .toc-tree-disclosure,
@@ -1102,7 +1102,7 @@ button:disabled { opacity: .38; cursor: default; }
   text-overflow: ellipsis;
 }
 
-@media (max-width: 560px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media (max-width: 560px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .topbar {
     height: auto;
     min-height: 60px;
@@ -1149,7 +1149,7 @@ button:disabled { opacity: .38; cursor: default; }
 .reader-sidebar-close,
 .reader-sidebar-mobile-tabs { display:none; }
 
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   body.reader-drawer-open,
   body.reader-settings-open { overflow:hidden; }
 
@@ -1430,7 +1430,7 @@ button:disabled { opacity: .38; cursor: default; }
   body.reader-drawer-open .reader-quick-actions { display:none; }
 }
 
-@media(max-width:420px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:420px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-quick-actions { gap:5px; }
   .reader-quick-actions button {
     min-width:68px;
@@ -1444,7 +1444,7 @@ button:disabled { opacity: .38; cursor: default; }
 
 
 /* Ensure mobile reader controls always sit on an explicit interaction layer. */
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-quick-actions {
     z-index:9900 !important;
     pointer-events:auto !important;
@@ -1505,7 +1505,7 @@ button:disabled { opacity: .38; cursor: default; }
   z-index:1820;
 }
 
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reading-workspace:fullscreen .reader-settings-backdrop:not([hidden]) {
     position:absolute;
     inset:0;
@@ -1563,7 +1563,7 @@ body.reader-settings-open .reader-quick-actions {
   display:flex !important;
 }
 
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .book-heading {
     display:flex;
     flex-direction:row;
@@ -1686,7 +1686,7 @@ body.reader-settings-open .reader-quick-actions {
     display:flex !important;
   }
 }
-@media(max-width:420px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:420px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .book-heading { gap:6px; }
   .book-progress { max-width:60%; }
   .book-heading h2 { font-size:13px; }
@@ -1819,7 +1819,7 @@ body.reader-settings-open .reader-quick-actions {
 
 /* Give the mobile navigation drawer a calmer, longer glide. Desktop navigation
    remains untouched, as requested. */
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-sidebar {
     transition:
       transform .42s cubic-bezier(.22,1,.36,1),
@@ -2006,7 +2006,7 @@ body.reader-settings-open .reader-quick-actions {
 
 /* Slow down only the mobile navigation drawer; desktop navigation remains
    in its original static left-column layout. */
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-sidebar,
   .reader-sidebar.is-open {
     transition:
@@ -2097,7 +2097,7 @@ body.reader-settings-open .reader-quick-actions {
   z-index:2147483001 !important;
   isolation:isolate;
 }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   body.reader-settings-open .reader-quick-actions {
     display:none !important;
     visibility:hidden !important;
@@ -2241,7 +2241,7 @@ body.reader-settings-open .reader-quick-actions {
 }
 
 
-@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reading-workspace.reader-immersive-mode {
     padding:0 !important;
   }
@@ -2276,7 +2276,7 @@ body.reader-settings-open .reader-quick-actions {
 }
 
 /* Compact the same controls slightly on narrow screens without changing their height. */
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace .reader-quick-actions > #reader-sidebar-toggle,
   #reading-workspace .reader-quick-actions > #reader-appearance-toggle,
   #reading-workspace .reader-quick-actions > #reader-fullscreen {
@@ -2288,7 +2288,7 @@ body.reader-settings-open .reader-quick-actions {
     font-size:9px !important;
   }
 }
-@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace .reader-quick-actions > #reader-sidebar-toggle,
   #reading-workspace .reader-quick-actions > #reader-appearance-toggle,
   #reading-workspace .reader-quick-actions > #reader-fullscreen {
@@ -2532,7 +2532,7 @@ body.reader-settings-open .reader-quick-actions {
 
 /* Mobile fullscreen navigation remains a left-side drawer, but now has a
    slower glide and also animates out/in when immersion is toggled. */
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reading-workspace:fullscreen .reader-layout {
     display:block !important;
     position:relative;
@@ -2715,7 +2715,7 @@ body.reader-settings-open .reader-quick-actions {
     visibility 0s linear .2s !important;
 }
 
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reading-workspace:fullscreen .book-progress {
     top:1px !important;
     right:4px !important;
@@ -2822,7 +2822,7 @@ body.reader-settings-open .reader-quick-actions {
 
 /* Mobile: keep all three primary actions together in one compact row,
    both in the normal reader and in native fullscreen. */
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace:not(:fullscreen) .reader-quick-actions {
     position:fixed !important;
     top:auto !important;
@@ -2895,7 +2895,7 @@ body.reader-settings-open .reader-quick-actions {
 }
 
 
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace #reader-quick-actions > #reader-sidebar-toggle,
   #reading-workspace #reader-quick-actions > #reader-appearance-toggle,
   #reading-workspace #reader-quick-actions > #reader-fullscreen {
@@ -3015,7 +3015,7 @@ body.reader-settings-open .reader-quick-actions {
 /* The sidebar has a dedicated bookmark view on mobile, alongside contents
    and notes. Desktop keeps all three sections together. */
 .reader-sidebar .bookmark-list { display:grid; }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-sidebar-mobile-tabs { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
   .reader-sidebar-mobile-tabs button {
     min-width:0;
@@ -3093,7 +3093,7 @@ body.reader-settings-open .reader-quick-actions {
   opacity:.55;
   cursor:not-allowed;
 }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace:not(:fullscreen) .reader-quick-actions > #reader-bookmark-toggle,
   .reading-workspace:fullscreen > #reader-quick-actions > #reader-bookmark-toggle {
     position:relative !important;
@@ -3112,7 +3112,7 @@ body.reader-settings-open .reader-quick-actions {
 }
 
 /* Mobile reader actions belong to the reading header, not the screen bottom. */
-@media (max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media (max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace:not(:fullscreen) .book-heading {
     padding-bottom:12px !important;
   }
@@ -3323,7 +3323,7 @@ html.flutter-reader-embed .reading-session-indicator {
   flex:none;
   margin:0;
 }
-@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   html.flutter-reader-embed .reading-workspace {
     padding:0 6px;
   }
@@ -3342,7 +3342,7 @@ html.flutter-reader-embed .reading-session-indicator {
   }
 }
 
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   html.flutter-reader-embed .reader-sidebar {
     position:fixed !important;
     top:calc(env(safe-area-inset-top, 0px) + 8px) !important;
@@ -3466,7 +3466,7 @@ html.flutter-reader-embed .reading-session-indicator {
   display:none !important;
 }
 
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reading-workspace:fullscreen .book-heading {
     align-items:flex-start !important;
     gap:12px !important;
@@ -3641,7 +3641,7 @@ html.flutter-reader-embed .reading-session-indicator {
   line-height:1 !important;
   white-space:nowrap !important;
 }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace:fullscreen .reader-quick-actions > #reader-sidebar-toggle,
   #reading-workspace:fullscreen .reader-quick-actions > #reader-appearance-toggle,
   #reading-workspace:fullscreen .reader-quick-actions > #reader-fullscreen {
@@ -3664,7 +3664,7 @@ html.flutter-reader-embed .reading-session-indicator {
     font-size:clamp(7px,2.5vw,9px) !important;
   }
 }
-@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:380px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace:fullscreen .reader-quick-actions > #reader-sidebar-toggle,
   #reading-workspace:fullscreen .reader-quick-actions > #reader-appearance-toggle,
   #reading-workspace:fullscreen .reader-quick-actions > #reader-fullscreen {
@@ -3761,7 +3761,7 @@ html.flutter-reader-embed .reading-session-indicator {
 #reading-workspace .reader-fullscreen-button.is-fullscreen-active .reader-action-icon--exit {
   display:block !important;
 }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace .reader-quick-actions {
     justify-content:flex-end !important;
     gap:0 !important;
@@ -3842,7 +3842,7 @@ html.flutter-reader-embed .reading-session-indicator {
   box-shadow:none !important;
   transform:none !important;
 }
-@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:820px) and (any-pointer: coarse)  and (max-device-width: 820px){
   #reading-workspace:fullscreen > #reader-quick-actions {
     gap:0 !important;
     padding:0 !important;
@@ -4048,7 +4048,7 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
 .reader-progress-row--book .reader-progress-track > span {
   background:linear-gradient(90deg,#665187,#8d73b8);
 }
-@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 999px){
+@media(max-width:720px) and (any-pointer: coarse)  and (max-device-width: 820px){
   .reader-controls {
     grid-template-columns:minmax(0,1fr) minmax(0,1fr);
     grid-template-rows:auto auto;
