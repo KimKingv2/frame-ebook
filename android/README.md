@@ -67,7 +67,7 @@ Open the android/ folder in Android Studio, or build from a machine with JDK 17,
 
 The GitHub Actions workflow builds the debug APK and uploads it as the artifact frame-ebook-android-debug-apk.
 
-The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.2-debug. It can be installed alongside a future release build.
+The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.3-debug. It can be installed alongside a future release build.
 
 ## First-use checklist
 
@@ -79,3 +79,12 @@ The debug APK application ID is com.kimkingv2.frameebook.debug; version 0.2.2-de
 6. Confirm reading progress, bookmarks and annotations still save through the existing D1 APIs.
 
 The APK build is not the same as device verification. Install and test on a real Android device before calling the direct-delivery path production-verified.
+
+
+## Cloudflare Access login viewport (0.2.3)
+
+While Cloudflare Access authentication is active inside the WebView, the app hides its own fixed toolbar, loading strip, and native status strip. This gives the hosted email / one-time-code form the full WebView height; the app chrome returns automatically after navigation leaves the Access login route. The system status/navigation bars and `adjustResize` keyboard behavior remain enabled.
+
+The native status strip also reports the installed Android System WebView provider version after returning to FRAME Reader. This helps distinguish an outdated WebView runtime from a Reader JavaScript or deployment issue.
+
+This is an Android-native change: install the 0.2.3 APK to receive it. Updating Cloudflare Pages JavaScript alone cannot change the wrapper's reserved screen area.
