@@ -80,7 +80,11 @@ export async function onRequestPost({ request, env }) {
     if (stateJson.length > 24 * 1024) {
       return json({ error: "單本書的閱讀狀態超過保存上限。" }, 413);
     }
-    const now = Date.now();
+    const deletion = await context.db.prepare(
+      "SELECT MAX(created_at) AS deletedAt FROM reader_sync_changes " +
+      "WHERE user_id=? AND entity_type='state' AND entity_id=? AND operation='delete'"
+    ).bind(context.userId, context.book.bookId).first();
+    const now = Math.max(Date.now(), (Number(deletion?.deletedAt) || 0) + 1);
     const storedProvider = context.book.provider === "local" ? "vps" : context.book.provider;
     const bookPayload = JSON.stringify({
       id: context.book.bookId,

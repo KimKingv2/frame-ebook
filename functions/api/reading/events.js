@@ -36,23 +36,41 @@ export async function onRequestPost({ request, env }) {
   if (events.some(event => !validEvent(event))) return json({ error: "閱讀事件欄位無效，這批資料未寫入。" }, 400);
 
   try {
-    const now = Date.now();
-    const statements = events.flatMap(event => [
-      db.prepare(
-        "INSERT OR IGNORE INTO reader_reading_events " +
-        "(user_id,event_id,day_key,book_id,book_title,format,seconds,started_at,ended_at,local_hour,created_at) " +
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?)"
-      ).bind(
-        identity.userId, String(event.id), String(event.dayKey), String(event.bookId),
-        String(event.bookTitle || "").slice(0, 240), String(event.format || "").toUpperCase().slice(0, 8),
-        Number(event.seconds), Number(event.startedAt), Number(event.endedAt), Number(event.localHour), now
-      ),
-      db.prepare(
-        "INSERT INTO reader_sync_changes (user_id,entity_type,entity_id,operation,payload_json,created_at) " +
-        "SELECT ?,'event',?,'upsert',?,? WHERE changes()>0"
-      ).bind(identity.userId,String(event.id),JSON.stringify(event),now)
-    ]);
-    const results = await db.batch(statements);
+    const bookIds = Array.from(new Set(events.map(event => String(event.bookId))));
+    const deleteTimes = new Map();
+    for (let offset = 0; offset < bookIds.length; offset += 80) {
+      const chunk = bookIds.slice(offset, offset + 80);
+      const marks = chunk.map(() => "?").join(",");
+      const rows = await db.prepare(
+        "SELECT entity_id AS bookId,MAX(created_at) AS deletedAt FROM reader_sync_changes " +
+        "WHERE user_id=? AND entity_type='state' AND operation='delete' AND entity_id IN (" + marks + ") " +
+        "GROUP BY entity_id"
+      ).bind(identity.userId, ...chunk).all();
+      for (const row of rows.results || []) deleteTimes.set(String(row.bookId), Number(row.deletedAt) || 0);
+    }
+    const acceptedEvents = events.filter(event =>
+      Number(event.startedAt) > Number(deleteTimes.get(String(event.bookId)) || 0)
+    );
+    const statements = acceptedEvents.flatMap(event => {
+      const deletedAt = Number(deleteTimes.get(String(event.bookId)) || 0);
+      const writeAt = Math.max(Date.now(), deletedAt + 1);
+      return [
+        db.prepare(
+          "INSERT OR IGNORE INTO reader_reading_events " +
+          "(user_id,event_id,day_key,book_id,book_title,format,seconds,started_at,ended_at,local_hour,created_at) " +
+          "VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+        ).bind(
+          identity.userId, String(event.id), String(event.dayKey), String(event.bookId),
+          String(event.bookTitle || "").slice(0, 240), String(event.format || "").toUpperCase().slice(0, 8),
+          Number(event.seconds), Number(event.startedAt), Number(event.endedAt), Number(event.localHour), writeAt
+        ),
+        db.prepare(
+          "INSERT INTO reader_sync_changes (user_id,entity_type,entity_id,operation,payload_json,created_at) " +
+          "SELECT ?,'event',?,'upsert',?,? WHERE changes()>0"
+        ).bind(identity.userId,String(event.id),JSON.stringify(event),writeAt)
+      ];
+    });
+    const results = statements.length ? await db.batch(statements) : [];
     const accepted = results.filter((result,index) => index % 2 === 0)
       .reduce((sum, result) => sum + (Number(result.meta && result.meta.changes) || 0), 0);
     return json({ accepted, ignored: events.length - accepted });

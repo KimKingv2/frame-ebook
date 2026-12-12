@@ -95,7 +95,16 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "標註缺少有效識別碼、類型或 EPUB 定位資訊。" }, 400);
   }
 
-  const now = Date.now();
+  const deletion = await context.db.prepare(
+    "SELECT MAX(created_at) AS deletedAt FROM reader_sync_changes " +
+    "WHERE user_id=? AND entity_type='state' AND entity_id=? AND operation='delete'"
+  ).bind(context.userId, context.book.bookId).first();
+  const deletedAt = Number(deletion?.deletedAt) || 0;
+  const inputTimestamp = Number(input && (input.updatedAt || input.createdAt)) || Date.now();
+  if (deletedAt && inputTimestamp <= deletedAt) {
+    return json({ ok: true, ignored: true, reason: "這筆標註早於資料夾刪除時間，未重新寫入。" });
+  }
+  const now = Math.max(Date.now(), deletedAt + 1);
   try {
     await context.db.batch([
       context.db.prepare(
