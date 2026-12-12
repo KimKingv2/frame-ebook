@@ -55,6 +55,11 @@ export class FixedLayout extends HTMLElement {
     #scrollObserver = null
     #scrollIndex = 0
     #scrollFrame = 0
+    #emitReaderStage(stage, index, extra = {}) {
+        this.dispatchEvent(new CustomEvent('frame-reader-stage', {
+            detail: { stage, index, ...extra },
+        }))
+    }
     constructor() {
         super()
 
@@ -365,20 +370,34 @@ export class FixedLayout extends HTMLElement {
         }
         this.#index = index
         const spread = this.#spreads[index]
-        if (spread.center) {
-            const index = this.book.sections.indexOf(spread.center)
-            const src = await spread.center?.load?.()
-            await this.#showSpread({ center: { index, src } })
-        } else {
-            const indexL = this.book.sections.indexOf(spread.left)
-            const indexR = this.book.sections.indexOf(spread.right)
-            const srcL = await spread.left?.load?.()
-            const srcR = await spread.right?.load?.()
-            const left = { index: indexL, src: srcL }
-            const right = { index: indexR, src: srcR }
-            await this.#showSpread({ left, right, side })
+        this.#emitReaderStage('section-loading', index)
+        try {
+            if (spread.center) {
+                const sectionIndex = this.book.sections.indexOf(spread.center)
+                const src = await spread.center?.load?.()
+                this.#emitReaderStage('section-ready', index)
+                this.#emitReaderStage('iframe-loading', index)
+                await this.#showSpread({ center: { index: sectionIndex, src } })
+            } else {
+                const indexL = this.book.sections.indexOf(spread.left)
+                const indexR = this.book.sections.indexOf(spread.right)
+                const srcL = await spread.left?.load?.()
+                const srcR = await spread.right?.load?.()
+                const left = { index: indexL, src: srcL }
+                const right = { index: indexR, src: srcR }
+                this.#emitReaderStage('section-ready', index)
+                this.#emitReaderStage('iframe-loading', index)
+                await this.#showSpread({ left, right, side })
+            }
+            this.#emitReaderStage('iframe-ready', index)
+            this.#emitReaderStage('layout-ready', index)
+            this.#reportLocation(reason)
+        } catch (error) {
+            this.#emitReaderStage('failed', index, {
+                message: error?.message || String(error),
+            })
+            throw error
         }
-        this.#reportLocation(reason)
     }
     async select(target) {
         await this.goTo(target)
