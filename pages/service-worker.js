@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261212-folder-scan-r1";
+const CACHE_VERSION = "20261212-folder-scan-r2";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -23,7 +23,7 @@ const CORE_ASSETS = [
   "/assets/pwa-register.js?v=20261211-pwa-r2",
   "/assets/epub-lab-bootstrap.js?v=20261212-csp-r1",
   "/mac/sync-bootstrap.js?v=20261212-csp-r1",
-  "/assets/site.css?v=20261212-folder-scan-r1",
+  "/assets/site.css?v=20261212-folder-scan-r2",
   "/assets/site.css?v=20261116-cloud-only-r3",
   "/assets/site.css?v=20261116-cloud-manager-r1",
   "/assets/cloud-manager-overlay.css?v=20261116-manager-type-r2",
@@ -31,10 +31,10 @@ const CORE_ASSETS = [
   "/assets/epub-lab.css?v=20261212-reader-polish-r10",
   "/assets/flutter-reader-parity.css?v=20261212-r31-desktop-collapse",
   "/assets/reading-stats.css",
-  "/assets/cloud-manager-overlay.js?v=20261212-folder-scan-r1",
+  "/assets/cloud-manager-overlay.js?v=20261212-folder-scan-r2",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
-  "/assets/library.js?v=20261212-folder-scan-r1",
-  "/assets/cloud-library.js?v=20261212-folder-scan-r1",
+  "/assets/library.js?v=20261212-folder-scan-r2",
+  "/assets/cloud-library.js?v=20261212-folder-scan-r2",
   "/assets/reading-stats.js?v=20261118-preference-cache-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",
