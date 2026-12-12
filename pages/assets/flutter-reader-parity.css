@@ -2872,3 +2872,17 @@ body.reader-immersive-open > .app-shell > .topbar {
     font-size: 11px !important;
   }
 }
+
+/* Desktop and embedded Reader: when the guide is collapsed, use one real grid
+   track. Hiding the sidebar does not reserve its old cell, so the main column
+   would otherwise auto-place into the zero-width first track and disappear. */
+#reading-workspace.reader-sidebar-collapsed:not(.reader-immersive-mode) .reader-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  column-gap: 0 !important;
+}
+
+#reading-workspace.reader-sidebar-collapsed:not(.reader-immersive-mode) .reader-main-column {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
