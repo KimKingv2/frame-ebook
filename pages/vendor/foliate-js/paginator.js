@@ -251,7 +251,7 @@ class View {
         return this.#iframe.contentDocument
     }
     async load(src, afterLoad, beforeRender) {
-        if (typeof src !== 'string' || !src) throw new Error('EPUB 首章沒有可載入的閱讀資源')
+        if (typeof src !== 'string' || !src) throw new Error('EPUB 章節沒有可載入的閱讀資源')
         return new Promise((resolve, reject) => {
             let settled = false
             let timer = 0
@@ -270,7 +270,7 @@ class View {
                 if (settled) return
                 try {
                     const doc = this.document
-                    if (!doc || !doc.body) throw new Error('EPUB 首章 iframe 沒有建立正文 document')
+                    if (!doc || !doc.body) throw new Error('EPUB 章節 iframe 沒有建立正文 document')
                     afterLoad?.(doc)
 
                     // It needs to be visible for Firefox to get computed style.
@@ -299,9 +299,9 @@ class View {
                     fail(error)
                 }
             }
-            const onError = () => fail(new Error('EPUB 首章閱讀 iframe 載入失敗'))
+            const onError = () => fail(new Error('EPUB 章節閱讀 iframe 載入失敗'))
             timer = window.setTimeout(() => {
-                fail(new Error('EPUB 首章閱讀畫面載入逾時（45 秒），請檢查章節資源與 WebView'))
+                fail(new Error('EPUB 章節閱讀畫面載入逾時（45 秒），請檢查該章節資源與 WebView'))
             }, 45000)
             this.#iframe.addEventListener('load', onLoad, { once: true })
             this.#iframe.addEventListener('error', onError, { once: true })
@@ -559,6 +559,7 @@ export class Paginator extends HTMLElement {
             grid-row: 1 / -1;
         }
         #container {
+            position: relative;
             grid-column: 2 / 5;
             grid-row: 2;
             overflow: hidden;
@@ -720,16 +721,23 @@ export class Paginator extends HTMLElement {
         })
     }
     #createView() {
-        if (this.#view) {
-            this.#view.destroy()
-            this.#container.removeChild(this.#view.element)
-        }
-        this.#view = new View({
+        // Keep the currently visible section alive while the next section's
+        // iframe loads. A failed or slow chapter must not replace a readable
+        // page with a blank iframe.
+        const previousView = this.#view
+        const nextView = new View({
             container: this,
             onExpand: () => this.#scrollToAnchor(this.#anchor),
         })
-        this.#container.append(this.#view.element)
-        return this.#view
+        if (previousView) Object.assign(nextView.element.style, {
+            position: 'absolute',
+            inset: '0',
+            visibility: 'hidden',
+            zIndex: '1',
+        })
+        this.#container.append(nextView.element)
+        this.#view = nextView
+        return nextView
     }
     #beforeRender({ vertical, rtl, background }) {
         this.#vertical = vertical
@@ -1031,8 +1039,9 @@ export class Paginator extends HTMLElement {
     }
     async #display(promise) {
         const { index, src, anchor, onLoad, select } = await promise
-        this.#index = index
-        const hasFocus = this.#view?.document?.hasFocus()
+        const previousIndex = this.#index
+        const previousView = this.#view
+        const hasFocus = previousView?.document?.hasFocus()
         if (src) {
             const view = this.#createView()
             const afterLoad = doc => {
@@ -1047,15 +1056,41 @@ export class Paginator extends HTMLElement {
             }
             const beforeRender = this.#beforeRender.bind(this)
             this.#emitReaderStage('iframe-loading', index)
-            await view.load(src, afterLoad, beforeRender)
-            this.#emitReaderStage('iframe-ready', index)
-            this.dispatchEvent(new CustomEvent('create-overlayer', {
-                detail: {
-                    doc: view.document, index,
-                    attach: overlayer => view.overlayer = overlayer,
-                },
-            }))
-            this.#view = view
+            try {
+                await view.load(src, afterLoad, beforeRender)
+                this.#emitReaderStage('iframe-ready', index)
+                this.dispatchEvent(new CustomEvent('create-overlayer', {
+                    detail: {
+                        doc: view.document, index,
+                        attach: overlayer => view.overlayer = overlayer,
+                    },
+                }))
+
+                // Commit the new section only after its iframe has a document
+                // and its initial layout. Until this point the previous section
+                // remains visible and can still be read.
+                if (previousView) {
+                    previousView.destroy()
+                    previousView.element.remove()
+                }
+                Object.assign(view.element.style, {
+                    position: 'relative',
+                    visibility: 'visible',
+                    zIndex: 'auto',
+                })
+                view.element.style.removeProperty('inset')
+                this.#view = view
+                this.#index = index
+                if (previousIndex !== index) this.sections[previousIndex]?.unload?.()
+            } catch (error) {
+                view.destroy()
+                view.element.remove()
+                this.#view = previousView
+                this.#index = previousIndex
+                throw error
+            }
+        } else {
+            this.#index = index
         }
         this.#emitReaderStage('anchor-restoring', index)
         await this.scrollToAnchor((typeof anchor === 'function'
@@ -1148,14 +1183,19 @@ export class Paginator extends HTMLElement {
     async #turnPage(dir, distance) {
         if (this.#locked) return
         this.#locked = true
-        const prev = dir === -1
-        const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goTo({
-            index: this.#adjacentIndex(dir),
-            anchor: prev ? () => 1 : () => 0,
-        })
-        if (shouldGo || !this.hasAttribute('animated')) await wait(100)
-        this.#locked = false
+        try {
+            const prev = dir === -1
+            const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+            if (shouldGo) await this.#goTo({
+                index: this.#adjacentIndex(dir),
+                anchor: prev ? () => 1 : () => 0,
+            })
+            if (shouldGo || !this.hasAttribute('animated')) await wait(100)
+        } finally {
+            // A chapter iframe can reject or time out. Always release the
+            // navigation lock so later Previous/Next requests still work.
+            this.#locked = false
+        }
     }
     prev(distance) {
         return this.#turnPage(-1, distance)
