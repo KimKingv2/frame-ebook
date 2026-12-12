@@ -750,3 +750,355 @@
   letter-spacing:.2px;
 }
 .cloud-auth-loading[hidden] { display:none !important; }
+
+
+/* FRAME Reader manager UI polish: one purple control system across both tabs. */
+#cloud-settings-dialog {
+  --manager-panel-radius:14px;
+  --manager-card-radius:11px;
+  --manager-control-radius:9px;
+  --manager-line:rgba(193,171,229,.16);
+  --manager-control-line:rgba(190,166,231,.24);
+  --manager-control-bg:rgba(17,14,25,.72);
+  --manager-control-hover:rgba(115,87,163,.22);
+  --manager-text:#eee8f7;
+  --manager-muted:#a99eb8;
+}
+
+#cloud-settings-dialog .cloud-connection-panel,
+#cloud-settings-dialog .cloud-index-panel,
+#cloud-settings-dialog .cloud-directory-panel,
+#cloud-settings-dialog .cloud-danger-zone {
+  border-radius:var(--manager-panel-radius);
+}
+
+#cloud-settings-dialog .cloud-connection-panel,
+#cloud-settings-dialog .cloud-directory-panel {
+  border-color:var(--manager-line);
+  background:linear-gradient(145deg,rgba(48,39,64,.82),rgba(25,22,35,.88));
+}
+
+#cloud-settings-dialog .cloud-index-panel {
+  padding:clamp(16px,2.4vw,24px);
+  border-color:var(--manager-line);
+  border-radius:var(--manager-panel-radius);
+  background:
+    radial-gradient(ellipse at 92% 0%,rgba(139,105,198,.13),transparent 42%),
+    linear-gradient(145deg,rgba(45,35,62,.78),rgba(22,19,31,.9));
+}
+
+#cloud-settings-dialog .cloud-provider-card,
+#cloud-settings-dialog .cloud-root-settings,
+#cloud-settings-dialog .cloud-root-field,
+#cloud-settings-dialog .cloud-index-summary-card,
+#cloud-settings-dialog .cloud-item {
+  border-color:rgba(193,171,229,.13);
+  border-radius:var(--manager-card-radius);
+}
+
+#cloud-settings-dialog .cloud-provider-card {
+  padding:14px;
+  background:linear-gradient(145deg,rgba(35,29,48,.86),rgba(22,19,31,.82));
+  transition:border-color .2s ease,background .2s ease;
+}
+#cloud-settings-dialog .cloud-provider-card:hover {
+  border-color:rgba(183,153,230,.28);
+  background:linear-gradient(145deg,rgba(48,38,65,.88),rgba(25,21,36,.9));
+}
+
+#cloud-settings-dialog .cloud-root-settings {
+  padding:16px;
+  background:rgba(17,14,25,.42);
+}
+#cloud-settings-dialog .cloud-root-field {
+  padding:13px;
+  background:rgba(13,11,20,.55);
+}
+#cloud-settings-dialog .cloud-index-summary-card {
+  padding:14px 15px;
+  background:rgba(12,10,18,.34);
+}
+#cloud-settings-dialog .cloud-item {
+  padding:11px 13px;
+  background:rgba(36,29,48,.62);
+}
+#cloud-settings-dialog .cloud-item:hover {
+  border-color:rgba(183,153,230,.26);
+  background:rgba(57,43,76,.68);
+}
+
+#cloud-settings-dialog button {
+  appearance:none;
+  box-sizing:border-box;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:40px;
+  padding:0 14px;
+  border:1px solid var(--manager-control-line);
+  border-radius:var(--manager-control-radius);
+  color:#d9ccec;
+  background:linear-gradient(180deg,rgba(65,52,84,.78),rgba(43,35,58,.9));
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;
+  font-size:11px;
+  font-weight:600;
+  line-height:1.35;
+  letter-spacing:.05px;
+  white-space:normal;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  transition:border-color .18s ease,background .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+
+#cloud-settings-dialog button:hover:not(:disabled) {
+  border-color:rgba(205,181,244,.48);
+  color:#fff;
+  background:linear-gradient(180deg,rgba(87,68,115,.88),rgba(53,42,72,.96));
+}
+#cloud-settings-dialog button:active:not(:disabled) { transform:translateY(1px); }
+#cloud-settings-dialog button:focus-visible,
+#cloud-settings-dialog input:focus-visible,
+#cloud-settings-dialog select:focus-visible,
+#cloud-settings-dialog summary:focus-visible {
+  outline:2px solid rgba(194,168,245,.82);
+  outline-offset:2px;
+}
+#cloud-settings-dialog button:disabled {
+  opacity:.42;
+  cursor:not-allowed;
+  box-shadow:none;
+  transform:none;
+}
+
+#cloud-settings-dialog button.primary-link {
+  min-height:40px;
+  padding:0 16px;
+  gap:8px;
+  border-color:rgba(200,176,246,.46);
+  border-radius:var(--manager-control-radius);
+  color:#fff;
+  background:linear-gradient(125deg,#8465c7,#674a9e);
+  box-shadow:0 5px 16px rgba(92,66,143,.2),inset 0 1px rgba(255,255,255,.12);
+  font-size:11px;
+  font-weight:650;
+  text-decoration:none;
+}
+#cloud-settings-dialog button.primary-link:hover:not(:disabled) {
+  border-color:rgba(221,204,255,.68);
+  background:linear-gradient(125deg,#9474d8,#7455ae);
+  box-shadow:0 7px 20px rgba(105,77,158,.3),inset 0 1px rgba(255,255,255,.16);
+  transform:translateY(-1px);
+}
+#cloud-settings-dialog button.primary-link span { font-size:14px; }
+
+#cloud-settings-dialog button.quiet-button {
+  border-color:rgba(190,166,231,.2);
+  color:#d0c2e2;
+  background:linear-gradient(180deg,rgba(53,44,68,.84),rgba(34,29,45,.94));
+  box-shadow:inset 0 1px rgba(255,255,255,.025);
+}
+#cloud-settings-dialog button.quiet-button:hover:not(:disabled) {
+  border-color:rgba(199,174,240,.44);
+  color:#f5edff;
+  background:linear-gradient(180deg,rgba(72,57,94,.9),rgba(45,36,61,.98));
+}
+
+#cloud-settings-dialog button.cloud-reset-button {
+  min-height:40px;
+  padding:0 16px;
+  border-color:rgba(211,112,132,.44);
+  border-radius:var(--manager-control-radius);
+  color:#ffe9ed;
+  background:linear-gradient(135deg,rgba(132,51,71,.76),rgba(88,34,52,.9));
+  box-shadow:0 5px 16px rgba(88,29,47,.16);
+}
+#cloud-settings-dialog button.cloud-reset-button:hover:not(:disabled) {
+  border-color:rgba(232,151,166,.66);
+  background:linear-gradient(135deg,rgba(151,59,81,.84),rgba(103,39,59,.96));
+}
+
+#cloud-settings-dialog .cloud-manager-tabs {
+  gap:7px;
+  padding:5px;
+  border-color:var(--manager-line);
+  border-radius:12px;
+  background:rgba(17,14,25,.94);
+}
+#cloud-settings-dialog .cloud-manager-tab {
+  min-height:40px;
+  padding:0 16px;
+  border:1px solid transparent;
+  border-radius:9px;
+  color:#a99eb8;
+  background:transparent;
+  font-size:11px;
+  font-weight:650;
+}
+#cloud-settings-dialog .cloud-manager-tab:hover:not(:disabled) {
+  border-color:rgba(190,166,231,.18);
+  color:#eee6f7;
+  background:rgba(96,74,127,.18);
+  box-shadow:none;
+}
+#cloud-settings-dialog .cloud-manager-tab[aria-selected="true"] {
+  border-color:rgba(194,166,242,.4);
+  color:#f4edff;
+  background:linear-gradient(125deg,rgba(128,96,184,.42),rgba(76,58,105,.48));
+  box-shadow:inset 0 1px rgba(255,255,255,.08),0 3px 12px rgba(8,6,13,.16);
+}
+
+#cloud-settings-dialog input:not([type="checkbox"]),
+#cloud-settings-dialog select {
+  box-sizing:border-box;
+  min-height:40px;
+  padding:0 12px;
+  border:1px solid var(--manager-control-line);
+  border-radius:var(--manager-control-radius);
+  color:#eee8f7;
+  background:var(--manager-control-bg);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;
+  font-size:12px;
+  line-height:1.4;
+  box-shadow:inset 0 1px rgba(255,255,255,.025);
+}
+#cloud-settings-dialog input:not([type="checkbox"]):focus,
+#cloud-settings-dialog select:focus {
+  border-color:rgba(184,154,233,.72);
+  outline:none;
+  background:rgba(25,20,36,.96);
+  box-shadow:0 0 0 3px rgba(133,101,190,.15),inset 0 1px rgba(255,255,255,.04);
+}
+#cloud-settings-dialog .cloud-list-toolbar label {
+  min-height:40px;
+  border-color:var(--manager-control-line);
+  border-radius:var(--manager-control-radius);
+  background:var(--manager-control-bg);
+}
+#cloud-settings-dialog .cloud-list-toolbar input {
+  min-height:36px;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  font-size:11px;
+}
+#cloud-settings-dialog .cloud-list-toolbar input:focus {
+  border:0;
+  outline:0;
+  background:transparent;
+  box-shadow:none;
+}
+#cloud-settings-dialog .cloud-root-field input {
+  width:100%;
+  min-width:0;
+}
+#cloud-settings-dialog .cloud-path-bar {
+  min-height:48px;
+  padding:5px 10px;
+  border-color:var(--manager-line);
+  border-radius:11px;
+  background:rgba(13,11,20,.66);
+}
+#cloud-settings-dialog .cloud-path-bar button {
+  flex:0 0 36px;
+  width:36px;
+  min-height:36px;
+  padding:0;
+  border-radius:9px;
+  color:#dfd2f1;
+  background:rgba(107,80,150,.28);
+  font-size:15px;
+}
+#cloud-settings-dialog .cloud-path-bar button:hover:not(:disabled) {
+  background:rgba(131,98,181,.42);
+}
+
+#cloud-settings-dialog .cloud-connection-actions,
+#cloud-settings-dialog .cloud-index-scan-actions {
+  gap:9px;
+}
+#cloud-settings-dialog .cloud-connection-actions button,
+#cloud-settings-dialog .cloud-index-scan-actions button,
+#cloud-settings-dialog .cloud-root-save-row button {
+  min-height:40px;
+  padding:0 15px;
+  font-size:11px;
+}
+#cloud-settings-dialog .cloud-root-field button {
+  min-height:38px;
+  padding:0 12px;
+  font-size:10px;
+}
+#cloud-settings-dialog .cloud-item-actions { gap:7px; }
+#cloud-settings-dialog .cloud-item-actions button,
+#cloud-settings-dialog .cloud-index-log-toolbar button,
+#cloud-settings-dialog .cloud-pagination button {
+  min-height:36px;
+  padding:0 12px;
+  border-radius:9px;
+  font-size:10px;
+}
+#cloud-settings-dialog .cloud-item-actions button {
+  border-color:rgba(190,166,231,.22);
+  background:rgba(80,62,106,.42);
+}
+#cloud-settings-dialog .cloud-item-actions button:hover:not(:disabled) {
+  border-color:rgba(199,174,240,.48);
+  background:rgba(112,86,151,.5);
+}
+#cloud-settings-dialog .cloud-folder-button { color:#e1d5f1; }
+#cloud-settings-dialog .cloud-import-button {
+  border-color:rgba(182,151,232,.42);
+  color:#f2eaff;
+  background:rgba(113,84,163,.42);
+}
+#cloud-settings-dialog .cloud-pagination {
+  gap:10px;
+  margin-top:16px;
+}
+#cloud-settings-dialog .cloud-index-progress {
+  border:1px solid rgba(190,166,231,.1);
+  border-radius:11px;
+  background:rgba(11,9,17,.38);
+}
+#cloud-settings-dialog .cloud-index-log pre {
+  border-color:rgba(190,166,231,.14);
+  border-radius:11px;
+}
+#cloud-settings-dialog .cloud-empty {
+  border-radius:11px;
+}
+#cloud-settings-dialog .cloud-danger-zone {
+  padding:18px;
+  border-color:rgba(210,113,132,.34);
+  background:linear-gradient(145deg,rgba(72,27,41,.24),rgba(27,18,31,.74));
+}
+#cloud-settings-dialog .cloud-danger-zone input {
+  border-color:rgba(210,145,158,.34);
+  border-radius:var(--manager-control-radius);
+  background:rgba(10,8,14,.72);
+}
+
+.cloud-shell .cloud-security-note {
+  border-radius:var(--manager-panel-radius,14px);
+}
+
+@media(max-width:720px) {
+  #cloud-settings-dialog .cloud-settings-dialog-body { padding:12px; }
+  #cloud-settings-dialog .cloud-connection-panel,
+  #cloud-settings-dialog .cloud-directory-panel { padding:15px; }
+  #cloud-settings-dialog .cloud-index-panel { padding:15px; }
+  #cloud-settings-dialog .cloud-root-settings { padding:13px; }
+  #cloud-settings-dialog .cloud-root-field { padding:12px; }
+  #cloud-settings-dialog .cloud-connection-actions,
+  #cloud-settings-dialog .cloud-index-scan-actions {
+    gap:8px;
+  }
+  #cloud-settings-dialog .cloud-connection-actions button {
+    min-height:42px;
+    width:100%;
+  }
+  #cloud-settings-dialog .cloud-index-scan-actions button { min-height:42px; }
+}
