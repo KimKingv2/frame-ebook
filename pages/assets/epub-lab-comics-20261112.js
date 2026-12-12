@@ -1739,6 +1739,14 @@
     el('toc-select').disabled = true;
     var isCbz = String(source && source.name || name || '').toLowerCase().endsWith('.cbz');
     var isAndroidNativeShell = String(navigator.userAgent || '').indexOf('FRAMEReaderAndroid/1') >= 0;
+    console.info('[FRAME Reader] Opening source:', {
+      name: String(source && source.name || name || ''),
+      type: String(source && source.type || ''),
+      size: Number(source && source.size) || 0,
+      deliveryMode: String(source && source.frameDeliveryMode || 'unknown'),
+      format: isCbz ? 'CBZ' : 'EPUB',
+      androidNativeShell: isAndroidNativeShell
+    });
     var parsedBook;
     var zip = null;
     if (isCbz) {

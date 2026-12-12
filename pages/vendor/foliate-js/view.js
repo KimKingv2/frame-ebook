@@ -30,7 +30,21 @@ const isFBZ = ({ name, type }) =>
 const makeZipLoader = async file => {
     const { configure, ZipReader, BlobReader, TextWriter, BlobWriter } =
         await import('./vendor/zip.js')
-    configure({ useWebWorkers: false })
+    const isAndroidWebView = typeof navigator !== 'undefined'
+        && /FRAMEReaderAndroid\\/1/.test(navigator.userAgent || '')
+    // Older Android System WebView builds can expose CompressionStream but
+    // lack reliable "deflate-raw" support. The bundled zip.js version also
+    // has a known fallback issue on that path. Force its embedded inflater
+    // on the native Android shell; keep the native stream fast path on Web.
+    configure({
+        useWebWorkers: false,
+        useCompressionStream: !isAndroidWebView,
+    })
+    console.info('[Foliate ZIP] codec configuration:', {
+        androidWebView: isAndroidWebView,
+        useWebWorkers: false,
+        useCompressionStream: !isAndroidWebView,
+    })
     const reader = new ZipReader(new BlobReader(file))
     const entries = await reader.getEntries()
     const map = new Map(entries.map(entry => [entry.filename, entry]))
@@ -88,7 +102,7 @@ export const makeBook = async file => {
     else if (await isZip(file)) {
         const loader = await makeZipLoader(file)
         if (isCBZ(file)) {
-            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r6')
+            const { makeComicBook } = await import('./comic-book.js?v=20261212-reader-recovery-r7')
             book = makeComicBook(loader, file)
         }
         else if (isFBZ(file)) {
@@ -252,10 +266,10 @@ export class View extends HTMLElement {
 
         this.isFixedLayout = this.book.rendition?.layout === 'pre-paginated'
         if (this.isFixedLayout) {
-            await import('./fixed-layout.js?v=20261212-reader-recovery-r6')
+            await import('./fixed-layout.js?v=20261212-reader-recovery-r7')
             this.renderer = document.createElement('foliate-fxl')
         } else {
-            await import('./paginator.js?v=20261212-reader-recovery-r6')
+            await import('./paginator.js?v=20261212-reader-recovery-r7')
             this.renderer = document.createElement('foliate-paginator')
         }
         this.renderer.setAttribute('exportparts', 'head,foot,filter')
