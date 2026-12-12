@@ -4091,6 +4091,17 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
     min-width:0 !important;
     min-height:0 !important;
   }
+  /* When the guide is closed, the reader must occupy the only explicit track.
+     Otherwise Grid auto-placement puts it in the old 190px sidebar column. */
+  #reading-workspace.reader-sidebar-collapsed:not(.reader-immersive-mode) .reader-layout {
+    grid-template-columns:minmax(0,1fr) !important;
+    column-gap:0 !important;
+  }
+  #reading-workspace.reader-sidebar-collapsed:not(.reader-immersive-mode) .reader-main-column {
+    grid-column:1 / -1 !important;
+    width:100% !important;
+    min-width:0 !important;
+  }
   #reading-workspace:not(.reader-immersive-mode) .reader-sidebar {
     position:relative !important;
     inset:auto !important;
