@@ -163,6 +163,7 @@ jobs:
           assert.ok(libraryPage.includes("增量掃描") && libraryPage.includes("清空重掃"), "folder cards expose incremental and clear-rescan actions");
           assert.ok(cloudManagerOverlay.includes("FRAMECloudManagerStartFolderScan") && cloudManagerOverlay.includes("frame-reader-cloud-manager-scan-folder"), "folder scan requests reach the manager iframe");
           assert.ok(cloudLibrary.includes("target_path") && cloudLibrary.includes("options.incremental===true") && cloudLibrary.includes("/api/cloud/index/reset"), "folder scans use scoped cursors and incremental/reset modes");
+          assert.ok(cloudLibrary.includes("frame-reader-cloud-manager-folder-scan-complete") && libraryPage.includes("frame-reader-cloud-manager-folder-scan-complete"), "completed folder scans refresh the outer bookshelf");
           assert.match(worker, /path\.startsWith\("\/api\/"\)/, "API paths must be excluded");
           assert.match(worker, /path === "\/health\.json"/, "health endpoint must be excluded");
           assert.match(worker, /request\.headers\.has\("range"\)/, "Range requests must be excluded");
@@ -236,7 +237,7 @@ jobs:
           assert.ok(fixedLayout.includes("pairCenterMarkedPages") && fixedLayout.includes("centeredSections >= Math.max(4, Math.ceil(this.book.sections.length * 0.8))") && fixedLayout.includes("i > 0") && fixedLayout.includes("declaredPageSpread === 'center'"), "Two-page priority normalizes dominant center-marked page-per-spine EPUBs while preserving the opening cover");
           assert.ok(epubParser.includes("legacyMeta?.['fixed-layout']?.trim()") && epubParser.includes("rendition.layout = 'pre-paginated'"), "Legacy EPUB 2 fixed-layout metadata selects Foliate's fixed-layout renderer");
           assert.equal((foliateView.match(/import\('\.\/epub\.js\?v=20261212-epub2-fixed-layout-r1'\)/g) || []).length, 2, "Both EPUB loading paths use the cache-busted fixed-layout-compatible parser");
-          assert.ok(worker.includes("CACHE_VERSION = \"20261212-folder-scan-r1\"") && worker.includes("/vendor/foliate-js/epub.js?v=20261212-epub2-fixed-layout-r1"), "Service Worker refreshes the folder-scan shell cache while retaining the legacy fixed-layout-compatible EPUB parser");
+          assert.ok(worker.includes("CACHE_VERSION = \"20261212-folder-scan-r2\"") && worker.includes("/vendor/foliate-js/epub.js?v=20261212-epub2-fixed-layout-r1"), "Service Worker refreshes the folder-scan shell cache while retaining the legacy fixed-layout-compatible EPUB parser");
           assert.ok(reader.includes("保留封面並自動配對後續頁面"), "Reader settings explain automatic spread pairing for page-per-spine EPUBs");
           assert.ok(fixedLayout.includes("漫畫第 ") && fixedLayout.includes("載入逾時（45 秒）"), "Comic iframe loading has a visible timeout");
           assert.ok(paginator.includes("EPUB 章節閱讀畫面載入逾時（45 秒）") && paginator.includes("EPUB 章節閱讀 iframe 載入失敗"), "Every EPUB section has an accurately labeled iframe timeout and error");
@@ -279,7 +280,7 @@ jobs:
               }
             }
           }
-          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && worker.includes("CACHE_VERSION = \"20261212-folder-scan-r1\""), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
+          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r10") && worker.includes("CACHE_VERSION = \"20261212-folder-scan-r2\""), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
           assert.ok(readingTracker.includes("frame-reader-reading-events-outbox-v1") && readingTracker.includes("flushPendingEvents") && readingTracker.includes("addEventListener(\"online\""), "Reading statistics are queued locally and retried when the network returns");
           assert.ok(libraryStore.includes("deduplicated by INSERT OR IGNORE") && libraryStore.includes("return true;"), "The client treats a successful idempotent event response as delivered");
           assert.ok(activity.includes("onShowCustomView(View view, CustomViewCallback callback)") && activity.includes("onHideCustomView()") && activity.includes("FLAG_IMMERSIVE_STICKY"), "Android WebView hosts native fullscreen custom views");
