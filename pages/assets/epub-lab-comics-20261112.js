@@ -1743,7 +1743,7 @@
     var zip = null;
     if (isCbz) {
       setText('reader-status', '正在載入漫畫封裝與圖片目錄……');
-      await import('/vendor/foliate-js/view.js?v=20261118-layout-r2');
+      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5');
     } else if (isAndroidNativeShell) {
       // JSZip.loadAsync reads the entire archive into a large in-memory buffer.
       // Android uses Foliate's BlobReader-backed ZIP loader instead: it reads
@@ -1754,7 +1754,7 @@
         : (archiveSize ? Math.ceil(archiveSize / 1024) + ' KB' : '大小未知');
       setText('reader-status', '正在讀取 EPUB ZIP 目錄索引（' + archiveSizeLabel + '）……');
       setText('engine-status', 'Android · Foliate 分段 ZIP 讀取');
-      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261118-layout-r2');
+      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5');
       setText('reader-status', '正在解析 EPUB 元資料與章節目錄……');
       var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       parsedBook = await foliateViewModule.makeBook(source);
@@ -1883,7 +1883,11 @@
     });
 
     if (view.isFixedLayout) {
-      if (typeof view.renderer.setPageLayout === 'function') await view.renderer.setPageLayout(appearance.comicPageLayout);
+      setText('reader-status', isCbz ? '漫畫目錄已精簡，正在準備首組頁面……' : '正在準備固定版面首頁……');
+      setText('engine-status', isCbz ? '漫畫頁面索引已建立，正在套用顯示設定' : '正在套用固定版面設定');
+      if (typeof view.renderer.setPageLayout === 'function') {
+        await view.renderer.setPageLayout(appearance.comicPageLayout, { deferNavigation: true });
+      }
       view.renderer.setAttribute('zoom', appearance.comicImageFit);
       if (typeof view.renderer.setFlow === 'function') view.renderer.setFlow(appearance.comicReadingMode);
     }
@@ -1894,8 +1898,12 @@
       (source.frameDeliveryMode === 'redirect' ? ' 已使用瀏覽器 302 直連。' :
         source.frameDeliveryMode === 'stream-fallback' ? ' 漫畫來源不支援瀏覽器跨來源讀取，已自動回退串流。' : '');
     try {
-      setText('reader-status', '正在排版首章並恢復閱讀位置……');
-      setText('engine-status', '正在初始化 EPUB 首章排版');
+      setText('reader-status', isCbz
+        ? '正在載入漫畫第一組頁面並恢復閱讀位置……'
+        : '正在排版首章並恢復閱讀位置……');
+      setText('engine-status', isCbz
+        ? '正在載入漫畫第一組圖片'
+        : '正在初始化 EPUB 首章排版');
       var firstLayoutStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       if (restoreCfi) {
         await view.init({ lastLocation: restoreCfi, showTextStart: true });
@@ -2236,7 +2244,7 @@
   }
 
   setText('engine-status', featureSummary());
-  import('/vendor/foliate-js/view.js?v=20261118-layout-r2').then(async function () {
+  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5').then(async function () {
     setText('engine-status', featureSummary() + ' · Foliate ready');
     var params = new URLSearchParams(window.location.search);
     var bookId = params.get('book');

@@ -17,6 +17,10 @@ on:
       - "android/app/src/main/res/xml/network_security_config.xml"
       - "android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java"
       - "pages/assets/epub-lab-comics-20261112.js"
+      - "pages/vendor/foliate-js/comic-book.js"
+      - "pages/vendor/foliate-js/fixed-layout.js"
+      - "pages/vendor/foliate-js/paginator.js"
+      - "pages/vendor/foliate-js/view.js"
       - "pages/index.html"
       - "pages/epub-lab/index.html"
       - "pages/reading-stats/index.html"
@@ -36,6 +40,10 @@ on:
       - "android/app/src/main/res/xml/network_security_config.xml"
       - "android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java"
       - "pages/assets/epub-lab-comics-20261112.js"
+      - "pages/vendor/foliate-js/comic-book.js"
+      - "pages/vendor/foliate-js/fixed-layout.js"
+      - "pages/vendor/foliate-js/paginator.js"
+      - "pages/vendor/foliate-js/view.js"
       - "pages/index.html"
       - "pages/epub-lab/index.html"
       - "pages/reading-stats/index.html"
@@ -69,6 +77,10 @@ jobs:
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/local-openlist.js
           node --check pages/assets/epub-lab-comics-20261112.js
+          node --input-type=module --check < pages/vendor/foliate-js/comic-book.js
+          node --input-type=module --check < pages/vendor/foliate-js/fixed-layout.js
+          node --input-type=module --check < pages/vendor/foliate-js/paginator.js
+          node --input-type=module --check < pages/vendor/foliate-js/view.js
 
       - name: Validate route integration and cache boundaries
         run: |
@@ -94,6 +106,10 @@ jobs:
           const register = fs.readFileSync("pages/assets/pwa-register.js", "utf8");
           const source = fs.readFileSync("pages/assets/cloud-book-source.js", "utf8");
           const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
+          const comicBook = fs.readFileSync("pages/vendor/foliate-js/comic-book.js", "utf8");
+          const fixedLayout = fs.readFileSync("pages/vendor/foliate-js/fixed-layout.js", "utf8");
+          const paginator = fs.readFileSync("pages/vendor/foliate-js/paginator.js", "utf8");
+          const foliateView = fs.readFileSync("pages/vendor/foliate-js/view.js", "utf8");
           const transport = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/FrameEbookDirectTransport.java", "utf8");
           const activity = fs.readFileSync("android/app/src/main/java/com/kimkingv2/frameebook/MainActivity.java", "utf8");
           const localOpenList = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
@@ -153,7 +169,16 @@ jobs:
           assert.ok(!reader.includes("function flattenTOC("), "Reader must not synchronously recurse through the entire TOC before first-page layout");
           assert.ok(!reader.includes("var overlayModule = await overlayerModulePromise"), "Annotation overlay module must not block book opening");
           assert.ok(reader.includes("return overlayerModulePromise.then") && reader.includes("正在分批建立章節目錄"), "Annotation overlay is lazy and TOC startup is non-blocking");
-          assert.ok(worker.includes("20261212-android-zip-r4") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-android-zip-r4"), "Reader Android ZIP loader assets are cache-busted");
+          assert.ok(worker.includes("20261212-reader-recovery-r5") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-reader-recovery-r5"), "Reader recovery assets are cache-busted");
+          assert.ok(comicBook.includes("makeDirectoryTOC") && comicBook.includes("subitems"), "Comic TOC groups folders instead of creating one entry per page");
+          assert.ok(fixedLayout.includes("#spreadLocations") && fixedLayout.includes("return section ? this.#spreadLocations.get(section)"), "Fixed-layout spread lookup is constant-time");
+          assert.ok(fixedLayout.includes("deferNavigation = false") && fixedLayout.includes("if (deferNavigation)"), "Initial fixed-layout configuration can defer loading the first image");
+          assert.ok(fixedLayout.includes("漫畫第 ") && fixedLayout.includes("載入逾時（45 秒）"), "Comic iframe loading has a visible timeout");
+          assert.ok(paginator.includes("EPUB 首章閱讀畫面載入逾時（45 秒）") && paginator.includes("EPUB 首章閱讀 iframe 載入失敗"), "EPUB iframe loading has a visible timeout and error");
+          assert.ok(paginator.includes("Section resource ready") && paginator.includes("Section resource failed") && paginator.includes("（60 秒）"), "Foliate records first-section timings and bounds resource loading");
+          assert.ok(reader.includes("setPageLayout(appearance.comicPageLayout, { deferNavigation: true })"), "Comic layout preferences do not start rendering before the first-layout status");
+          assert.ok(reader.includes("正在載入漫畫第一組頁面並恢復閱讀位置"), "Comic first-page loading has its own visible stage");
+          assert.ok(foliateView.includes("comic-book.js?v=20261212-reader-recovery-r5") && foliateView.includes("fixed-layout.js?v=20261212-reader-recovery-r5") && foliateView.includes("paginator.js?v=20261212-reader-recovery-r5"), "Foliate internal module graph is versioned together");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE

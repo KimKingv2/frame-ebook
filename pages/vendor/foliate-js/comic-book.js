@@ -1,3 +1,33 @@
+const makeDirectoryTOC = files => {
+    const roots = []
+    const byPath = new Map()
+    let rootPages = null
+    for (const name of files) {
+        const parts = name.split('/').filter(Boolean)
+        if (parts.length === 1) {
+            if (!rootPages) {
+                rootPages = { label: '漫畫頁面', href: name }
+                roots.push(rootPages)
+            }
+            continue
+        }
+        let parent = null
+        let path = ''
+        for (let i = 0; i < parts.length - 1; i++) {
+            path = path ? path + '/' + parts[i] : parts[i]
+            let node = byPath.get(path)
+            if (!node) {
+                node = { label: parts[i], href: name, subitems: [] }
+                byPath.set(path, node)
+                if (parent) parent.subitems.push(node)
+                else roots.push(node)
+            }
+            parent = node
+        }
+    }
+    return roots.length ? roots : [{ label: '漫畫', href: files[0] }]
+}
+
 export const makeComicBook = ({ entries, loadBlob, getSize }, file) => {
     const cache = new Map()
     const urls = new Map()
@@ -32,7 +62,8 @@ export const makeComicBook = ({ entries, loadBlob, getSize }, file) => {
         unload: () => unload(name),
         size: getSize(name),
     }))
-    book.toc = files.map(name => ({ label: name, href: name }))
+    // CBZ pages are not semantic chapters. Expose folder-level entries; page controls handle individual images.
+    book.toc = makeDirectoryTOC(files)
     book.rendition = { layout: 'pre-paginated' }
     book.resolveHref = href => ({ index: book.sections.findIndex(s => s.id === href) })
     book.splitTOCHref = href => [href, null]

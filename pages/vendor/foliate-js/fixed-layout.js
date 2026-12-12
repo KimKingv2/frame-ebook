@@ -37,6 +37,7 @@ export class FixedLayout extends HTMLElement {
         else this.#render()
     })
     #spreads
+    #spreadLocations = new WeakMap()
     #index = -1
     defaultViewport
     spread
@@ -137,18 +138,45 @@ export class FixedLayout extends HTMLElement {
         iframe.setAttribute('part', 'filter')
         parent.append(element)
         if (!src) return { blank: true, element, iframe }
-        return new Promise(resolve => {
-            iframe.addEventListener('load', () => {
-                const doc = iframe.contentDocument
-                this.dispatchEvent(new CustomEvent('load', { detail: { doc, index } }))
-                const { width, height } = getViewport(doc, this.defaultViewport)
-                resolve({
-                    element, iframe,
-                    width: parseFloat(width),
-                    height: parseFloat(height),
-                    onZoom,
-                })
-            }, { once: true })
+        return new Promise((resolve, reject) => {
+            let settled = false
+            let timer = 0
+            const cleanup = () => {
+                if (timer) window.clearTimeout(timer)
+                iframe.removeEventListener('load', onLoad)
+                iframe.removeEventListener('error', onError)
+            }
+            const fail = error => {
+                if (settled) return
+                settled = true
+                cleanup()
+                reject(error)
+            }
+            const onLoad = () => {
+                if (settled) return
+                try {
+                    const doc = iframe.contentDocument
+                    if (!doc) throw new Error('漫畫閱讀頁面沒有建立 document')
+                    this.dispatchEvent(new CustomEvent('load', { detail: { doc, index } }))
+                    const { width, height } = getViewport(doc, this.defaultViewport)
+                    settled = true
+                    cleanup()
+                    resolve({
+                        element, iframe,
+                        width: parseFloat(width),
+                        height: parseFloat(height),
+                        onZoom,
+                    })
+                } catch (error) {
+                    fail(error)
+                }
+            }
+            const onError = () => fail(new Error('漫畫第 ' + (index + 1) + ' 頁 iframe 載入失敗'))
+            timer = window.setTimeout(() => {
+                fail(new Error('漫畫第 ' + (index + 1) + ' 頁載入逾時（45 秒）'))
+            }, 45000)
+            iframe.addEventListener('load', onLoad, { once: true })
+            iframe.addEventListener('error', onError, { once: true })
             iframe.src = src
         })
     }
@@ -301,6 +329,13 @@ export class FixedLayout extends HTMLElement {
             }
             return arr
         }, [{}])
+        this.#spreadLocations = new WeakMap()
+        for (let index = 0; index < this.#spreads.length; index++) {
+            const spread = this.#spreads[index]
+            if (spread.left) this.#spreadLocations.set(spread.left, { index, side: 'left' })
+            if (spread.right) this.#spreadLocations.set(spread.right, { index, side: 'right' })
+            if (spread.center) this.#spreadLocations.set(spread.center, { index, side: 'center' })
+        }
     }
     get index() {
         if (this.#flow === 'scrolled') return this.#scrollIndex
@@ -320,13 +355,7 @@ export class FixedLayout extends HTMLElement {
             { reason, range: null, index, fraction, size } }))
     }
     getSpreadOf(section) {
-        const spreads = this.#spreads
-        for (let index = 0; index < spreads.length; index++) {
-            const { left, right, center } = spreads[index]
-            if (left === section) return { index, side: 'left' }
-            if (right === section) return { index, side: 'right' }
-            if (center === section) return { index, side: 'center' }
-        }
+        return section ? this.#spreadLocations.get(section) : undefined
     }
     async goToSpread(index, side, reason) {
         if (index < 0 || index > this.#spreads.length - 1) return
@@ -378,7 +407,7 @@ export class FixedLayout extends HTMLElement {
         if (mode === 'scrolled') this.setAttribute('flow', 'scrolled')
         else this.removeAttribute('flow')
     }
-    setPageLayout(layout) {
+    setPageLayout(layout, { deferNavigation = false } = {}) {
         const next = layout === '1' || layout === 'single' ? 'single' : 'spread'
         const currentIndex = this.book ? Math.max(0, this.index) : 0
         const desiredSpread = next === 'single' ? 'none' : 'auto'
@@ -390,6 +419,10 @@ export class FixedLayout extends HTMLElement {
         this.#pageLayout = next
         this.book.rendition = { ...(this.book.rendition || {}), spread: desiredSpread }
         this.#buildSpreads()
+        if (deferNavigation) {
+            this.#index = -1
+            return
+        }
         if (this.#flow === 'scrolled') {
             this.#scrollIndex = currentIndex
             return this.#scrollToIndex(currentIndex, false)

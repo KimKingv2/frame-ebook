@@ -251,34 +251,60 @@ class View {
         return this.#iframe.contentDocument
     }
     async load(src, afterLoad, beforeRender) {
-        if (typeof src !== 'string') throw new Error(`${src} is not string`)
-        return new Promise(resolve => {
-            this.#iframe.addEventListener('load', () => {
-                const doc = this.document
-                afterLoad?.(doc)
+        if (typeof src !== 'string' || !src) throw new Error('EPUB 首章沒有可載入的閱讀資源')
+        return new Promise((resolve, reject) => {
+            let settled = false
+            let timer = 0
+            const cleanup = () => {
+                if (timer) window.clearTimeout(timer)
+                this.#iframe.removeEventListener('load', onLoad)
+                this.#iframe.removeEventListener('error', onError)
+            }
+            const fail = error => {
+                if (settled) return
+                settled = true
+                cleanup()
+                reject(error)
+            }
+            const onLoad = () => {
+                if (settled) return
+                try {
+                    const doc = this.document
+                    if (!doc || !doc.body) throw new Error('EPUB 首章 iframe 沒有建立正文 document')
+                    afterLoad?.(doc)
 
-                // it needs to be visible for Firefox to get computed style
-                this.#iframe.style.display = 'block'
-                const { vertical, rtl } = getDirection(doc)
-                const background = getBackground(doc)
-                this.#iframe.style.display = 'none'
+                    // It needs to be visible for Firefox to get computed style.
+                    this.#iframe.style.display = 'block'
+                    const { vertical, rtl } = getDirection(doc)
+                    const background = getBackground(doc)
+                    this.#iframe.style.display = 'none'
 
-                this.#vertical = vertical
-                this.#rtl = rtl
+                    this.#vertical = vertical
+                    this.#rtl = rtl
 
-                this.#contentRange.selectNodeContents(doc.body)
-                const layout = beforeRender?.({ vertical, rtl, background })
-                this.#iframe.style.display = 'block'
-                this.render(layout)
-                this.#observer.observe(doc.body)
+                    this.#contentRange.selectNodeContents(doc.body)
+                    const layout = beforeRender?.({ vertical, rtl, background })
+                    this.#iframe.style.display = 'block'
+                    this.render(layout)
+                    this.#observer.observe(doc.body)
 
-                // the resize observer above doesn't work in Firefox
-                // (see https://bugzilla.mozilla.org/show_bug.cgi?id=1832939)
-                // until the bug is fixed we can at least account for font load
-                doc.fonts.ready.then(() => this.expand())
+                    // Font readiness is optional and must not delay first paint.
+                    doc.fonts?.ready?.then(() => this.expand()).catch(error =>
+                        console.warn('EPUB font readiness check failed:', error))
 
-                resolve()
-            }, { once: true })
+                    settled = true
+                    cleanup()
+                    resolve()
+                } catch (error) {
+                    fail(error)
+                }
+            }
+            const onError = () => fail(new Error('EPUB 首章閱讀 iframe 載入失敗'))
+            timer = window.setTimeout(() => {
+                fail(new Error('EPUB 首章閱讀畫面載入逾時（45 秒），請檢查章節資源與 WebView'))
+            }, 45000)
+            this.#iframe.addEventListener('load', onLoad, { once: true })
+            this.#iframe.addEventListener('error', onError, { once: true })
             this.#iframe.src = src
         })
     }
@@ -1023,13 +1049,28 @@ export class Paginator extends HTMLElement {
                 this.setStyles(this.#styles)
                 this.dispatchEvent(new CustomEvent('load', { detail }))
             }
-            await this.#display(Promise.resolve(this.sections[index].load())
-                .then(src => ({ index, src, anchor, onLoad, select }))
-                .catch(e => {
-                    console.warn(e)
-                    console.warn(new Error(`Failed to load section ${index}`))
-                    return {}
-                }))
+            const startedAt = performance.now()
+            let sectionTimer = 0
+            const sectionLoad = Promise.resolve()
+                .then(() => this.sections[index].load())
+            const sectionTimeout = new Promise((_, reject) => {
+                sectionTimer = window.setTimeout(() => {
+                    reject(new Error('EPUB 第 ' + (index + 1) + ' 個章節資源讀取逾時（60 秒）'))
+                }, 60000)
+            })
+            await this.#display(Promise.race([sectionLoad, sectionTimeout])
+                .then(src => {
+                    console.info('[Foliate] Section resource ready:', {
+                        index, seconds: Number(((performance.now() - startedAt) / 1000).toFixed(2))
+                    })
+                    return { index, src, anchor, onLoad, select }
+                })
+                .catch(error => {
+                    console.error('[Foliate] Section resource failed:', index, error)
+                    throw new Error('無法載入 EPUB 第 ' + (index + 1) + ' 個章節：' +
+                        (error?.message || String(error)))
+                })
+                .finally(() => window.clearTimeout(sectionTimer)))
         }
     }
     async goTo(target) {
