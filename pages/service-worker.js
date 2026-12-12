@@ -51,7 +51,7 @@ const CORE_ASSETS = [
   "/vendor/foliate-js/vendor/zip.js",
   "/vendor/foliate-js/comic-book.js?v=20261212-reader-recovery-r9",
   "/vendor/foliate-js/fixed-layout.js?v=20261212-reader-recovery-r9",
-  "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r7c",
+  "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r9",
   "/mac/runtime.js",
   "/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf",
   "/flutter-preview/icons/Icon-192.png",
