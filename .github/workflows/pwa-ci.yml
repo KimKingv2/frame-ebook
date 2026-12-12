@@ -169,21 +169,23 @@ jobs:
           assert.ok(!reader.includes("function flattenTOC("), "Reader must not synchronously recurse through the entire TOC before first-page layout");
           assert.ok(!reader.includes("var overlayModule = await overlayerModulePromise"), "Annotation overlay module must not block book opening");
           assert.ok(reader.includes("return overlayerModulePromise.then") && reader.includes("正在分批建立章節目錄"), "Annotation overlay is lazy and TOC startup is non-blocking");
-          assert.ok(worker.includes("20261212-reader-recovery-r7c") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-reader-recovery-r7c"), "Reader recovery assets are cache-busted");
+          assert.ok(worker.includes("20261212-reader-recovery-r8") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-reader-recovery-r8"), "Reader recovery assets are cache-busted");
           assert.ok(comicBook.includes("makeDirectoryTOC") && comicBook.includes("subitems"), "Comic TOC groups folders instead of creating one entry per page");
           assert.ok(fixedLayout.includes("#spreadLocations") && fixedLayout.includes("return section ? this.#spreadLocations.get(section)"), "Fixed-layout spread lookup is constant-time");
           assert.ok(fixedLayout.includes("deferNavigation = false") && fixedLayout.includes("if (deferNavigation)"), "Initial fixed-layout configuration can defer loading the first image");
           assert.ok(fixedLayout.includes("漫畫第 ") && fixedLayout.includes("載入逾時（45 秒）"), "Comic iframe loading has a visible timeout");
           assert.ok(paginator.includes("EPUB 首章閱讀畫面載入逾時（45 秒）") && paginator.includes("EPUB 首章閱讀 iframe 載入失敗"), "EPUB iframe loading has a visible timeout and error");
           assert.ok(paginator.includes("Section resource ready") && paginator.includes("Section resource failed") && paginator.includes("（60 秒）"), "Foliate records first-section timings and bounds resource loading");
+          assert.ok(["section-loading", "section-ready", "iframe-loading", "iframe-ready", "anchor-restoring", "layout-ready", "failed"].every(stage => paginator.includes("'" + stage + "'")), "Foliate exposes every first-chapter render stage");
+          assert.ok(reader.includes("frame-reader-stage") && reader.includes("正在读取 EPUB 第 ") && reader.includes("正文画面已载入") && reader.includes("正在计算分页并恢复位置"), "Reader displays actionable first-chapter stage diagnostics");
           assert.ok(reader.includes("setPageLayout(appearance.comicPageLayout, { deferNavigation: true })"), "Comic layout preferences do not start rendering before the first-layout status");
           assert.ok(reader.includes(".toLowerCase().endsWith('.cbz')") && !reader.includes("/\\\\.cbz$/i"), "CBZ detection uses a literal .cbz suffix and cannot fall through to the EPUB status branch");
           assert.ok(foliateView.includes("[Foliate] Navigation failed") && foliateView.includes("throw error"), "Foliate navigation failures propagate to the Reader instead of leaving a silent white page");
           assert.ok(reader.includes("正在載入漫畫第一組頁面並恢復閱讀位置"), "Comic first-page loading has its own visible stage");
-          assert.ok(foliateView.includes("comic-book.js?v=20261212-reader-recovery-r7c") && foliateView.includes("fixed-layout.js?v=20261212-reader-recovery-r7c") && foliateView.includes("paginator.js?v=20261212-reader-recovery-r7c"), "Foliate internal module graph is versioned together");
+          assert.ok(foliateView.includes("comic-book.js?v=20261212-reader-recovery-r7c") && foliateView.includes("fixed-layout.js?v=20261212-reader-recovery-r7c") && foliateView.includes("paginator.js?v=20261212-reader-recovery-r8"), "Foliate internal module graph is versioned together");
           assert.ok(foliateView.includes("useCompressionStream: !isAndroidWebView") && foliateView.includes("androidWebView: isAndroidWebView"), "Android WebView uses bundled ZIP decompression while ordinary Web keeps native Compression Streams");
           assert.ok(reader.includes("Opening source:") && reader.includes("deliveryMode"), "Reader logs source metadata and Android delivery mode before opening");
-          assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r7c") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5"), "All Reader entry points load the same current Foliate module URL");
+          assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r8") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5"), "All Reader entry points load the same current Foliate module URL");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
