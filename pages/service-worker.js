@@ -5,6 +5,7 @@
  * APIs, Access, book files, signed URLs, local OpenList and Range reads: network only.
  * Book query strings are deliberately removed from shell cache keys.
  */
+// Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
 const CACHE_VERSION = "20261212-epub2-fixed-layout-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
