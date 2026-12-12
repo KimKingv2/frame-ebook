@@ -1,4 +1,4 @@
-import { json, requireAuth, getDatabase, isSameOrigin, normalizePath } from "../../../_lib/common.js";
+import { json, requireAuth, getDatabase, isSameOrigin, normalizePath, isWithinRoot } from "../../../_lib/common.js";
 
 const PROVIDERS = new Set(["vps", "worker", "mobile", "local"]);
 const LIBRARIES = new Set(["books", "comics"]);
@@ -8,15 +8,17 @@ function validScope(provider, library, rootPath) {
   return PROVIDERS.has(provider) && LIBRARIES.has(library) && !!rootPath;
 }
 
-async function stateKey(library, rootPath) {
-  const input = CATALOG_PROVIDER + "\n" + library + "\n" + rootPath;
+async function stateKey(library, rootPath, targetPath = rootPath) {
+  const input = targetPath === rootPath
+    ? CATALOG_PROVIDER + "\n" + library + "\n" + rootPath
+    : CATALOG_PROVIDER + "\n" + library + "\n" + rootPath + "\n" + targetPath;
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)));
   const hex = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
   return "reader_scan_" + hex;
 }
 
 async function writeSharedState(db, key, library, rootPath, state, now) {
-  const storedState = { ...state, provider: CATALOG_PROVIDER };
+  const storedState = { ...state, provider: CATALOG_PROVIDER, targetPath: rootPath };
   await db.prepare(
     "INSERT INTO cloud_scan_state (scan_key,provider,library,root_path,state_json,updated_at) VALUES (?,?,?,?,?,?) " +
     "ON CONFLICT(scan_key) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at"
@@ -35,18 +37,18 @@ export async function onRequest({ request, env }) {
     const provider = url.searchParams.get("provider") || "";
     const library = url.searchParams.get("library") || "";
     const rootPath = normalizePath(url.searchParams.get("root_path") || "");
-    if (!validScope(provider, library, rootPath)) return json({ error: "索引來源、分類或根目錄無效。" }, 400);
+    const targetPath = normalizePath(url.searchParams.get("target_path") || rootPath || "");
+    if (!validScope(provider, library, rootPath) || !targetPath || !isWithinRoot(targetPath, rootPath)) {
+      return json({ error: "索引來源、分類、根目錄或目標資料夾無效。" }, 400);
+    }
     try {
-      const key = await stateKey(library, rootPath);
-      const [sharedRow, latestRow] = await Promise.all([
-        db.prepare("SELECT state_json,updated_at FROM cloud_scan_state WHERE scan_key=?").bind(key).first(),
-        db.prepare(
-          "SELECT state_json,updated_at FROM cloud_scan_state WHERE library=? AND root_path=? " +
-          "ORDER BY updated_at DESC LIMIT 1"
-        ).bind(library, rootPath).first()
-      ]);
+      const key = await stateKey(library, rootPath, targetPath);
+      const sharedRow = await db.prepare("SELECT state_json,updated_at FROM cloud_scan_state WHERE scan_key=?").bind(key).first();
+      const latestRow = targetPath === rootPath ? await db.prepare(
+        "SELECT state_json,updated_at FROM cloud_scan_state WHERE library=? AND root_path=? ORDER BY updated_at DESC LIMIT 1"
+      ).bind(library, rootPath).first() : null;
       let row = sharedRow;
-      if (!row || (latestRow?.updated_at && String(latestRow.updated_at) > String(row.updated_at || ""))) {
+      if (targetPath === rootPath && (!row || (latestRow?.updated_at && String(latestRow.updated_at) > String(row.updated_at || "")))) {
         row = latestRow;
         if (row) {
           const legacyState = JSON.parse(row.state_json);
@@ -54,8 +56,8 @@ export async function onRequest({ request, env }) {
         }
       }
       let state = row ? JSON.parse(row.state_json) : null;
-      if (state) state = { ...state, provider };
-      return json({ ok: true, state, updatedAt: row?.updated_at || null });
+      if (state) state = { ...state, provider, targetPath };
+      return json({ ok: true, state, targetPath, updatedAt: row?.updated_at || null });
     } catch {
       return json({ error: "讀取 D1 掃描進度失敗。請確認已執行 migrations/0002_cloud_catalog.sql。" }, 503);
     }
@@ -69,15 +71,17 @@ export async function onRequest({ request, env }) {
     const library = String(body?.library || "");
     const rootPath = normalizePath(body?.rootPath || "");
     const state = body?.state;
-    if (!validScope(provider, library, rootPath) || !state || typeof state !== "object" ||
-        state.version !== 1 || state.rootPath !== rootPath ||
+    const targetPath = normalizePath(body?.targetPath || state?.targetPath || rootPath || "");
+    if (!validScope(provider, library, rootPath) || !targetPath || !isWithinRoot(targetPath, rootPath) ||
+        !state || typeof state !== "object" || state.version !== 1 || state.rootPath !== rootPath ||
+        normalizePath(state.targetPath || rootPath) !== targetPath ||
         !Array.isArray(state.pendingFolders) || !Array.isArray(state.seenFolders)) {
       return json({ error: "索引進度內容無效。" }, 400);
     }
-    const value = JSON.stringify({ ...state, provider: CATALOG_PROVIDER });
+    const value = JSON.stringify({ ...state, provider: CATALOG_PROVIDER, targetPath });
     if (value.length > 800000) return json({ error: "索引進度超過 800 KB 上限。" }, 413);
     try {
-      const key = await stateKey(library, rootPath);
+      const key = await stateKey(library, rootPath, targetPath);
       const now = new Date().toISOString();
       await db.prepare(
         "INSERT INTO cloud_scan_state (scan_key,provider,library,root_path,state_json,updated_at) VALUES (?,?,?,?,?,?) " +

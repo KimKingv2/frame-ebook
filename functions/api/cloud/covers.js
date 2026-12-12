@@ -49,18 +49,24 @@ export async function onRequest({ request, env }) {
     const provider = url.searchParams.get("provider") || "";
     const library = url.searchParams.get("library") || "";
     const rootPath = normalizePath(url.searchParams.get("root_path") || "");
+    const targetPath = normalizePath(url.searchParams.get("target_path") || rootPath || "");
     const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit")) || 12));
-    if (!validScope(provider, library, rootPath)) return json({ error: "封面佇列來源、分類或根目錄無效。" }, 400);
+    if (!validScope(provider, library, rootPath) || !targetPath || !isWithinRoot(targetPath, rootPath)) {
+      return json({ error: "封面佇列來源、分類、根目錄或目標資料夾無效。" }, 400);
+    }
     try {
+      const scoped = targetPath === rootPath ? "" : " AND (path=? OR substr(path,1,?)=?)";
+      const prefix = targetPath + "/";
+      const baseBindings = [CATALOG_PROVIDER, library, rootPath];
+      const scopedBindings = targetPath === rootPath ? [] : [targetPath, prefix.length, prefix];
       const [count, rows] = await Promise.all([
         db.prepare(
-          "SELECT COUNT(*) AS count FROM cloud_catalog WHERE provider=? AND library=? AND root_path=? AND is_dir=0 AND cover_status='pending'"
-        ).bind(CATALOG_PROVIDER, library, rootPath).first(),
+          "SELECT COUNT(*) AS count FROM cloud_catalog WHERE provider=? AND library=? AND root_path=? AND is_dir=0 AND cover_status='pending'" + scoped
+        ).bind(...baseBindings, ...scopedBindings).first(),
         db.prepare(
-          "SELECT path,name,format,size_bytes,modified_at FROM cloud_catalog " +
-          "WHERE provider=? AND library=? AND root_path=? AND is_dir=0 AND cover_status='pending' " +
-          "ORDER BY path LIMIT ?"
-        ).bind(CATALOG_PROVIDER, library, rootPath, limit).all()
+          "SELECT path,name,format,size_bytes,modified_at FROM cloud_catalog WHERE provider=? AND library=? AND root_path=? AND is_dir=0 AND cover_status='pending'" + scoped +
+          " ORDER BY path LIMIT ?"
+        ).bind(...baseBindings, ...scopedBindings, limit).all()
       ]);
       return json({
         ok: true,
@@ -122,10 +128,16 @@ export async function onRequest({ request, env }) {
     if (!validScope(provider, library, rootPath)) return json({ error: "封面索引來源、分類或根目錄無效。" }, 400);
     try {
       if (body.action === "retry-errors") {
+        const targetPath = normalizePath(body.targetPath || rootPath || "");
+        if (!targetPath || !isWithinRoot(targetPath, rootPath)) return json({ error: "重試封面的目標資料夾無效。" }, 400);
+        const scoped = targetPath === rootPath ? "" : " AND (path=? OR substr(path,1,?)=?)";
+        const prefix = targetPath + "/";
+        const bindings = targetPath === rootPath ? [CATALOG_PROVIDER, library, rootPath] :
+          [CATALOG_PROVIDER, library, rootPath, targetPath, prefix.length, prefix];
         const result = await db.prepare(
           "UPDATE cloud_catalog SET cover_status='pending',cover_error=NULL,cover_updated_at=NULL " +
-          "WHERE provider=? AND library=? AND root_path=? AND is_dir=0 AND cover_status='error'"
-        ).bind(CATALOG_PROVIDER, library, rootPath).run();
+          "WHERE provider=? AND library=? AND root_path=? AND is_dir=0 AND cover_status='error'" + scoped
+        ).bind(...bindings).run();
         return json({ ok: true, retried: Number(result?.meta?.changes || 0) });
       }
 

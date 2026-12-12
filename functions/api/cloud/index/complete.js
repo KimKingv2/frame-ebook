@@ -1,4 +1,4 @@
-import { json, requireAuth, getDatabase, isSameOrigin, normalizePath } from "../../../_lib/common.js";
+import { json, requireAuth, getDatabase, isSameOrigin, normalizePath, isWithinRoot } from "../../../_lib/common.js";
 
 const PROVIDERS = new Set(["vps", "worker", "mobile", "local"]);
 const LIBRARIES = new Set(["books", "comics"]);
@@ -16,22 +16,32 @@ export async function onRequestPost({ request, env }) {
   const provider = String(body?.provider || "");
   const library = String(body?.library || "");
   const rootPath = normalizePath(body?.rootPath || "");
+  const targetPath = normalizePath(body?.targetPath || rootPath || "");
   const scanId = String(body?.scanId || "");
-  if (!PROVIDERS.has(provider) || !LIBRARIES.has(library) || !rootPath ||
-      !/^[a-zA-Z0-9_-]{12,100}$/.test(scanId)) {
-    return json({ error: "索引來源、分類、根目錄或掃描識別碼無效。" }, 400);
+  if (!PROVIDERS.has(provider) || !LIBRARIES.has(library) || !rootPath || !targetPath ||
+      !isWithinRoot(targetPath, rootPath) || !/^[a-zA-Z0-9_-]{12,100}$/.test(scanId)) {
+    return json({ error: "索引來源、分類、根目錄、目標資料夾或掃描識別碼無效。" }, 400);
   }
 
   try {
-    const result = await db.prepare(
-      "DELETE FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? AND scan_id<>?"
-    ).bind(library, rootPath, scanId).run();
+    const statement = targetPath === rootPath
+      ? db.prepare("DELETE FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? AND scan_id<>?")
+          .bind(library, rootPath, scanId)
+      : (() => {
+          const prefix = targetPath + "/";
+          return db.prepare(
+            "DELETE FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? " +
+            "AND (path=? OR substr(path,1,?)=?) AND scan_id<>?"
+          ).bind(library, rootPath, targetPath, prefix.length, prefix, scanId);
+        })();
+    const result = await statement.run();
     return json({
       ok: true,
       removed: Number(result?.meta?.changes || 0),
       provider,
       library,
       rootPath,
+      targetPath,
       scanId
     });
   } catch {
