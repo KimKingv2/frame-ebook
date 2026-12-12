@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.WebChromeClient;
@@ -57,6 +58,10 @@ public final class MainActivity extends Activity {
     private View toolbarView;
     private FrameLayout.LayoutParams webViewLayoutParams;
     private boolean accessAuthMode;
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
+    private int savedSystemUiVisibility;
+    private boolean hadFullscreenWindowFlag;
     private TextView statusView;
     private ProgressBar progressBar;
     private FrameEbookDirectTransport directTransport;
@@ -245,6 +250,58 @@ public final class MainActivity extends Activity {
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullscreenView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                fullscreenView = view;
+                fullscreenCallback = callback;
+                savedSystemUiVisibility = getWindow().getDecorView().getSystemUiVisibility();
+                hadFullscreenWindowFlag = (getWindow().getAttributes().flags
+                        & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0;
+
+                if (webView != null) webView.setVisibility(View.GONE);
+                if (toolbarView != null) toolbarView.setVisibility(View.GONE);
+                if (statusView != null) statusView.setVisibility(View.GONE);
+
+                if (root != null) {
+                    root.addView(view, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                    ));
+                }
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                getWindow().getDecorView().setSystemUiVisibility(
+                        savedSystemUiVisibility
+                                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                );
+            }
+
+            @Override
+            public void onHideCustomView() {
+                if (fullscreenView == null) return;
+                if (root != null) root.removeView(fullscreenView);
+                fullscreenView = null;
+                fullscreenCallback = null;
+
+                if (webView != null) webView.setVisibility(View.VISIBLE);
+                if (hadFullscreenWindowFlag) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                }
+                getWindow().getDecorView().setSystemUiVisibility(savedSystemUiVisibility);
+                if (webView != null) updatePageChromeMode(webView.getUrl());
+                root.requestApplyInsets();
+            }
+
+            @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
                 if (message != null && message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
                     String detail = message.message();
@@ -355,8 +412,9 @@ public final class MainActivity extends Activity {
     private void revealAccessSubmitControl(WebView target) {
         String script = """
                 (function () {
-                  var deadline = Date.now() + 20000;
+                  var deadline = Date.now() + 60000;
                   var observer = null;
+                  var observedRoots = new WeakSet();
                   var interval = 0;
                   var frame = 0;
 
@@ -370,10 +428,46 @@ public final class MainActivity extends Activity {
                     }
                   }
 
+                  function observeRoot(root) {
+                    if (!observer || !root || observedRoots.has(root)) return;
+                    observedRoots.add(root);
+                    try {
+                      observer.observe(root, {
+                        childList: true, subtree: true, characterData: true
+                      });
+                    } catch (ignored) {}
+                  }
+
+                  function collectControls() {
+                    var controls = [];
+                    var visited = new WeakSet();
+                    var selector = 'button, input[type="submit"], input[type="button"], [role="button"]';
+
+                    function walk(root) {
+                      if (!root || visited.has(root) || !root.querySelectorAll) return;
+                      visited.add(root);
+                      observeRoot(root);
+                      root.querySelectorAll(selector).forEach(function (node) {
+                        controls.push(node);
+                      });
+                      root.querySelectorAll("*").forEach(function (node) {
+                        if (node.shadowRoot) walk(node.shadowRoot);
+                        if (node.tagName === "IFRAME") {
+                          try {
+                            if (node.contentDocument) walk(node.contentDocument);
+                          } catch (ignored) {}
+                        }
+                      });
+                    }
+
+                    walk(document);
+                    return controls;
+                  }
+
                   function scrollActionIntoView(action) {
                     action.scrollIntoView({ block: "nearest", inline: "nearest" });
                     var node = action.parentElement;
-                    while (node && node !== document.body && node !== document.documentElement) {
+                    while (node) {
                       var style = window.getComputedStyle(node);
                       var overflowY = style.overflowY || style.overflow;
                       if (/(auto|scroll|hidden)/.test(overflowY)
@@ -386,7 +480,9 @@ public final class MainActivity extends Activity {
                           node.scrollTop -= box.top + 14 - rect.top;
                         }
                       }
-                      node = node.parentElement;
+                      node = node.parentElement
+                        || (node.getRootNode && node.getRootNode().host)
+                        || null;
                     }
 
                     var rect = action.getBoundingClientRect();
@@ -406,32 +502,48 @@ public final class MainActivity extends Activity {
                     if (html) html.style.setProperty("overflow-y", "auto", "important");
                     if (body) body.style.setProperty("overflow-y", "auto", "important");
 
-                    var controls = Array.prototype.slice.call(document.querySelectorAll(
-                      'button, input[type="submit"], input[type="button"], [role="button"]'
-                    ));
-                    var visible = controls.filter(function (el) {
+                    var controls = collectControls();
+                    if (!controls.length) return;
+
+                    var matching = [];
+                    var visible = [];
+                    controls.forEach(function (el) {
                       var rect = el.getBoundingClientRect();
                       var style = window.getComputedStyle(el);
-                      return rect.width > 0 && rect.height > 0
-                        && style.display !== "none"
-                        && style.visibility !== "hidden"
-                        && style.opacity !== "0";
-                    });
-                    if (!visible.length) return;
-
-                    var action = null;
-                    for (var i = visible.length - 1; i >= 0; i--) {
-                      var el = visible[i];
-                      var label = String(el.innerText || el.value
+                      var label = String(el.innerText || el.textContent || el.value
                         || el.getAttribute("aria-label") || "").toLowerCase();
-                      if (/continue|verify|submit|send|confirm|next|確定|繼續|驗證|登入/.test(label)
-                          || el.matches('button[type="submit"], input[type="submit"]')) {
-                        action = el;
-                        break;
-                      }
+                      var isSubmit = /continue|verify|submit|send|confirm|next|確定|繼續|驗證|登入/.test(label)
+                        || el.matches('button[type="submit"], input[type="submit"]');
+                      if (isSubmit) matching.push(el);
+                      if (rect.width > 0 && rect.height > 0
+                          && style.display !== "none"
+                          && style.visibility !== "hidden"
+                          && style.opacity !== "0") visible.push(el);
+                    });
+
+                    var action = matching.length
+                      ? matching[matching.length - 1]
+                      : (visible.length ? visible[visible.length - 1] : null);
+                    if (!action) return;
+
+                    // Some mobile Access layouts keep the submit control in the
+                    // DOM but clip it with hidden/zero-size styling. Reveal only
+                    // the selected primary action; never enable a disabled control.
+                    action.hidden = false;
+                    var actionStyle = window.getComputedStyle(action);
+                    if (actionStyle.display === "none") {
+                      action.style.setProperty("display",
+                        action.tagName === "INPUT" ? "inline-block" : "inline-flex", "important");
                     }
-                    if (!action) action = visible[visible.length - 1];
-                    if (action) scrollActionIntoView(action);
+                    if (actionStyle.visibility === "hidden") {
+                      action.style.setProperty("visibility", "visible", "important");
+                    }
+                    if (actionStyle.opacity === "0") {
+                      action.style.setProperty("opacity", "1", "important");
+                    }
+                    action.style.setProperty("max-height", "none", "important");
+                    action.style.setProperty("clip-path", "none", "important");
+                    scrollActionIntoView(action);
                   }
 
                   function schedule() {
@@ -442,13 +554,9 @@ public final class MainActivity extends Activity {
                     });
                   }
 
+                  observer = new MutationObserver(schedule);
+                  observeRoot(document);
                   reveal();
-                  if (window.MutationObserver && document.documentElement) {
-                    observer = new MutationObserver(schedule);
-                    observer.observe(document.documentElement, {
-                      childList: true, subtree: true, characterData: true
-                    });
-                  }
                   window.addEventListener("resize", schedule, { passive: true });
                   if (window.visualViewport) {
                     window.visualViewport.addEventListener("resize", schedule, { passive: true });
@@ -459,7 +567,7 @@ public final class MainActivity extends Activity {
                       return;
                     }
                     reveal();
-                  }, 350);
+                  }, 300);
                 })();
                 """;
         target.evaluateJavascript(script, null);
@@ -687,8 +795,25 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (fullscreenView != null) {
+            WebChromeClient.CustomViewCallback callback = fullscreenCallback;
+            if (callback != null) callback.onCustomViewHidden();
+            else onHideCustomViewFallback();
+            return;
+        }
         if (webView != null && webView.canGoBack()) webView.goBack();
         else super.onBackPressed();
+    }
+
+    private void onHideCustomViewFallback() {
+        if (fullscreenView != null && root != null) root.removeView(fullscreenView);
+        fullscreenView = null;
+        fullscreenCallback = null;
+        if (webView != null) webView.setVisibility(View.VISIBLE);
+        if (hadFullscreenWindowFlag) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(savedSystemUiVisibility);
+        if (webView != null) updatePageChromeMode(webView.getUrl());
     }
 
     @Override
@@ -711,6 +836,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (fullscreenView != null) onHideCustomViewFallback();
         if (webView != null) {
             webView.stopLoading();
             webView.setWebChromeClient(null);
