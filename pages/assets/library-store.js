@@ -878,13 +878,15 @@ function localDayKey(timestamp) {
 
 async function recordReadingEvent(event) {
   if (!event || !event.id || !event.dayKey || !String(event.bookId || "").startsWith("cloud:")) return false;
-  const result = await api("/api/reading/events", {
+  // A successful HTTP response also means an existing event ID was safely
+  // deduplicated by INSERT OR IGNORE. Treat that as delivered, not as failure.
+  await api("/api/reading/events", {
     method: "POST",
     keepalive: true,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ events: [event] })
   }, "雲端閱讀紀錄保存失敗。");
-  return Number(result.accepted || 0) > 0;
+  return true;
 }
 
 async function getReadingEvents(fromDay, toDay) {
