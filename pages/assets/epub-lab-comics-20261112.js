@@ -1060,17 +1060,18 @@
         var depth = task.depth;
         var itemIndex = task.itemIndex;
         var children = tocChildren(item);
-        var href = item.href ? String(item.href) : '';
-        var label = titleText(item.label);
+        let href = item.href ? String(item.href) : '';
+        let label = titleText(item.label);
 
-        var entry = document.createElement('li');
+        let entry = document.createElement('li');
         entry.className = 'toc-tree-item';
         entry.dataset.depth = String(depth);
         var row = document.createElement('div');
         row.className = 'toc-tree-row';
 
+        let disclosure = null;
         if (children.length) {
-          var disclosure = document.createElement('button');
+          disclosure = document.createElement('button');
           disclosure.type = 'button';
           disclosure.className = 'toc-tree-disclosure';
           disclosure.textContent = '›';
@@ -1089,7 +1090,7 @@
           row.appendChild(spacer);
         }
 
-        var chapter = href ? document.createElement('button') : document.createElement('span');
+        let chapter = href ? document.createElement('button') : document.createElement('span');
         if (href) {
           chapter.type = 'button';
           chapter.className = 'toc-tree-link';
