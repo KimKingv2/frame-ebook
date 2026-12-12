@@ -268,7 +268,6 @@ public final class MainActivity extends Activity {
                                 + "（第 " + message.lineNumber() + " 行"
                                 + (source == null || source.isEmpty() ? "" : " · " + source) + "）");
                     }
-                    }
                 }
                 return true;
             }
