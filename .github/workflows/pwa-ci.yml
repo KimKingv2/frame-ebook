@@ -210,7 +210,7 @@ jobs:
           assert.ok(!reader.includes("function flattenTOC("), "Reader must not synchronously recurse through the entire TOC before first-page layout");
           assert.ok(!reader.includes("var overlayModule = await overlayerModulePromise"), "Annotation overlay module must not block book opening");
           assert.ok(reader.includes("return overlayerModulePromise.then") && reader.includes("正在分批建立章節目錄"), "Annotation overlay is lazy and TOC startup is non-blocking");
-          assert.ok(worker.includes("20261212-reader-recovery-r11") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-reader-recovery-r15") && worker.includes("20261212-reader-recovery-r15"), "Reader recovery assets are cache-busted");
+          assert.ok(worker.includes("20261212-reader-recovery-r11") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261212-reader-recovery-r16") && worker.includes("20261212-reader-recovery-r16"), "Reader recovery assets are cache-busted");
           assert.ok(comicBook.includes("makeDirectoryTOC") && comicBook.includes("subitems"), "Comic TOC groups folders instead of creating one entry per page");
           assert.ok(fixedLayout.includes("#spreadLocations") && fixedLayout.includes("return section ? this.#spreadLocations.get(section)"), "Fixed-layout spread lookup is constant-time");
           assert.ok(fixedLayout.includes("deferNavigation = false") && fixedLayout.includes("if (deferNavigation)"), "Initial fixed-layout configuration can defer loading the first image");
@@ -231,7 +231,7 @@ jobs:
           assert.ok(reader.includes("Opening source:") && reader.includes("deliveryMode"), "Reader logs source metadata and Android delivery mode before opening");
           assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r12") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5") && new Set(reader.match(/\/vendor\/foliate-js\/view\.js\?v=[^\x27"]+/g) || []).size === 1, "All Reader entry points load the same current Foliate module URL");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
-          assert.ok(worker.includes("20261212-reader-polish-r7") && readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r6") && readerHtml.includes("flutter-reader-parity.css?v=20261212-r27-tablet-layout"), "Reader PWA refreshes the desktop/mobile breakpoint assets and Foliate module graph");
+          assert.ok(worker.includes("20261212-reader-polish-r8") && readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r7") && readerHtml.includes("flutter-reader-parity.css?v=20261212-r28-device-width-tablet"), "Reader PWA refreshes the desktop/mobile breakpoint assets and Foliate module graph");
           assert.ok(reader.includes("readerPageTurnQueue") && reader.includes("await activeView.prev()") && reader.includes("await activeView.next()"), "UI page turns are serialized and awaited");
           assert.ok(paginator.includes("finally {") && paginator.includes("this.#locked = false"), "Foliate always releases its page-turn lock after chapter load errors");
           assert.ok(paginator.includes("#staging = false") && paginator.includes("if (this.#staging) return") && paginator.includes("this.#staging = true") && paginator.includes("this.#staging = false"), "Foliate suppresses relocation events while a candidate chapter iframe is staged");
@@ -239,7 +239,7 @@ jobs:
           assert.ok(paginator.includes("Keep the currently visible section alive") && paginator.includes("previousView.destroy()") && paginator.includes("this.#index = previousIndex"), "Chapter rendering stages the next iframe and restores the previous page if it fails");
           assert.ok(!paginator.includes("this.sections[oldIndex]?.unload?.()"), "The old EPUB chapter is not unloaded before the new iframe commits");
           assert.ok(paginator.includes("#resizeFrame = 0") && paginator.includes("requestAnimationFrame(() =>") && paginator.includes("this.render()"), "Foliate ResizeObserver layout work is deferred and coalesced");
-          assert.ok(reader.includes("isReaderDrawerLayout()") && reader.includes("(max-width: 820px) and (any-pointer: coarse)") && reader.includes("return isReaderDrawerLayout();") && !reader.includes("max-height: 900px") && !reader.includes("scheduleReaderLayoutRefresh"), "Only narrow touch viewports use the mobile drawer; landscape tablets and desktop rely on native ResizeObserver reflow");
+          assert.ok(reader.includes("isReaderDrawerLayout()") && reader.includes("(max-width: 820px) and (any-pointer: coarse) and (max-device-width: 999px)") && reader.includes("return isReaderDrawerLayout();") && !reader.includes("max-height: 900px") && !reader.includes("scheduleReaderLayoutRefresh"), "Only narrow touch viewports use the mobile drawer; landscape tablets and desktop rely on native ResizeObserver reflow");
           assert.ok(readerCss.includes("Landscape touch tablets keep the desktop two-column reading room") && readerCss.includes("(min-width:821px) and (max-height:900px) and (orientation:landscape) and (any-pointer:coarse)") && readerCss.includes("grid-template-columns:minmax(190px,212px) minmax(0,1fr) !important") && readerCss.includes("position:relative !important"), "Touch tablet landscape retains a permanent two-column reader guide");
           assert.ok(readerCss.includes(".reader-layout { transition:none !important; }"), "Desktop sidebar toggles do not animate the Foliate viewport width");
           for (const [label, stylesheet] of [["Reader CSS", readerCss], ["Flutter parity CSS", parityCss]]) {
@@ -248,10 +248,11 @@ jobs:
               const match = line.match(/max-width\s*:\s*(\d+(?:\.\d+)?)px/i);
               if (match && Number(match[1]) <= 820) {
                 assert.match(line, /any-pointer\s*:\s*coarse/i, label + " mobile breakpoint must require touch capability: " + line);
+              assert.match(line, /max-device-width\s*:\s*999px/i, label + " mobile breakpoint must exclude wide-screen tablets: " + line);
               }
             }
           }
-          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r6") && worker.includes("CACHE_VERSION = \"20261212-reader-polish-r7\""), "Landscape, desktop-pointer and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
+          assert.ok(readerHtml.includes("epub-lab.css?v=20261212-reader-polish-r7") && worker.includes("CACHE_VERSION = \"20261212-reader-polish-r8\""), "Landscape, desktop-pointer and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
           assert.ok(readingTracker.includes("frame-reader-reading-events-outbox-v1") && readingTracker.includes("flushPendingEvents") && readingTracker.includes("addEventListener(\"online\""), "Reading statistics are queued locally and retried when the network returns");
           assert.ok(libraryStore.includes("deduplicated by INSERT OR IGNORE") && libraryStore.includes("return true;"), "The client treats a successful idempotent event response as delivered");
           assert.ok(activity.includes("onShowCustomView(View view, CustomViewCallback callback)") && activity.includes("onHideCustomView()") && activity.includes("FLAG_IMMERSIVE_STICKY"), "Android WebView hosts native fullscreen custom views");
