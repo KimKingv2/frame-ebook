@@ -4078,7 +4078,7 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
 /* Short landscape tablets use an overlay guide instead of collapsing the
    reader grid. The text viewport therefore keeps its width when the guide
    opens or closes. */
-@media (min-width:821px) and (max-height:900px) and (orientation:landscape) {
+@media (min-width:821px) and (max-height:900px) and (orientation:landscape) and (any-pointer:coarse) {
   body.reader-drawer-open,
   body.reader-settings-open { overflow:hidden; }
 
