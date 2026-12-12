@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261212-reader-font-r1";
+const CACHE_VERSION = "20261212-reader-appearance-default-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -38,7 +38,7 @@ const CORE_ASSETS = [
   "/assets/reading-stats.js?v=20261118-preference-cache-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",
-  "/assets/epub-lab-comics-20261112.js?v=20261212-reader-recovery-r20",
+  "/assets/epub-lab-comics-20261112.js?v=20261212-reader-appearance-default-r1",
   "/assets/library-store.js?v=20261118-preference-metadata-fix-r1",
   "/assets/reading-tracker.js?v=20261212-offline-outbox-r1",
   "/assets/cloud-book-source.js?v=20261212-local-session-r2",
