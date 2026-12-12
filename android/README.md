@@ -88,3 +88,10 @@ While Cloudflare Access authentication is active inside the WebView, the app hid
 The native status strip also reports the installed Android System WebView provider version after returning to FRAME Reader. This helps distinguish an outdated WebView runtime from a Reader JavaScript or deployment issue.
 
 This is an Android-native change: install the 0.2.3 APK to receive it. Updating Cloudflare Pages JavaScript alone cannot change the wrapper's reserved screen area.
+
+
+### 0.2.3 Preview 安裝方式（與既有 Debug 版並存）
+
+- 為避免 0.2.2 舊 Debug APK 與不同 GitHub runner 簽出的新 APK 因憑證不同而無法原地更新，0.2.3 Debug variant 改用獨立 application ID：`com.kimkingv2.frameebook.preview`，啟動器名稱為 `FRAME Reader 0.2.3 Preview`。
+- 舊版 `com.kimkingv2.frameebook.debug` 保留安裝，不需先卸載；兩個 App 的 WebView Cookie、Android Keystore 和 Local OpenList 加密憑證彼此隔離。Preview 需要單獨完成 Cloudflare Access 與本地 OpenList 登入，但不會清除舊 App 的資料。
+- 後續若要把 Preview 升級為正式可持續更新版本，仍需固定簽名金鑰；本次不把 runner 自動產生的 debug signing certificate 當作長期發布金鑰。
