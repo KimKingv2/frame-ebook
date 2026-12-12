@@ -475,6 +475,11 @@ export class Paginator extends HTMLElement {
     #touchState
     #touchScrolled
     #lastVisibleRange
+    #emitReaderStage(stage, index, extra = {}) {
+        this.dispatchEvent(new CustomEvent('frame-reader-stage', {
+            detail: { stage, index, ...extra },
+        }))
+    }
     constructor() {
         super()
         this.#root.innerHTML = `<style>
@@ -1024,7 +1029,9 @@ export class Paginator extends HTMLElement {
                 onLoad?.({ doc, index })
             }
             const beforeRender = this.#beforeRender.bind(this)
+            this.#emitReaderStage('iframe-loading', index)
             await view.load(src, afterLoad, beforeRender)
+            this.#emitReaderStage('iframe-ready', index)
             this.dispatchEvent(new CustomEvent('create-overlayer', {
                 detail: {
                     doc: view.document, index,
@@ -1033,8 +1040,10 @@ export class Paginator extends HTMLElement {
             }))
             this.#view = view
         }
+        this.#emitReaderStage('anchor-restoring', index)
         await this.scrollToAnchor((typeof anchor === 'function'
             ? anchor(this.#view.document) : anchor) ?? 0, select)
+        this.#emitReaderStage('layout-ready', index)
         if (hasFocus) this.focusView()
     }
     #canGoToIndex(index) {
@@ -1051,6 +1060,7 @@ export class Paginator extends HTMLElement {
             }
             const startedAt = performance.now()
             let sectionTimer = 0
+            this.#emitReaderStage('section-loading', index)
             const sectionLoad = Promise.resolve()
                 .then(() => this.sections[index].load())
             const sectionTimeout = new Promise((_, reject) => {
@@ -1058,19 +1068,26 @@ export class Paginator extends HTMLElement {
                     reject(new Error('EPUB 第 ' + (index + 1) + ' 個章節資源讀取逾時（60 秒）'))
                 }, 60000)
             })
-            await this.#display(Promise.race([sectionLoad, sectionTimeout])
-                .then(src => {
-                    console.info('[Foliate] Section resource ready:', {
-                        index, seconds: Number(((performance.now() - startedAt) / 1000).toFixed(2))
+            try {
+                await this.#display(Promise.race([sectionLoad, sectionTimeout])
+                    .then(src => {
+                        const seconds = Number(((performance.now() - startedAt) / 1000).toFixed(2))
+                        console.info('[Foliate] Section resource ready:', { index, seconds })
+                        this.#emitReaderStage('section-ready', index, { seconds })
+                        return { index, src, anchor, onLoad, select }
                     })
-                    return { index, src, anchor, onLoad, select }
+                    .catch(error => {
+                        console.error('[Foliate] Section resource failed:', index, error)
+                        throw new Error('無法載入 EPUB 第 ' + (index + 1) + ' 個章節：' +
+                            (error?.message || String(error)))
+                    })
+                    .finally(() => window.clearTimeout(sectionTimer)))
+            } catch (error) {
+                this.#emitReaderStage('failed', index, {
+                    message: error?.message || String(error),
                 })
-                .catch(error => {
-                    console.error('[Foliate] Section resource failed:', index, error)
-                    throw new Error('無法載入 EPUB 第 ' + (index + 1) + ' 個章節：' +
-                        (error?.message || String(error)))
-                })
-                .finally(() => window.clearTimeout(sectionTimer)))
+                throw error
+            }
         }
     }
     async goTo(target) {
