@@ -178,3 +178,20 @@ test("folder completion rejects a path outside its selected root", async () => {
   assert.equal(response.status, 400);
   assert.equal(db.statements.length, 0);
 });
+
+
+test("personal data purge refuses to target the entire library root", async () => {
+  const db = fakeDb();
+  const bucket = fakeBucket();
+  const response = await resetFolderIndex({
+    request: req("/api/cloud/index/reset", {
+      provider: "vps", library: "books",
+      rootPath: "/Books", targetPath: "/Books", purgePersonalData: true
+    }),
+    env: { FRAME_READER_DB: db, FRAME_READER_COVERS: bucket }
+  });
+  assert.equal(response.status, 400);
+  assert.equal(db.statements.length, 0);
+  assert.equal(db.batchCalls, 0);
+  assert.equal(bucket.deleted.length, 0);
+});
