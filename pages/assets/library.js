@@ -775,5 +775,11 @@ $("detail-open").addEventListener("click", () => {
   if (book) location.href = readerUrl(book);
 });
 $("book-dialog").addEventListener("click", event => { if (event.target === $("book-dialog")) $("book-dialog").close(); });
+window.addEventListener("message", event => {
+  const managerFrame = $("cloud-manager-frame");
+  if (event.origin !== location.origin || event.source !== managerFrame?.contentWindow ||
+      event.data?.type !== "frame-reader-cloud-manager-folder-scan-complete") return;
+  void refresh();
+});
 refresh();
 window.addEventListener("focus", refresh);
