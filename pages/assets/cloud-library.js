@@ -1518,6 +1518,7 @@ async function checkSession() {
     renderProfileStatus();
 
     if(state.authenticated) {
+      $("cloud-auth-loading").hidden=true;
       $("cloud-login-panel").hidden=true;
       $("cloud-browser").hidden=false;
       let preferenceWarning = "";
@@ -1569,6 +1570,7 @@ async function checkSession() {
       }
       if(state.pendingFolderScanRequest)await startPendingFolderScan();
     } else {
+      $("cloud-auth-loading").hidden=true;
       $("cloud-login-panel").hidden=false;
       $("cloud-browser").hidden=true;
       $("cloud-access-required").hidden=false;
@@ -1593,6 +1595,11 @@ async function checkSession() {
         node.classList.add("is-missing");
       }
     }
+    $("cloud-auth-loading").hidden=true;
+    $("cloud-login-panel").hidden=false;
+    $("cloud-browser").hidden=true;
+    $("cloud-access-required").hidden=false;
+    $("cloud-access-required").textContent="無法確認 Cloudflare Access 工作階段："+message;
     $("cloud-browser-status").textContent="無法確認登入狀態："+message;
     setSourceStatus("無法讀取伺服器設定："+message, true);
   }
