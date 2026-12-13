@@ -235,7 +235,6 @@ final class FrameEbookDirectTransport {
                 "Accept-Ranges",
                 "ETag",
                 "Last-Modified",
-                "Cache-Control",
                 "Content-Disposition",
                 "Content-Encoding",
                 "X-Content-Type-Options"
@@ -244,7 +243,8 @@ final class FrameEbookDirectTransport {
             String value = connection.getHeaderField(name);
             if (value != null && !value.isEmpty()) result.put(name, value);
         }
-        if (!result.containsKey("Cache-Control")) result.put("Cache-Control", "no-store");
+        // Never permit WebView's HTTP cache to persist EPUB/CBZ response bytes.
+        result.put("Cache-Control", "private, no-store");
         return result;
     }
 
