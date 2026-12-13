@@ -19,15 +19,56 @@ function makeWebDavMemoryFile(raw, record) {
   };
 }
 
-function makeFile(blob, record, deliveryMode) {
+function makeFile(rawBytes, record, deliveryMode) {
   const fileName = String(record.fileName || "book." + String(record.format || "epub").toLowerCase());
   const mime = String(record.format || "").toUpperCase() === "CBZ"
     ? "application/vnd.comicbook+zip"
     : "application/epub+zip";
   const modified = Number(record.lastModified) || Date.now();
-  const file = new File([blob], fileName, { type: mime, lastModified: modified });
-  file.frameDeliveryMode = String(deliveryMode || "stream");
-  return file;
+  let bytes;
+  if (rawBytes instanceof ArrayBuffer) {
+    bytes = new Uint8Array(rawBytes);
+  } else if (ArrayBuffer.isView(rawBytes)) {
+    bytes = new Uint8Array(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+  } else {
+    throw new Error("雲端書檔沒有回傳可用的記憶體資料。");
+  }
+  if (!bytes.byteLength) throw new Error("雲端書檔是空的。");
+
+  // Keep the original archive in a JavaScript Uint8Array, never wrap it in a
+  // browser File/Blob that the user agent may choose to back with disk storage.
+  // Foliate's ZIP BlobReader only needs size + slice().arrayBuffer().
+  const size = bytes.byteLength;
+  const normalizeIndex = (value, fallback) => {
+    if (value === undefined || value === null) return fallback;
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 0;
+    const integer = Math.trunc(number);
+    return integer < 0 ? Math.max(size + integer, 0) : Math.min(integer, size);
+  };
+  return {
+    name: fileName,
+    type: mime,
+    size,
+    lastModified: modified,
+    frameDeliveryMode: String(deliveryMode || "stream"),
+    frameMemoryBytes: bytes,
+    async arrayBuffer() {
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    },
+    slice(start = 0, end = size) {
+      const from = normalizeIndex(start, 0);
+      const to = Math.max(from, normalizeIndex(end, size));
+      const part = bytes.subarray(from, to);
+      return {
+        size: part.byteLength,
+        type: mime,
+        async arrayBuffer() {
+          return part.buffer.slice(part.byteOffset, part.byteOffset + part.byteLength);
+        }
+      };
+    }
+  };
 }
 
 function makeWebDavRangeFile(record, profileId, size) {
@@ -126,9 +167,9 @@ export async function fetchCloudBookFile(record) {
     return makeWebDavMemoryFile(raw, record);
   }
   if (String(source.provider || "") === "local") {
-    const local = await import("/assets/local-openlist.js?v=20261212-local-session-r2");
-    const blob = await local.fetchLocalFileBlob(String(source.path || ""));
-    return makeFile(blob, record, "local-direct");
+    const local = await import("/assets/local-openlist.js?v=20261213-ram-only-r1");
+    const bytes = await local.fetchLocalFileArrayBuffer(String(source.path || ""));
+    return makeFile(bytes, record, "local-direct");
   }
   if (!["vps", "worker", "mobile"].includes(String(source.provider || ""))) {
     throw new Error("FRAME Reader 不支援這個 Alist／OpenList 來源。");
@@ -160,7 +201,7 @@ export async function fetchCloudBookFile(record) {
         redirect: "follow"
       });
       if (directResponse.ok) {
-        return makeFile(await directResponse.blob(), record, isAndroidNativeShell ? "native-302" : "redirect");
+        return makeFile(await directResponse.arrayBuffer(), record, isAndroidNativeShell ? "native-302" : "redirect");
       }
       directError = await responseError(directResponse);
       try { await directResponse.body?.cancel(); } catch (_) {}
@@ -183,5 +224,5 @@ export async function fetchCloudBookFile(record) {
     cache: "no-store"
   });
   if (!response.ok) throw await responseError(response);
-  return makeFile(await response.blob(), record, "cloudflare-proxy");
+  return makeFile(await response.arrayBuffer(), record, "cloudflare-proxy");
 }
