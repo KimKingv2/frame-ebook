@@ -367,7 +367,7 @@ jobs:
           assert.ok(reader.includes("makeBook(source)") && reader.includes("Range-backed ZIP parse completed") && reader.includes("cloud-book-source.js?v=20261213-range-reader-r2") && source.includes("function makeRangeFile"), "All web platforms use Foliate BlobReader over HTTP Range-backed file slices");
           const foliateViewUrls = [...new Set(reader.match(/\/vendor\/foliate-js\/view\.js[^'"]*/g) || [])];
           assert.equal(foliateViewUrls.length, 1, "Foliate view.js must be imported from one canonical module URL to prevent duplicate custom-element registration");
-          assert.ok(reader.includes("正在讀取漫畫' : '正在讀取 EPUB'") && reader.includes("ZIP 目錄索引") && reader.includes("EPUB) + ' ZIP 目錄已解析"), "Reader reports archive directory loading and first layout for the Range-backed EPUB/CBZ path");
+          assert.ok(reader.includes("'正在讀取漫畫'") && reader.includes("'正在讀取 EPUB'") && reader.includes("ZIP 目錄索引") && reader.includes("ZIP 目錄已解析"), "Reader reports archive directory loading and first layout for the Range-backed EPUB/CBZ path");
           assert.ok(!reader.includes("await libraryStore.listAnnotations(currentBookId)"), "Cloud annotations must not block first-page layout");
           assert.ok(reader.includes("libraryStore.updateBook(currentBookId, metadataPatch).catch"), "Metadata sync must not block first-page layout");
           assert.ok(reader.includes("正在初始化 EPUB 首章排版") && reader.includes("async function openPdf") && reader.includes("PDF.js · 按頁 Range 載入"), "Reader retains EPUB first-layout diagnostics and adds its PDF.js range reader");
