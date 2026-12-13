@@ -106,13 +106,9 @@
           <label class="library-sort" for="sort-books"><span>排序</span><select id="sort-books">
             <option value="recent">最近閱讀</option>
             <option value="added">最近加入</option>
-            <option value="title">書名 A-Z</option>
+            <option value="title" selected>書名 A-Z</option>
             <option value="progress">閱讀進度</option>
           </select></label>
-          <div class="library-view-toggle" role="group" aria-label="書架檢視方式">
-            <button id="view-grid" type="button" aria-pressed="true" title="封面網格">▦</button>
-            <button id="view-list" type="button" aria-pressed="false" title="列表">☷</button>
-          </div>
         </div>
       </div>
 
@@ -219,6 +215,6 @@
 
   <script src="/vendor/jszip/jszip.min.js"></script>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/library.js?v=20261213-folder-card-single-action-r1"></script>
+  <script type="module" src="/assets/library.js?v=20261213-shelf-sort-title-no-view-toggle-r1"></script>
 </body>
 </html>

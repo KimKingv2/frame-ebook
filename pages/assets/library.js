@@ -1,7 +1,7 @@
 import { listBooks, getBook, updateBook } from "/assets/library-store.js?v=20261118-preference-metadata-fix-r1";
 
 const $ = id => document.getElementById(id);
-const state = { books: [], query: "", sort: "recent", view: "grid", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null };
+const state = { books: [], query: "", sort: "title", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null };
 const readerUrl = book => {
   const source = book?.cloudSource || {};
   const query = new URLSearchParams({
@@ -369,7 +369,6 @@ function renderFolderDetail() {
 }
 function renderCategoryShelf(allItems, visibleItems, gridId, emptyId, searchEmptyId, countId) {
   const grid = $(gridId), empty = $(emptyId), searchEmpty = $(searchEmptyId);
-  grid.classList.toggle("is-list", state.view === "list");
   grid.replaceChildren();
   visibleItems.forEach(book => grid.appendChild(createCard(book, false)));
   $(countId).textContent = String(allItems.length).padStart(2, "0");
@@ -397,8 +396,6 @@ function render() {
   $("shelf-count-label").textContent = total + " ITEM" + (total === 1 ? "" : "S");
   $("result-count").textContent = "目前顯示 " + visible.filter(book => getBookShelf(book) === "books").length +
     " 本電子書 · " + visible.filter(book => getBookShelf(book) === "comics").length + " 部漫畫";
-  $("view-grid").setAttribute("aria-pressed", state.view === "grid" ? "true" : "false");
-  $("view-list").setAttribute("aria-pressed", state.view === "list" ? "true" : "false");
   renderFolderDetail();
 }
 async function refresh() {
@@ -823,8 +820,6 @@ $("folder-detail-back").addEventListener("click", () => {
 });
 $("search-books").addEventListener("input", event => { state.query = event.target.value || ""; render(); });
 $("sort-books").addEventListener("change", event => { state.sort = event.target.value; render(); });
-$("view-grid").addEventListener("click", () => { state.view = "grid"; render(); });
-$("view-list").addEventListener("click", () => { state.view = "list"; render(); });
 $("detail-form").addEventListener("submit", event => { saveDetails(event).catch(error => { $("library-status").textContent = "雲端保存失敗：" + error.message; }); });
 $("detail-cancel").addEventListener("click", () => $("book-dialog").close());
 $("detail-link-open").addEventListener("click", () => { showLinkCandidates().catch(error => { $("detail-link-status").hidden = false; $("detail-link-status").textContent = error.message || String(error); }); });
