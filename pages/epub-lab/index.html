@@ -194,6 +194,13 @@
         <option value="2" selected>雙頁優先</option>
         </select>
         </label>
+        <label class="setting-control" for="comic-reading-direction"><span>閱讀方向</span>
+        <select id="comic-reading-direction">
+        <option value="auto" selected>自動（依檔案）</option>
+        <option value="ltr">左至右</option>
+        <option value="rtl">右至左</option>
+        </select>
+        </label>
         <label class="setting-control" for="comic-image-fit"><span>圖片縮放</span>
         <select id="comic-image-fit">
         <option value="fit-page" selected>適合整頁</option>
@@ -201,7 +208,7 @@
         </select>
         </label>
         </div>
-        <p id="comic-mode-note" class="layout-note">圖像閱讀設定會在載入 CBZ 或固定版面 EPUB 後啟用。</p>
+        <p id="comic-mode-note" class="layout-note">閱讀方向預設依 EPUB／CBZ 檔案資訊判斷，也可針對本書手動切換。</p>
         </section>
         <div class="theme-control" role="group" aria-label="閱讀主題">
         <span>紙張主題</span>
@@ -364,7 +371,7 @@
   <script src="/vendor/jszip/jszip.min.js"></script>
   <script src="/assets/epub-compat.js?v=20261212-local-session-r2"></script>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/epub-lab-comics-20261112.js?v=20261213-pdf-range-r2"></script>
+  <script type="module" src="/assets/epub-lab-comics-20261113.js?v=20261213-comic-direction-r1"></script>
   <script type="module" src="/mac/sync-bootstrap.js?v=20261212-csp-r1"></script>
 </body>
 </html>

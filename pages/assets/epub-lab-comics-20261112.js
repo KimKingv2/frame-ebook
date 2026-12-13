@@ -41,6 +41,7 @@
     pageLayout: '2',
     comicReadingMode: 'paginated',
     comicPageLayout: '2',
+    comicReadingDirection: 'auto',
     comicImageFit: 'fit-page',
     backdrop: 'slate',
     theme: 'sepia'
@@ -1413,7 +1414,8 @@
       fontScale: '1', lineHeight: '1.65', verticalMargin: '16', horizontalMargin: '7',
       fontFamily: 'original', fontWeight: 'original', paragraphSpacing: 'original', textAlign: 'original',
       readingMode: 'paginated', pageLayout: '2', comicReadingMode: 'paginated',
-      comicPageLayout: '2', comicImageFit: 'fit-page', backdrop: 'slate', theme: 'sepia'
+      comicPageLayout: '2',
+    comicReadingDirection: 'auto', comicImageFit: 'fit-page', backdrop: 'slate', theme: 'sepia'
     });
     var value = savedValue && typeof savedValue === 'object' ? savedValue : {};
     if (value && typeof value === 'object') {
@@ -1429,6 +1431,7 @@
       if (['1', '2'].indexOf(String(value.pageLayout)) !== -1) appearance.pageLayout = String(value.pageLayout);
       if (['paginated', 'scrolled'].indexOf(String(value.comicReadingMode)) !== -1) appearance.comicReadingMode = String(value.comicReadingMode);
       if (['1', '2'].indexOf(String(value.comicPageLayout)) !== -1) appearance.comicPageLayout = String(value.comicPageLayout);
+      if (['auto', 'ltr', 'rtl'].indexOf(String(value.comicReadingDirection)) !== -1) appearance.comicReadingDirection = String(value.comicReadingDirection);
       if (['fit-page', 'fit-width'].indexOf(String(value.comicImageFit)) !== -1) appearance.comicImageFit = String(value.comicImageFit);
       if (['wood', 'linen', 'slate'].indexOf(String(value.backdrop)) !== -1) appearance.backdrop = String(value.backdrop);
       if (!value.verticalMargin && !value.horizontalMargin && ['8', '16', '24'].indexOf(String(value.margin)) !== -1) {
@@ -1449,6 +1452,7 @@
     el('page-layout').value = appearance.pageLayout;
     el('comic-reading-mode').value = appearance.comicReadingMode;
     el('comic-page-layout').value = appearance.comicPageLayout;
+    el('comic-reading-direction').value = appearance.comicReadingDirection;
     el('comic-image-fit').value = appearance.comicImageFit;
     updateThemeButtons();
     updateBackdropButtons();
@@ -1539,7 +1543,7 @@
       if (appearance.comicReadingMode === 'scrolled') {
         note.textContent = '直式長卷：圖片依螢幕寬度垂直串接，接近可視區時才載入頁面。';
       } else if (appearance.comicPageLayout === '2') {
-        note.textContent = '雙頁優先：桌面與平板橫向呈現跨頁，手機直向自動單頁；若 EPUB 將整本頁面標成獨立置中，會保留封面並自動配對後續頁面。';
+        note.textContent = '雙頁優先：桌面與平板橫向呈現跨頁，手機直向自動單頁；閱讀方向預設依檔案 metadata，也可手動切換。';
       } else {
         note.textContent = '單頁翻頁：所有裝置一次顯示一頁，適合逐頁閱讀。';
       }
@@ -1559,6 +1563,7 @@
     el('page-layout').disabled = fixed;
     el('comic-reading-mode').disabled = !fixed;
     el('comic-page-layout').disabled = !fixed;
+    el('comic-reading-direction').disabled = !fixed;
     el('comic-image-fit').disabled = !fixed || appearance.comicReadingMode === 'scrolled';
     updateReadingModeNote();
   }
@@ -1598,13 +1603,19 @@
         view.renderer.render();
       }
     } else if (view && view.renderer && view.isFixedLayout) {
-      if (typeof view.renderer.setPageLayout === 'function') {
-        Promise.resolve(view.renderer.setPageLayout(appearance.comicPageLayout)).catch(console.error);
+      var activeRenderer = view.renderer;
+      var directionTask = typeof activeRenderer.setReadingDirection === 'function'
+        ? activeRenderer.setReadingDirection(appearance.comicReadingDirection)
+        : Promise.resolve();
+      Promise.resolve(directionTask).then(function () {
+        if (view && view.renderer === activeRenderer && typeof activeRenderer.setPageLayout === 'function') {
+          return activeRenderer.setPageLayout(appearance.comicPageLayout);
+        }
+      }).catch(console.error);
+      if (typeof activeRenderer.setFlow === 'function') {
+        activeRenderer.setFlow(appearance.comicReadingMode);
       }
-      if (typeof view.renderer.setFlow === 'function') {
-        view.renderer.setFlow(appearance.comicReadingMode);
-      }
-      view.renderer.setAttribute('zoom', appearance.comicImageFit);
+      activeRenderer.setAttribute('zoom', appearance.comicImageFit);
     }
     updateThemeButtons();
     updateBackdropButtons();
@@ -1895,7 +1906,7 @@
     setText('engine-status', isAndroidNativeShell
       ? 'Android · 原生 302 Range ZIP 讀取'
       : 'Foliate · HTTP Range ZIP 讀取');
-    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13');
+    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261213-comic-direction-r1');
     var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
     // Foliate's BlobReader uses file.slice() to fetch only the ZIP directory
     // and the resources needed for the current chapter/page. No full archive
@@ -2080,6 +2091,9 @@
     if (view.isFixedLayout) {
       setText('reader-status', isCbz ? '漫畫目錄已精簡，正在準備首組頁面……' : '正在準備固定版面首頁……');
       setText('engine-status', isCbz ? '漫畫頁面索引已建立，正在套用顯示設定' : '正在套用固定版面設定');
+      if (typeof view.renderer.setReadingDirection === 'function') {
+        await view.renderer.setReadingDirection(appearance.comicReadingDirection, { deferNavigation: true });
+      }
       if (typeof view.renderer.setPageLayout === 'function') {
         await view.renderer.setPageLayout(appearance.comicPageLayout, { deferNavigation: true });
       }
@@ -2329,6 +2343,7 @@
   el('page-layout').addEventListener('change', function (event) { setAppearance('pageLayout', event.target.value); });
   el('comic-reading-mode').addEventListener('change', function (event) { setAppearance('comicReadingMode', event.target.value); });
   el('comic-page-layout').addEventListener('change', function (event) { setAppearance('comicPageLayout', event.target.value); });
+  el('comic-reading-direction').addEventListener('change', function (event) { setAppearance('comicReadingDirection', event.target.value); });
   el('comic-image-fit').addEventListener('change', function (event) { setAppearance('comicImageFit', event.target.value); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-theme]'), function (button) {
     button.addEventListener('click', function () { setAppearance('theme', button.getAttribute('data-theme')); });

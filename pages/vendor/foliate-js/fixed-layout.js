@@ -37,6 +37,7 @@ export class FixedLayout extends HTMLElement {
         else this.#render()
     })
     #spreads
+    #sourceDirection = null
     #spreadLocations = new WeakMap()
     #index = -1
     defaultViewport
@@ -287,6 +288,7 @@ export class FixedLayout extends HTMLElement {
     }
     open(book) {
         this.book = book
+        this.#sourceDirection = book.dir === 'rtl' || book.dir === 'ltr' ? book.dir : null
         this.#buildSpreads()
         this.#pageContainer.style.display = 'flex'
         this.#scrollContainer.style.display = 'none'
@@ -434,6 +436,29 @@ export class FixedLayout extends HTMLElement {
         if (this.#flow === 'scrolled') return this.#scrollToIndex(this.#scrollIndex - 1)
         const s = this.rtl ? this.#goRight() : this.#goLeft()
         if (!s) return this.goToSpread(this.#index - 1, this.rtl ? 'left' : 'right', 'page')
+    }
+    setReadingDirection(direction, { deferNavigation = false } = {}) {
+        if (!this.book) return
+        const next = direction === 'rtl' || direction === 'ltr'
+            ? direction : this.#sourceDirection
+        if (this.book.dir === next) return
+
+        const currentIndex = this.index
+        const currentSection = this.book.sections[
+            Number.isInteger(currentIndex) && currentIndex >= 0 ? currentIndex : 0
+        ]
+        this.book.dir = next
+        this.#buildSpreads()
+        if (deferNavigation) {
+            this.#index = -1
+            return
+        }
+        // Continuous scrolling keeps the same linear page sequence. The new
+        // direction is already stored for the next switch to spread layout.
+        if (this.#flow === 'scrolled') return
+        this.#index = -1
+        const target = currentSection ? this.getSpreadOf(currentSection) : null
+        if (target) return this.goToSpread(target.index, target.side, 'page')
     }
     setFlow(mode) {
         if (mode === 'scrolled') this.setAttribute('flow', 'scrolled')
