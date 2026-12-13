@@ -129,8 +129,12 @@ function makeWebDavRangeFile(record, profileId, size) {
           chunk = new Uint8Array(raw);
         } else if (ArrayBuffer.isView(raw)) {
           chunk = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+        } else if (Array.isArray(raw) && raw.every(value =>
+          Number.isInteger(value) && value >= 0 && value <= 255
+        )) {
+          chunk = Uint8Array.from(raw);
         } else {
-          throw new Error("WebDAV Range 通道沒有回傳二進位資料。");
+          throw new Error("WebDAV Range 通道沒有回傳有效的二進位資料。");
         }
         if (chunk.byteLength !== count) {
           throw new Error("WebDAV Range 資料長度不符：預期 " + count + " bytes，實際 " + chunk.byteLength + " bytes。");
