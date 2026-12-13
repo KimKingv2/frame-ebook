@@ -8,22 +8,72 @@ export async function openPdfReader(options) {
   const pdfjs = await import(PDFJS_BASE + "legacy/build/pdf.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_BASE + "legacy/build/pdf.worker.mjs";
 
-  const loadingTask = pdfjs.getDocument({
-    url: String(config.url || ""),
+  const file = config.file;
+  if (!file || !Number.isSafeInteger(Number(file.size)) || Number(file.size) <= 0 ||
+      typeof file.slice !== "function") {
+    throw new Error("PDF 原始檔沒有提供有效的 Range 讀取介面。");
+  }
+
+  let loadingTask = null;
+  let rangeFailure = null;
+  let destroyed = false;
+  let pdf = null;
+  let renderTask = null;
+
+  // Use the exact same source abstraction as EPUB/CBZ. The PDF.js transport
+  // asks for byte intervals and the source layer decides whether each read
+  // uses Android native 302, Pages Range proxy, WebDAV, or local OpenList.
+  class FramePdfRangeTransport extends pdfjs.PDFDataRangeTransport {
+    constructor(rangeFile) {
+      super(Number(rangeFile.size), null, false, String(rangeFile.name || "book.pdf"));
+      this.rangeFile = rangeFile;
+      this.cancelled = false;
+      this.pending = new Set();
+    }
+
+    requestDataRange(begin, end) {
+      if (this.cancelled || destroyed) return;
+      const request = Promise.resolve()
+        .then(() => this.rangeFile.slice(begin, end).arrayBuffer())
+        .then(buffer => {
+          if (this.cancelled || destroyed) return;
+          const chunk = new Uint8Array(buffer);
+          if (chunk.byteLength !== end - begin) {
+            throw new Error("PDF Range 長度不符：預期 " + (end - begin) +
+              " bytes，實際 " + chunk.byteLength + " bytes。");
+          }
+          this.onDataRange(begin, chunk);
+        })
+        .catch(error => {
+          if (this.cancelled || destroyed) return;
+          rangeFailure = error instanceof Error ? error : new Error(String(error));
+          this.cancelled = true;
+          status("PDF Range 讀取失敗：" + rangeFailure.message);
+          if (loadingTask) {
+            loadingTask.destroy().catch(() => {});
+          }
+        })
+        .finally(() => this.pending.delete(request));
+      this.pending.add(request);
+    }
+
+    abort() {
+      this.cancelled = true;
+    }
+  }
+
+  const rangeTransport = new FramePdfRangeTransport(file);
+  loadingTask = pdfjs.getDocument({
+    range: rangeTransport,
     rangeChunkSize: 256 * 1024,
     disableRange: false,
     disableStream: true,
     disableAutoFetch: true,
-    withCredentials: false,
     useWasm: false,
     cMapUrl: PDFJS_BASE + "cmaps/",
     cMapPacked: true,
     standardFontDataUrl: PDFJS_BASE + "standard_fonts/"
   });
-
-  let destroyed = false;
-  let pdf = null;
-  let renderTask = null;
   let currentPage = 1;
   let zoom = 0;
   let resizeObserver = null;
@@ -234,6 +284,6 @@ export async function openPdfReader(options) {
     container.replaceChildren();
     delete container.dataset.pdfReader;
     delete container.dataset.readerMode;
-    throw error;
+    throw rangeFailure || error;
   }
 }
