@@ -323,7 +323,7 @@ function createFolderScanActions(folder) {
   };
   scanActions.append(
     makeButton("增量掃描", "incremental"),
-    makeButton("清空重掃", "rescan", "is-destructive")
+    makeButton("重新掃描", "rescan", "is-destructive")
   );
   return scanActions;
 }
