@@ -1794,7 +1794,7 @@
       initialPage: initialPage,
       onStatus: function (message) {
         setText('reader-status', message);
-        setText('engine-status', 'PDF.js · 按頁 Range 載入');
+        setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
       },
       onPageChange: function (detail) {
         if (currentBookId !== String(bookId || '')) return;
