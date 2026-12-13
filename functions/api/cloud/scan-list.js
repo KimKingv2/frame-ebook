@@ -2,7 +2,7 @@ import { json, requireAuth, getOpenListConfig, openListPost, normalizePath, isWi
 
 function getFormat(name) {
   const extension = String(name || "").split(".").pop().toLowerCase();
-  return extension === "epub" ? "EPUB" : extension === "cbz" ? "CBZ" : "";
+  return extension === "epub" ? "EPUB" : extension === "cbz" ? "CBZ" : extension === "pdf" ? "PDF" : "";
 }
 
 export async function onRequestGet({ request, env }) {
@@ -45,7 +45,7 @@ export async function onRequestGet({ request, env }) {
       if (!itemPath || !isWithinRoot(itemPath, rootPath)) return null;
       const isDir = !!item.is_dir;
       const format = isDir ? "" : getFormat(name);
-      if (!isDir && !(library === "books" ? format === "EPUB" : format === "EPUB" || format === "CBZ")) return null;
+      if (!isDir && !(library === "books" ? format === "EPUB" || format === "PDF" : format === "EPUB" || format === "CBZ")) return null;
       return {
         name,
         path: itemPath,
