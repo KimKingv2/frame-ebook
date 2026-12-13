@@ -658,7 +658,7 @@ async function makeCoverRangeReader(item,onEvent=()=>{}) {
   const url="/api/cloud/file?"+query.toString();
   return new HttpRangeReader(size,async(start,end)=>{
     const response=await fetch(url,{
-      method:"GET",credentials:"same-origin",
+      method:"GET",credentials:"same-origin",cache:"no-store",
       headers:{Range:"bytes="+start+"-"+end}
     });
     return readRangeResponse(response,start,end,size);
