@@ -31,6 +31,9 @@ function publish(type, detail = {}) {
       window.dispatchEvent(new CustomEvent(CACHE_EVENT, { detail: message }));
     }
     ensureChannel();
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", revokeAllObjectUrls, { once: true });
+}
     channel?.postMessage(message);
   } catch (_) {}
 }
@@ -325,6 +328,8 @@ export async function getCoverObjectUrl(hashValue) {
       throw new Error("R2 封面縮圖格式或大小不符合本機快取限制。");
     }
     if (blob.type !== mime) blob = blob.slice(0, blob.size, mime);
+    const activeScope = await getCacheScope();
+    if (activeScope !== scope) throw new Error("Cloudflare Access 帳戶已切換，已取消舊帳戶封面快取。");
     record = { key, scope, hash, blob, mime, size: blob.size, cachedAt: Date.now(), lastUsedAt: Date.now() };
     try {
       await transaction(["covers"], "readwrite", tx => { tx.objectStore("covers").put(record); });
