@@ -7,6 +7,10 @@ const fixedLayoutSource = readFileSync(
   new URL("../../pages/vendor/foliate-js/fixed-layout.js", import.meta.url),
   "utf8"
 );
+const viewSource = readFileSync(
+  new URL("../../pages/vendor/foliate-js/view.js", import.meta.url),
+  "utf8"
+);
 
 test("uses saved section index for fixed-layout comic EPUBs", () => {
   const plan = createReaderRestorePlan(
@@ -14,6 +18,22 @@ test("uses saved section index for fixed-layout comic EPUBs", () => {
     { isFixedLayout: true, sectionCount: 80, resolveNavigation: () => ({ index: 1 }) }
   );
   assert.deepEqual(plan, { cfi: null, index: 17, mode: "index" });
+});
+
+test("restores legacy fixed-layout position from a valid saved CFI when index is absent", () => {
+  const plan = createReaderRestorePlan(
+    { cfi: "epubcfi(/6/36)" },
+    { isFixedLayout: true, sectionCount: 80, resolveNavigation: () => ({ index: 17 }) }
+  );
+  assert.deepEqual(plan, { cfi: null, index: 17, mode: "index" });
+});
+
+test("does not treat an unresolved fixed-layout CFI as section zero", () => {
+  const plan = createReaderRestorePlan(
+    { cfi: "epubcfi(broken)" },
+    { isFixedLayout: true, sectionCount: 80, resolveNavigation: () => null }
+  );
+  assert.deepEqual(plan, { cfi: null, index: null, mode: "start" });
 });
 
 test("prefers a valid CFI when it points to the saved section", () => {
@@ -65,4 +85,16 @@ test("same-spread restore selects the requested page side and emits the relocate
   assert.ok(method.includes("this.#side = side ?? this.#side"), "same-spread navigation updates the active page side");
   assert.ok(method.includes("this.#render(this.#side)"), "same-spread navigation renders the selected side");
   assert.ok(method.includes("this.#reportLocation(reason)"), "same-spread navigation publishes the restored section index");
+});
+
+ 
+test("keeps the section index in the normalized relocation event", () => {
+  const start = viewSource.indexOf("#onRelocate({ reason, range, index, fraction, size })");
+  const end = viewSource.indexOf("    #onLoad(", start);
+  assert.ok(start >= 0 && end > start, "Foliate relocation method is present");
+  const method = viewSource.slice(start, end);
+  assert.ok(
+    method.includes("this.lastLocation = { ...progress, index, sectionFraction: fraction,"),
+    "the section index survives normalization so the reader can persist it to D1"
+  );
 });
