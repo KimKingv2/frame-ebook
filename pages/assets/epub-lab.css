@@ -4135,6 +4135,8 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
   justify-content: stretch;
 }
 .frame-pdf-reader {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   width: 100%;
