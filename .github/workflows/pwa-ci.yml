@@ -182,7 +182,8 @@ jobs:
           const androidAdaptive = fs.readFileSync("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "utf8");
           const androidAdaptiveRound = fs.readFileSync("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml", "utf8");
           const androidForeground = fs.readFileSync("android/app/src/main/res/drawable/ic_launcher_foreground.xml", "utf8");
-          assert.ok(manifest.includes('android:icon="@mipmap/ic_launcher"') && manifest.includes('android:roundIcon="@mipmap/ic_launcher_round"'), "Android uses adaptive launcher icons");
+          const androidAppManifest = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+          assert.ok(androidAppManifest.includes('android:icon="@mipmap/ic_launcher"') && androidAppManifest.includes('android:roundIcon="@mipmap/ic_launcher_round"'), "Android uses adaptive launcher icons");
           assert.ok(androidAdaptive.includes("@drawable/ic_launcher_foreground") && androidAdaptiveRound.includes("@drawable/ic_launcher_foreground") && androidForeground.includes("#C17BFA"), "Android adaptive icon uses the FRAME Reader book mark");
           const tauriConfig = JSON.parse(fs.readFileSync("macos/src-tauri/tauri.conf.json", "utf8"));
           const macPackage = fs.readFileSync("macos/package.json", "utf8");
