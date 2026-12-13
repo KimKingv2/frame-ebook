@@ -6,12 +6,19 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
   "background_color": "#12101a",
   "theme_color": "#12101a",
   "prefer_related_applications": false,
-  "categories": ["books", "education", "productivity"],
+  "categories": [
+    "books",
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/flutter-preview/icons/Icon-192.png",

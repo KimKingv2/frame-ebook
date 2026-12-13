@@ -5,7 +5,8 @@
   "description": "Native macOS build for FRAME Ebook",
   "scripts": {
     "tauri": "tauri",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "pretauri:build": "tauri icon ../pages/assets/brand/frame-reader-icon.svg --output src-tauri/icons"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.10.0"

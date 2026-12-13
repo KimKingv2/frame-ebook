@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - "pages/manifest.webmanifest"
+      - "pages/assets/brand/frame-reader-icon.svg"
+      - "pages/flutter-preview/icons/**"
+      - "android/app/src/main/res/drawable/ic_launcher_foreground.xml"
+      - "android/app/src/main/res/values/colors.xml"
+      - "android/app/src/main/res/mipmap-anydpi-v26/**"
+      - "macos/src-tauri/tauri.conf.json"
+      - "macos/package.json"
+      - ".github/workflows/macos-dmg.yml"
       - "pages/service-worker.js"
       - "pages/assets/pwa-register.js"
       - "pages/assets/cloud-book-source.js"
@@ -59,6 +67,14 @@ on:
   pull_request:
     paths:
       - "pages/manifest.webmanifest"
+      - "pages/assets/brand/frame-reader-icon.svg"
+      - "pages/flutter-preview/icons/**"
+      - "android/app/src/main/res/drawable/ic_launcher_foreground.xml"
+      - "android/app/src/main/res/values/colors.xml"
+      - "android/app/src/main/res/mipmap-anydpi-v26/**"
+      - "macos/src-tauri/tauri.conf.json"
+      - "macos/package.json"
+      - ".github/workflows/macos-dmg.yml"
       - "pages/service-worker.js"
       - "pages/assets/pwa-register.js"
       - "pages/assets/cloud-book-source.js"
@@ -146,6 +162,31 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const assert = require("node:assert/strict");
+
+
+          const path = require("node:path");
+          const appManifest = JSON.parse(fs.readFileSync("pages/manifest.webmanifest", "utf8"));
+          const flutterManifest = JSON.parse(fs.readFileSync("pages/flutter-preview/manifest.json", "utf8"));
+          const brandIcon = fs.readFileSync("pages/assets/brand/frame-reader-icon.svg", "utf8");
+          assert.ok(brandIcon.includes('viewBox="0 0 512 512"') && brandIcon.includes('aria-label="FRAME Reader"'), "FRAME Reader SVG brand icon exists");
+          for (const [label, manifestData, base] of [["PWA", appManifest, "pages"], ["Flutter preview", flutterManifest, "pages/flutter-preview"]]) {
+            for (const icon of manifestData.icons) {
+              const iconPath = path.join(base, icon.src.replace(/^\\//, ""));
+              const png = fs.readFileSync(iconPath);
+              assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", label + " icon PNG signature: " + iconPath);
+              assert.equal(png.readUInt32BE(16), Number(icon.sizes.split("x")[0]), label + " icon width: " + iconPath);
+              assert.equal(png.readUInt32BE(20), Number(icon.sizes.split("x")[1]), label + " icon height: " + iconPath);
+            }
+          }
+          assert.match(fs.readFileSync("pages/index.html", "utf8"), /<link\\b(?=[^>]*rel="icon")(?=[^>]*frame-reader-icon\\.svg)[^>]*>/i, "Reader favicon link");
+          const androidAdaptive = fs.readFileSync("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "utf8");
+          const androidAdaptiveRound = fs.readFileSync("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml", "utf8");
+          const androidForeground = fs.readFileSync("android/app/src/main/res/drawable/ic_launcher_foreground.xml", "utf8");
+          assert.ok(manifest.includes('android:icon="@mipmap/ic_launcher"') && manifest.includes('android:roundIcon="@mipmap/ic_launcher_round"'), "Android uses adaptive launcher icons");
+          assert.ok(androidAdaptive.includes("@drawable/ic_launcher_foreground") && androidAdaptiveRound.includes("@drawable/ic_launcher_foreground") && androidForeground.includes("#C17BFA"), "Android adaptive icon uses the FRAME Reader book mark");
+          const tauriConfig = JSON.parse(fs.readFileSync("macos/src-tauri/tauri.conf.json", "utf8"));
+          const macPackage = fs.readFileSync("macos/package.json", "utf8");
+          assert.ok(tauriConfig.bundle.icon.includes("icons/icon.icns") && macPackage.includes("pretauri:build") && macPackage.includes("frame-reader-icon.svg"), "macOS generates and bundles the matching ICNS brand icon");
 
           const routes = [
             "pages/index.html",

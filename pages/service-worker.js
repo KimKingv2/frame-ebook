@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261213-book-delete-r1";
+const CACHE_VERSION = "20261213-reader-brand-icons-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -21,6 +21,7 @@ const APP_ROUTES = [
 
 const CORE_ASSETS = [
   "/assets/pwa-register.js?v=20261211-pwa-r2",
+  "/assets/brand/frame-reader-icon.svg",
   "/assets/epub-lab-bootstrap.js?v=20261212-csp-r1",
   "/mac/sync-bootstrap.js?v=20261212-csp-r1",
   "/assets/site.css?v=20261212-android-library-fit-r1",

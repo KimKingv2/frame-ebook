@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FRAME Reader">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#131315"/><stop offset="1" stop-color="#101012"/></linearGradient>
+    <linearGradient id="pages" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E0A0FF"/><stop offset=".48" stop-color="#A968F0"/><stop offset="1" stop-color="#7441E8"/></linearGradient>
+    <linearGradient id="lower" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9652EB"/><stop offset=".52" stop-color="#BE79FA"/><stop offset="1" stop-color="#8D4DE8"/></linearGradient>
+  </defs>
+  <rect x="7" y="7" width="498" height="498" rx="120" fill="url(#bg)"/>
+  <rect x="9" y="9" width="494" height="494" rx="118" fill="none" stroke="#303034" stroke-width="7"/>
+  <g fill="url(#pages)">
+    <path d="M92 143c0-9 8-14 23-14 62 2 111 14 132 55 4 8 5 17 5 29v126c-20-37-75-57-160-53V143z"/>
+    <path d="M420 143c0-9-8-14-23-14-62 2-111 14-132 55-4 8-5 17-5 29v126c20-37 75-57 160-53V143z"/>
+  </g>
+  <g fill="url(#lower)">
+    <path d="M92 304c74-23 129-3 160 56v28c-43-42-101-49-160-13v-71z"/>
+    <path d="M420 304c-74-23-129-3-160 56v28c43-42 101-49 160-13v-71z"/>
+  </g>
+</svg>

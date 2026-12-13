@@ -7,6 +7,7 @@ on:
       - feat/cloud-sync-0.3.0
     paths:
       - "macos/**"
+      - "pages/assets/brand/frame-reader-icon.svg"
       - "pages/mac/**"
       - "pages/epub-lab/index.html"
       - "pages/assets/library-store.js"
