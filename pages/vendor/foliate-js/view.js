@@ -95,7 +95,7 @@ export const makeBook = async file => {
     let book
     if (file.isDirectory) {
         const loader = await makeDirectoryLoader(file)
-        const { EPUB } = await import('./epub.js?v=20261212-epub2-fixed-layout-r1')
+        const { EPUB } = await import('./epub.js?v=20261213-reader-cache-resume-r1')
         book = await new EPUB(loader).init()
     }
     else if (!file.size) throw new NotFoundError('File not found')
@@ -113,7 +113,7 @@ export const makeBook = async file => {
             book = await makeFB2(blob)
         }
         else {
-            const { EPUB } = await import('./epub.js?v=20261212-epub2-fixed-layout-r1')
+            const { EPUB } = await import('./epub.js?v=20261213-reader-cache-resume-r1')
             book = await new EPUB(loader).init()
         }
     }
