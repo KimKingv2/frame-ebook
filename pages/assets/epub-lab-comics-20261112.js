@@ -20,6 +20,7 @@
   var Overlayer = null;
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261213-pdf-range-r2');
+  var readerProgressPromise = import('/assets/reader-progress.js?v=20261213-reader-cache-resume-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r4');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
@@ -2066,10 +2067,21 @@
     renderAnnotationList();
     renderBookmarkList();
     var savedProgress = libraryRecord.progress || {};
-    restoreCfi = !view.isFixedLayout && savedProgress.cfi ? savedProgress.cfi : null;
-    restorePageIndex = view.isFixedLayout && Number.isInteger(savedProgress.index) && savedProgress.index >= 0
-      ? savedProgress.index : null;
+    var restoreHelper = await readerProgressPromise;
+    var restorePlan = restoreHelper.createReaderRestorePlan(savedProgress, {
+      isFixedLayout: !!view.isFixedLayout,
+      sectionCount: parsedBook.sections && parsedBook.sections.length || 0,
+      resolveNavigation: view.resolveNavigation.bind(view)
+    });
+    restoreCfi = restorePlan.cfi;
+    restorePageIndex = restorePlan.index;
     restoring = !!restoreCfi || restorePageIndex !== null;
+    console.info('[FRAME Reader] Saved reading position restore plan:', {
+      mode: restorePlan.mode,
+      index: restorePageIndex,
+      fixedLayout: !!view.isFixedLayout,
+      sectionCount: parsedBook.sections && parsedBook.sections.length || 0
+    });
     setText('book-title', libraryRecord.manualTitle && libraryRecord.title
       ? libraryRecord.title : (titleText(metadata.title) || libraryRecord.title || name));
     setText('book-author', libraryRecord.manualAuthor && libraryRecord.author
@@ -2137,25 +2149,42 @@
         }, 12000);
       }
       if (restoreCfi) {
-        await view.init({ lastLocation: restoreCfi, showTextStart: true });
-        locationMessage = '已從雲端恢復上次的閱讀位置。';
+        try {
+          await view.init({ lastLocation: restoreCfi, showTextStart: true });
+          locationMessage = '已從雲端恢復上次的閱讀位置。';
+        } catch (cfiError) {
+          console.warn('[FRAME Reader] Saved CFI could not be restored; trying the saved section index.', cfiError);
+          if (restorePageIndex !== null && parsedBook.sections?.length) {
+            await view.goTo(Math.min(restorePageIndex, parsedBook.sections.length - 1));
+            locationMessage = '精確閱讀位置無法恢復，已使用雲端保存的章節頁碼恢復。';
+          } else {
+            await view.goToTextStart();
+            locationMessage = '舊閱讀位置無法恢復，已從正文開頭開始。';
+          }
+        }
       } else {
         await view.init({ showTextStart: true });
-        if (restorePageIndex !== null && view.isFixedLayout && parsedBook.sections?.length) {
+        if (restorePageIndex !== null && parsedBook.sections?.length) {
           await view.goTo(Math.min(restorePageIndex, parsedBook.sections.length - 1));
-          locationMessage = '已從雲端恢復漫畫上次的閱讀頁面。';
+          locationMessage = view.isFixedLayout
+            ? '已從雲端恢復漫畫上次的閱讀頁面。'
+            : '已使用雲端保存的章節位置恢復閱讀。';
         }
       }
     } catch (navigationError) {
-      if (restoreCfi) {
+      console.warn('[FRAME Reader] Primary reading position restore failed:', navigationError);
+      if (restorePageIndex !== null && parsedBook.sections?.length) {
         try {
-          await view.goToTextStart();
-          locationMessage = '舊閱讀位置無法恢復，已從正文開頭開始。';
+          await view.goTo(Math.min(restorePageIndex, parsedBook.sections.length - 1));
+          locationMessage = '閱讀位置恢復遇到問題，已使用雲端保存的章節頁碼恢復。';
         } catch (fallbackError) {
-          throw fallbackError;
+          console.warn('[FRAME Reader] Saved section index fallback failed; returning to the beginning.', fallbackError);
+          await view.goToTextStart();
+          locationMessage = '保存的位置與目前書籍內容不匹配，已從正文開頭開始。';
         }
       } else {
-        throw navigationError;
+        await view.goToTextStart();
+        locationMessage = '舊閱讀位置無法恢復，已從正文開頭開始。';
       }
     }
     if (firstLayoutStageWatchdog) {
