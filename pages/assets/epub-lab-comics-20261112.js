@@ -1716,6 +1716,7 @@
   }
 
   async function openPdf(record, bookId, initialRecord) {
+    activeDeliveryLabel = '';
     await flushLibraryProgress();
     await readingTrackerPromise.then(function (tracker) { return tracker.stop(); });
     if (pdfReader) {
@@ -1734,7 +1735,7 @@
     syncBookmarkButton();
     document.documentElement.dataset.readerFormat = 'pdf';
     setText('reader-status', '正在準備 PDF Range 閱讀……');
-    setText('engine-status', 'PDF.js · 按頁 Range 載入);
+    setText('engine-status', 'PDF.js · 按頁 Range 載入');
     el('prev-page').disabled = true;
     el('next-page').disabled = true;
     el('toc-select').disabled = true;
@@ -1785,6 +1786,7 @@
     var sourceModule = await cloudBookSourcePromise;
     var source = await sourceModule.fetchCloudBookFile(libraryRecord);
     activeDeliveryLabel = deliveryLabelForSource(source);
+    setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
     var pdfModule = await import('/assets/pdf-reader.js?v=20261213-pdf-range-r2');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
