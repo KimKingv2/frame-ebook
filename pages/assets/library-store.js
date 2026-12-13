@@ -949,7 +949,7 @@ async function getBook(bookOrId) {
       rootPath: descriptor.rootPath,
       path: descriptor.path,
       fileName: descriptor.path.split("/").pop(),
-      title: descriptor.path.split("/").pop()?.replace(/\.(epub|cbz)$/i, "") || "未命名書籍",
+      title: descriptor.path.split("/").pop()?.replace(/\.(epub|cbz|pdf)$/i, "") || "未命名書籍",
       author: "",
       format: descriptor.path.toLowerCase().endsWith(".cbz") ? "CBZ" : descriptor.path.toLowerCase().endsWith(".pdf") ? "PDF" : "EPUB",
       shelf: descriptor.library,
