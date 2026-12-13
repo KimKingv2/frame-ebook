@@ -152,22 +152,6 @@ async function responseError(response) {
   return error;
 }
 
-export async function getCloudBookPdfUrl(record) {
-  if (!record || !record.cloudSource || getRecordFormat(record) !== "PDF") {
-    throw new Error("這筆書籍不是有效的雲端 PDF。");
-  }
-  const source = record.cloudSource;
-  if (String(source.provider || "") === "local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
-    return local.getLocalFileUrl(String(source.path || ""));
-  }
-  if (![ "vps", "worker", "mobile" ].includes(String(source.provider || ""))) {
-    throw new Error("目前 PDF 閱讀不支援這個來源。");
-  }
-  const isAndroidNativeShell = String(navigator.userAgent || "").indexOf("FRAMEReaderAndroid/1") >= 0;
-  return new URL(buildServerFileUrl(record, isAndroidNativeShell ? "redirect" : "stream"), location.origin).href;
-}
-
 export async function fetchCloudBookFile(record) {
   if (!record || !record.cloudSource) {
     throw new Error("這筆書籍沒有 Alist／OpenList 雲端來源資訊。");
