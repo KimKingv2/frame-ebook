@@ -224,6 +224,7 @@ export async function onRequestPost({ request, env }) {
       bookId: expectedId,
       deletedIndexRows: Number(results?.[catalogDeleteIndex]?.meta?.changes || 0),
       deletedCoverObjects: orphanHashes.length,
+      deletedCoverHashes: orphanHashes,
       preservedSharedCoverObjects: sharedHashes.size,
       personalDataDeleted: !sharedBookIdentity,
       preservedPersonalDataReason: sharedBookIdentity ? "same_filename_elsewhere" : null,
