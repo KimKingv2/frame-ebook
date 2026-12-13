@@ -175,6 +175,17 @@ function createCard(book, compact) {
   details.textContent = folderGroup ? "查看卷冊" : "作品資訊";
   details.addEventListener("click", () => folderGroup ? openFolderDetails(book) : showBookDetails(book.id));
   actions.append(continueLink, details);
+  if (!folderGroup) {
+    const removeBook = document.createElement("button");
+    removeBook.type = "button";
+    removeBook.className = "library-delete-button";
+    removeBook.textContent = "刪除書籍";
+    removeBook.setAttribute("aria-label", "刪除「" + (book.title || book.fileName || "未命名書籍") + "」");
+    removeBook.addEventListener("click", () => {
+      void deleteCloudBook(book, removeBook);
+    });
+    actions.appendChild(removeBook);
+  }
   article.append(open, meta, progress, actions);
   return article;
 }
@@ -500,6 +511,59 @@ function bookDescriptor(book) {
     rootPath: String(source.rootPath || ""),
     path: String(source.path || "")
   };
+}
+
+async function deleteCloudBook(book, button) {
+  const descriptor = bookDescriptor(book);
+  if (!descriptor.id || !descriptor.provider || !descriptor.library ||
+      !descriptor.rootPath || !descriptor.path) {
+    $("library-status").textContent = "這本書缺少有效的雲端來源資訊，無法安全刪除。";
+    return;
+  }
+
+  const title = String(book.title || book.fileName || "未命名書籍");
+  const accepted = window.confirm(
+    "確定從 FRAME Ebook 刪除「" + title + "」？\n\n" +
+    "將清除這本書在 FRAME 的 D1 書目索引、個人閱讀進度、閱讀外觀、閱讀統計、筆記、高亮、書籤及漫畫資料；不再被其他書目引用的 R2 封面也會一併清理。\n\n" +
+    "不會刪除或修改 Alist／OpenList 中的原始 EPUB／CBZ。若原始檔仍存在，日後重新掃描可能再次加入。若其他位置仍有相同檔名，為避免誤刪共用 Book ID 的資料，系統會保留共用的個人閱讀資料。確定繼續？"
+  );
+  if (!accepted) return;
+
+  if (button) button.disabled = true;
+  $("library-status").textContent = "正在刪除 FRAME 書籍資料……";
+  try {
+    const response = await fetch("/api/reading/delete-book", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ book: descriptor })
+    });
+    let data = {};
+    try { data = await response.json(); } catch (_) {}
+    if (!response.ok || data.error || data.ok === false) {
+      throw new Error(data.error || "刪除失敗，請稍後重試。");
+    }
+
+    await refresh();
+    const coverText = Number(data.deletedCoverObjects || 0)
+      ? "，並清理 " + Number(data.deletedCoverObjects || 0) + " 個孤兒封面"
+      : "";
+    if (data.personalDataDeleted) {
+      $("library-status").textContent =
+        "已從 FRAME 移除「" + title + "」：" + Number(data.deletedIndexRows || 0) +
+        " 筆書目索引" + coverText + "；閱讀進度、統計、外觀、筆記、高亮、書籤與漫畫資料已清除。其他裝置下次同步時也會套用刪除。Alist／OpenList 原始檔保留。";
+    } else {
+      $("library-status").textContent =
+        "已從 FRAME 書架移除「" + title + "」的書目索引" + coverText +
+        "；但其他位置仍有 " + Number(data.duplicateFilenameReferences || 0) +
+        " 筆相同檔名書目。由於它們共用 Book ID，閱讀進度、標註與統計已保留，以免連帶刪除其他作品資料。Alist／OpenList 原始檔保留。";
+    }
+  } catch (error) {
+    $("library-status").textContent = "刪除書籍失敗：" + (error.message || String(error));
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 function formatReadingTime(seconds) {
