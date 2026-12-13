@@ -27,11 +27,25 @@ async function loadPreferences(db, userId) {
 export async function onRequestGet({ request, env }) {
   const denied = await requireAuth(request, env);
   if (denied) return denied;
-  const db = getDatabase(env);
-  if (!db || typeof db.prepare !== "function") return json({ error: "FRAME_READER_DB 尚未綁定。" }, 503);
   let identity;
   try { identity = await getAccessIdentity(request, env); }
   catch (error) { return json({ error: error?.message || "Cloudflare Access 身分驗證失敗。", }, error?.status || 503); }
+
+  let cacheScope;
+  try { cacheScope = await cacheScopeForUser(identity.userId); }
+  catch (error) {
+    return json({ error: "建立書架快取識別碼失敗：" + String(error?.message || error).slice(0, 120) }, 503);
+  }
+  // Fast path for an already-cached bookshelf: authenticate the current Access
+  // user and return only their one-way cache scope, without running D1 catalog
+  // queries or migrations. The client compares this with IndexedDB before
+  // showing any cached personal reading metadata.
+  if (new URL(request.url).searchParams.get("scope") === "1") {
+    return json({ ok: true, cacheScope });
+  }
+
+  const db = getDatabase(env);
+  if (!db || typeof db.prepare !== "function") return json({ error: "FRAME_READER_DB 尚未綁定。" }, 503);
 
   try {
     await migrateLegacyReaderBookIds(db, identity.userId);
@@ -221,7 +235,6 @@ export async function onRequestGet({ request, env }) {
     }
 
     items.sort((a,b) => String(a.path).localeCompare(String(b.path),"zh-Hant",{numeric:true,sensitivity:"base"}));
-    const cacheScope = await cacheScopeForUser(identity.userId);
     return json({ ok: true, provider, roots, items, count: items.length, cacheScope });
   } catch (error) {
     return json({ error: "載入雲端書架失敗：" + String(error?.message || error).slice(0, 180) }, 503);
