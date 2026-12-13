@@ -1,3 +1,8 @@
+import {
+  readCachedCloudCatalog, refreshCloudCatalogCache, getCloudCoverObjectUrl,
+  clearCloudCatalogCache, removeCachedCloudCovers
+} from "/assets/cloud-catalog-cache.js?v=20261213-persistent-cloud-cache-r1";
+
 /* FRAME Reader cloud-only data client.
  * Persistent library state is stored in D1/R2 and original archives remain in Alist/OpenList.
  * The browser keeps only short-lived in-memory objects needed by the active page.
@@ -814,12 +819,32 @@ async function webDavSourceId(profile) {
   return "webdav:" + hash;
 }
 
-async function listBooks() {
-  const data = await api("/api/reading/bookshelf", {}, "無法讀取雲端書架。");
-  const items = Array.isArray(data.items) ? data.items : [];
+async function listBooks(options = {}) {
+  if (isLocalMacApp()) {
+    const data = await api("/api/reading/bookshelf", {}, "無法讀取本機書架。");
+    const items = Array.isArray(data.items) ? data.items : [];
+    items.forEach(remember);
+    return items;
+  }
+
+  if (options.forceRefresh === true) {
+    const items = await refreshCloudCatalogCache({ force: true });
+    items.forEach(remember);
+    return items;
+  }
+
+  const cached = await readCachedCloudCatalog();
+  if (Array.isArray(cached?.items)) {
+    cached.items.forEach(remember);
+    void refreshCloudCatalogCache().then(items => items.forEach(remember)).catch(() => {});
+    return cached.items;
+  }
+
+  const items = await refreshCloudCatalogCache();
   items.forEach(remember);
   return items;
 }
+
 async function addLocalBook(book) {
   if (!isLocalMacApp()) throw new Error("只能在 FRAME Ebook Mac 版加入本機書架。");
   if (!book || !book.id || !book.cloudSource) throw new Error("書籍資料不完整，無法加入本機書架。");
@@ -1075,6 +1100,7 @@ async function setReadingSetting(key, value) {
 
 export {
   getBook, updateBook, listBooks, cloudBookId, webDavSourceId, getBookIdMigrationReport, ensureLocalSourceIds, addLocalBook, saveLocalBookCover, removeLocalBook,
+  getCloudCoverObjectUrl, refreshCloudCatalogCache, clearCloudCatalogCache, removeCachedCloudCovers,
   saveAnnotation, listAnnotations, deleteAnnotation, localDayKey,
   recordReadingEvent, getReadingEvents, getReadingSetting, setReadingSetting,
   getLocalSyncQueue, acknowledgeLocalSyncQueue, getLocalSyncMeta, setLocalSyncMeta,
