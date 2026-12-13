@@ -10,25 +10,28 @@ let databasePromise = null;
 const objectUrls = new Map();
 let channel = null;
 
+function ensureChannel() {
+  if (typeof BroadcastChannel === "undefined" || channel) return;
+  try {
+    channel = new BroadcastChannel("frame-reader-cloud-cache-v1");
+    channel.onmessage = event => {
+      const data = event.data;
+      if (!data || data.channel !== "frame-reader-cloud-cache-v1") return;
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(CACHE_EVENT, { detail: data }));
+      }
+    };
+  } catch (_) {}
+}
+
 function publish(type, detail = {}) {
   const message = { channel: "frame-reader-cloud-cache-v1", type, detail, at: Date.now() };
   try {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(CACHE_EVENT, { detail: message }));
     }
-    if (typeof BroadcastChannel !== "undefined") {
-      if (!channel) {
-        channel = new BroadcastChannel("frame-reader-cloud-cache-v1");
-        channel.onmessage = event => {
-          const data = event.data;
-          if (!data || data.channel !== "frame-reader-cloud-cache-v1") return;
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent(CACHE_EVENT, { detail: data }));
-          }
-        };
-      }
-      channel.postMessage(message);
-    }
+    ensureChannel();
+    channel?.postMessage(message);
   } catch (_) {}
 }
 function revokeObjectUrl(key) {
@@ -354,3 +357,6 @@ export async function getCacheDiagnostics() {
     d.onsuccess = () => { refreshedAt = Number(d.result?.value || 0); finish(); };
   });
 }
+
+
+ensureChannel();
