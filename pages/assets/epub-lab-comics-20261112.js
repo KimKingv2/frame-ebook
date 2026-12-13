@@ -21,7 +21,7 @@
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261213-pdf-range-r2');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
-  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r1');
+  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r2');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
     paper: { background: '#fffefa', foreground: '#29262d', colorScheme: 'light' },
@@ -1734,7 +1734,7 @@
     syncBookmarkButton();
     document.documentElement.dataset.readerFormat = 'pdf';
     setText('reader-status', '正在準備 PDF Range 閱讀……');
-    setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
+    setText('engine-status', 'PDF.js · 按頁 Range 載入);
     el('prev-page').disabled = true;
     el('next-page').disabled = true;
     el('toc-select').disabled = true;
@@ -1794,7 +1794,7 @@
       initialPage: initialPage,
       onStatus: function (message) {
         setText('reader-status', message);
-        setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
+        setText('engine-status', 'PDF.js · 按頁 Range 載入);
       },
       onPageChange: function (detail) {
         if (currentBookId !== String(bookId || '')) return;
