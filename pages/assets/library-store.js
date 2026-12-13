@@ -4,8 +4,9 @@ import {
 } from "/assets/cloud-catalog-cache.js?v=20261213-persistent-cloud-cache-r1";
 
 /* FRAME Reader cloud-only data client.
- * Persistent library state is stored in D1/R2 and original archives remain in Alist/OpenList.
- * The browser keeps only short-lived in-memory objects needed by the active page.
+ * D1/R2 remain authoritative; browsers keep a rebuildable catalogue/thumbnail
+ * cache in IndexedDB. Original EPUB/CBZ archives remain in Alist/OpenList and
+ * are fetched only on demand into RAM, never into persistent browser storage.
  */
 const bookCache = new Map();
 let preferenceCache = null;
