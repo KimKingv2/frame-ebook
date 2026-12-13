@@ -446,7 +446,7 @@ async function showBookDetails(id) {
   if (book.description) extraMetadata.push("簡介：" + book.description);
   $("detail-extra-metadata").textContent = extraMetadata.join("\n") || "尚未讀取到其他內部書籍資訊。";
   $("detail-extra-metadata").hidden = getBookShelf(book) !== "books" || extraMetadata.length === 0;
-  $("detail-reset-opf").hidden = getBookShelf(book) !== "books" || (!book.manualTitle && !book.manualAuthor);
+  $("detail-reset-opf").hidden = book.format !== "EPUB" || (!book.manualTitle && !book.manualAuthor);
 
   const bangumiSection = $("detail-bangumi-section");
   const bangumiStatus = $("detail-bangumi-status");
