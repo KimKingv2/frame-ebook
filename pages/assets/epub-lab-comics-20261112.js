@@ -1734,7 +1734,7 @@
     syncBookmarkButton();
     document.documentElement.dataset.readerFormat = 'pdf';
     setText('reader-status', '正在準備 PDF Range 閱讀……');
-    setText('engine-status', 'PDF.js · 按頁 Range 載入');
+    setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
     el('prev-page').disabled = true;
     el('next-page').disabled = true;
     el('toc-select').disabled = true;
