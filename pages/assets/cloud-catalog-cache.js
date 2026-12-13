@@ -199,15 +199,17 @@ async function fetchAndCacheCover(hash) {
     const blob = await response.blob();
     if (!blob.size || blob.size > MAX_COVER_BYTES) throw new Error("封面縮圖大小無效或超過 2 MiB。");
 
-    await runTransaction(["covers"], "readwrite", tx => {
-      tx.objectStore("covers").put({
-        hash: key,
-        blob,
-        mime: type,
-        sizeBytes: blob.size,
-        cachedAt: Date.now()
+    try {
+      await runTransaction(["covers"], "readwrite", tx => {
+        tx.objectStore("covers").put({
+          hash: key,
+          blob,
+          mime: type,
+          sizeBytes: blob.size,
+          cachedAt: Date.now()
+        });
       });
-    });
+    } catch (_) {}
     return blob;
   })().finally(() => coverFetchPromises.delete(key));
 
@@ -296,7 +298,7 @@ export async function refreshCloudCatalogCache(options = {}) {
     }
 
     const completeSnapshot = data.truncated !== true;
-    await writeCachedCloudCatalog(data.items, { completeSnapshot });
+    try { await writeCachedCloudCatalog(data.items, { completeSnapshot }); } catch (_) {}
     if (options.prefetchCovers !== false) {
       void prefetchCloudCovers(data.items).catch(() => {});
     }
