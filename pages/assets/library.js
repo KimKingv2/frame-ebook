@@ -1,4 +1,4 @@
-import { listBooks, getBook, updateBook } from "/assets/library-store.js?v=20261118-preference-metadata-fix-r1";
+import { listBooks, getBook, updateBook, getCloudCoverObjectUrl } from "/assets/library-store.js?v=20261213-persistent-cloud-cache-r1";
 
 const $ = id => document.getElementById(id);
 const state = { books: [], query: "", sort: "title", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null };
@@ -42,6 +42,15 @@ function compareFolderFiles(a, b) {
   const nameB = String(b?.fileName || b?.name || "");
   return nameA.localeCompare(nameB, "zh-Hant", { numeric: true, sensitivity: "base" });
 }
+function loadCloudCover(image, hash, onFailure) {
+  void getCloudCoverObjectUrl(hash).then(url => {
+    if (!image.isConnected) return;
+    if (url) image.src = url;
+    else if (typeof onFailure === "function") onFailure();
+  }).catch(() => {
+    if (image.isConnected && typeof onFailure === "function") onFailure();
+  });
+}
 function makeCover(book, compact) {
   const frame = document.createElement("div");
   frame.className = "cover-frame library-cover" + (compact ? " library-cover-compact" : "");
@@ -75,6 +84,10 @@ function makeCover(book, compact) {
             sheet.replaceChildren();
           }, { once: true });
           sheet.appendChild(image);
+          loadCloudCover(image, hash, () => {
+            sheet.classList.add("is-fallback");
+            sheet.replaceChildren();
+          });
         } else {
           sheet.classList.add("is-fallback");
         }
@@ -96,6 +109,10 @@ function makeCover(book, compact) {
           frame.classList.add("library-folder-cover-empty");
         }, { once: true });
         frame.appendChild(image);
+        loadCloudCover(image, hash, () => {
+          image.remove();
+          frame.classList.add("library-folder-cover-empty");
+        });
       } else {
         frame.classList.add("library-folder-cover-empty");
       }
@@ -116,6 +133,10 @@ function makeCover(book, compact) {
         frame.appendChild(makeFallback(book));
       }, { once: true });
       frame.appendChild(image);
+      loadCloudCover(image, hash, () => {
+        image.remove();
+        if (!frame.querySelector(".library-cover-fallback")) frame.appendChild(makeFallback(book));
+      });
     } else {
       frame.appendChild(makeFallback(book));
     }
@@ -398,10 +419,10 @@ function render() {
     " 本電子書 · " + visible.filter(book => getBookShelf(book) === "comics").length + " 部漫畫";
   renderFolderDetail();
 }
-async function refresh() {
+async function refresh(options = {}) {
   $("library-status").textContent = "正在讀取雲端書架索引……";
   try {
-    state.books = await listBooks();
+    state.books = await listBooks({ forceRefresh: options.forceRefresh === true });
     render();
     const books = groupedShelfBooks().filter(book => getBookShelf(book) === "books").length;
     const comics = groupedShelfBooks().filter(book => getBookShelf(book) === "comics").length;
@@ -548,7 +569,7 @@ async function deleteCloudBook(book, button) {
       throw new Error(data.error || "刪除失敗，請稍後重試。");
     }
 
-    await refresh();
+    await refresh({ forceRefresh: true });
     const coverText = Number(data.deletedCoverObjects || 0)
       ? "，並清理 " + Number(data.deletedCoverObjects || 0) + " 個孤兒封面"
       : "";
@@ -838,5 +859,15 @@ $("detail-open").addEventListener("click", () => {
   if (book) location.href = readerUrl(book);
 });
 $("book-dialog").addEventListener("click", event => { if (event.target === $("book-dialog")) $("book-dialog").close(); });
+window.addEventListener("frame-cloud-catalog-updated", event => {
+  const items = event.detail?.items;
+  if (!Array.isArray(items)) return;
+  state.books = items;
+  render();
+  const books = groupedShelfBooks().filter(book => getBookShelf(book) === "books").length;
+  const comics = groupedShelfBooks().filter(book => getBookShelf(book) === "comics").length;
+  $("library-status").textContent = "雲端書架已同步：電子書 " + books + " 本、漫畫 " + comics + " 部。";
+});
 refresh();
 window.addEventListener("focus", refresh);
+window.addEventListener("online", () => { void refresh({ forceRefresh: true }); });
