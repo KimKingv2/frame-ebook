@@ -8,6 +8,11 @@ const DEFAULT_ROOTS = {
   comics: "/中國移動雲盤/Kim King/11 Comic"
 };
 
+async function cacheScopeForUser(userId) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(userId || "")));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function loadPreferences(db, userId) {
   const result = await db.prepare(
     "SELECT setting_key AS key,value_json AS valueJson FROM reader_preferences WHERE user_id=?"
@@ -216,7 +221,8 @@ export async function onRequestGet({ request, env }) {
     }
 
     items.sort((a,b) => String(a.path).localeCompare(String(b.path),"zh-Hant",{numeric:true,sensitivity:"base"}));
-    return json({ ok: true, provider, roots, items, count: items.length });
+    const cacheScope = await cacheScopeForUser(identity.userId);
+    return json({ ok: true, provider, roots, items, count: items.length, cacheScope });
   } catch (error) {
     return json({ error: "載入雲端書架失敗：" + String(error?.message || error).slice(0, 180) }, 503);
   }
