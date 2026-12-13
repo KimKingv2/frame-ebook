@@ -1,3 +1,4 @@
+import { refreshCloudCatalogCache, clearCloudCatalogCache } from "/assets/cloud-catalog-cache.js?v=20261213-persistent-cloud-cache-r1";
 import { ZipReader, BlobWriter, TextWriter } from "/vendor/foliate-js/vendor/zip.js";
 
 const $ = id => document.getElementById(id);
@@ -1306,6 +1307,12 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
       if(state.activeLibrary===scope.library)renderIndexStatus(latest);
     } catch(_) {}
     try {
+      const cachedItems=await refreshCloudCatalogCache({force:true});
+      appendIndexLog("本機書架快取已從 D1 更新："+cachedItems.length+" 筆；R2 封面縮圖會在背景補齊。","success");
+    } catch(cacheError) {
+      appendIndexLog("本機書架快取同步暫時失敗；雲端 D1／R2 未受影響："+(cacheError.message||cacheError),"warning");
+    }
+    try {
       state.currentPath=scope.rootPath;
       if(isActiveSourceReady() || state.activeProvider==="local") {
         await loadDirectory(scope.rootPath,1);
@@ -1754,6 +1761,7 @@ async function deleteCloudFolder(item) {
       })
     });
     const cleared=await readJsonResponse(response,"刪除資料夾書庫資料失敗。");
+    await refreshCloudCatalogCache({force:true});
     const currentPath=state.currentPath,currentPage=state.page;
     await loadDirectory(currentPath,currentPage);
     $("cloud-browser-status").textContent=
@@ -2060,6 +2068,7 @@ cloudResetButton?.addEventListener("click", async () => {
     cloudResetStatus.className = "cloud-reset-status";
     cloudResetStatus.textContent = "正在清除共用 D1 資料與 R2 封面快取，請勿關閉此頁……";
   }
+  let resetData = null;
   try {
     const response = await fetch("/api/reading/reset", {
       method: "POST",
@@ -2070,6 +2079,7 @@ cloudResetButton?.addEventListener("click", async () => {
     });
     let data = {};
     try { data = await response.json(); } catch (_) {}
+    resetData = data;
     if (!response.ok || !data.ok) {
       const message = data.error || ("HTTP " + response.status);
       if (data.d1Cleared) {
@@ -2083,9 +2093,13 @@ cloudResetButton?.addEventListener("click", async () => {
       cloudResetStatus.textContent = "已完成清除：D1 " + deletedRows + " 筆資料、R2 " +
         Number(data.deletedCoverObjects || 0) + " 個封面物件。即將重新載入管理頁面。";
     }
+    await clearCloudCatalogCache();
     cloudResetInput.value = "";
     window.setTimeout(() => window.location.reload(), 1800);
   } catch (error) {
+    if (resetData?.d1Cleared) {
+      try { await clearCloudCatalogCache(); } catch (_) {}
+    }
     if (cloudResetStatus) {
       cloudResetStatus.className = "cloud-reset-status is-error";
       cloudResetStatus.textContent = "清除未完全完成：" + (error.message || String(error));
