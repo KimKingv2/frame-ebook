@@ -20,6 +20,9 @@ export async function openPdfReader(options) {
   let pdf = null;
   let renderTask = null;
 
+  const status = typeof config.onStatus === "function" ? config.onStatus : () => {};
+  const pageChanged = typeof config.onPageChange === "function" ? config.onPageChange : () => {};
+
   // Use the exact same source abstraction as EPUB/CBZ. The PDF.js transport
   // asks for byte intervals and the source layer decides whether each read
   // uses Android native 302, Pages Range proxy, WebDAV, or local OpenList.
@@ -78,9 +81,6 @@ export async function openPdfReader(options) {
   let zoom = 0;
   let resizeObserver = null;
   let lastRenderedPage = null;
-
-  const status = typeof config.onStatus === "function" ? config.onStatus : () => {};
-  const pageChanged = typeof config.onPageChange === "function" ? config.onPageChange : () => {};
 
   container.replaceChildren();
   container.dataset.pdfReader = "true";
