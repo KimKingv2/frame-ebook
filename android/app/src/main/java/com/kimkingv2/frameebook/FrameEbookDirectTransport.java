@@ -165,6 +165,12 @@ final class FrameEbookDirectTransport {
             }
 
             Map<String, String> responseHeaders = copySafeHeaders(connection);
+            // Never let upstream CDN cache headers make the WebView persist a
+            // signed EPUB/CBZ response. The native URLConnection also has
+            // setUseCaches(false); these headers enforce the same boundary in WebView.
+            responseHeaders.put("Cache-Control", "private, no-store, max-age=0");
+            responseHeaders.put("Pragma", "no-cache");
+            responseHeaders.put("Expires", "0");
             String reason = connection.getResponseMessage();
             if (reason == null || reason.trim().isEmpty()) reason = status >= 400 ? "Upstream Error" : "OK";
 
