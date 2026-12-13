@@ -24,6 +24,18 @@ on:
       - "pages/assets/cloud-library.css"
       - "functions/api/cloud/index/complete.js"
       - "functions/api/cloud/index/reset.js"
+      - "functions/api/cloud/scan-list.js"
+      - "functions/api/cloud/index/entries.js"
+      - "functions/api/cloud/file.js"
+      - "functions/_lib/reader-data.js"
+      - "functions/vendor/pdfjs/**"
+      - "pages/assets/pdf-reader.js"
+      - "functions/api/cloud/scan-list.js"
+      - "functions/api/cloud/index/entries.js"
+      - "functions/api/cloud/file.js"
+      - "functions/_lib/reader-data.js"
+      - "functions/vendor/pdfjs/**"
+      - "pages/assets/pdf-reader.js"
       - "functions/api/cloud/folder-status.js"
       - "functions/api/device/sync/snapshot.js"
       - "functions/api/device/sync/push.js"
@@ -147,6 +159,11 @@ jobs:
           node --check pages/service-worker.js
           node --input-type=module --check < functions/api/cloud/index/complete.js
           node --input-type=module --check < functions/api/cloud/index/reset.js
+          node --input-type=module --check < functions/api/cloud/scan-list.js
+          node --input-type=module --check < functions/api/cloud/index/entries.js
+          node --input-type=module --check < functions/api/cloud/file.js
+          node --input-type=module --check < functions/_lib/reader-data.js
+          node --input-type=module --check < 'functions/vendor/pdfjs/[[path]].js'
           node --input-type=module --check < functions/api/reading/bookshelf.js
           node --input-type=module --check < functions/api/reading/delete-book.js
           node --test functions/tests/reading-delete-book.test.js
@@ -156,6 +173,7 @@ jobs:
           node --check pages/assets/epub-lab-bootstrap.js
           node --input-type=module --check < pages/mac/sync-bootstrap.js
           node --input-type=module --check < pages/assets/cloud-book-source.js
+          node --input-type=module --check < pages/assets/pdf-reader.js
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/library.js
           node --check pages/assets/cloud-manager-overlay.js
@@ -219,6 +237,11 @@ jobs:
           const worker = fs.readFileSync("pages/service-worker.js", "utf8");
           const register = fs.readFileSync("pages/assets/pwa-register.js", "utf8");
           const source = fs.readFileSync("pages/assets/cloud-book-source.js", "utf8");
+          const pdfReaderModule = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
+          const pdfAssetRoute = fs.readFileSync("functions/vendor/pdfjs/[[path]].js", "utf8");
+          const cloudScanListApi = fs.readFileSync("functions/api/cloud/scan-list.js", "utf8");
+          const cloudIndexEntriesApi = fs.readFileSync("functions/api/cloud/index/entries.js", "utf8");
+          const readerData = fs.readFileSync("functions/_lib/reader-data.js", "utf8");
           const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
           const readerHtml = fs.readFileSync("pages/epub-lab/index.html", "utf8");
           const readerCss = fs.readFileSync("pages/assets/epub-lab.css", "utf8");
@@ -257,7 +280,7 @@ jobs:
           const cloudManagerCss = fs.readFileSync("pages/assets/cloud-library.css", "utf8");
 
           assert.ok(libraryHtml.includes('<img class="brand-mark" src="/assets/brand/frame-reader-icon.svg" alt="" aria-hidden="true">') && bookshelfCss.includes(".brand-mark { display: block; flex: 0 0 36px; width: 36px; height: 36px;") && libraryHtml.includes("site.css?v=20261213-recent-cover-size-r1") && worker.includes("/assets/site.css?v=20261213-recent-cover-size-r1"), "Homepage top-left logo uses the shared FRAME Reader SVG and synchronized CSS cache-bust");
-          assert.ok(readerHtml.includes('<img class="reader-sidebar-mark" src="/assets/brand/frame-reader-icon.svg" alt="" aria-hidden="true">') && readerCss.includes(".reader-sidebar-mark {") && readerCss.includes("flex:0 0 31px;") && readerCss.includes("object-fit:cover;") && readerHtml.includes("epub-lab.css?v=20261213-reader-brand-mark-r1") && worker.includes("/assets/epub-lab.css?v=20261213-reader-brand-mark-r1"), "Reading guide logo beside refresh uses the shared FRAME Reader SVG and synchronized CSS cache-bust");
+          assert.ok(readerHtml.includes('<img class="reader-sidebar-mark" src="/assets/brand/frame-reader-icon.svg" alt="" aria-hidden="true">') && readerCss.includes(".reader-sidebar-mark {") && readerCss.includes("flex:0 0 31px;") && readerCss.includes("object-fit:cover;") && readerHtml.includes("epub-lab.css?v=20261213-pdf-range-r1") && worker.includes("/assets/epub-lab.css?v=20261213-pdf-range-r1"), "Reading guide logo beside refresh uses the shared FRAME Reader SVG and synchronized CSS cache-bust");
 
           assert.ok(libraryPage.includes('removeBook.textContent = "刪除書籍"') && libraryPage.includes('fetch("/api/reading/delete-book"') && libraryPage.includes("library-card-utility-actions") && libraryPage.includes("library-card-utility-button library-details-button") && libraryPage.includes("library-card-utility-button library-delete-button") && libraryPage.includes('continueLink.textContent = folderGroup ? "查看卷冊 ↗"') && libraryPage.includes("if (folderGroup) {") && !libraryPage.includes('details.textContent = folderGroup ? "查看卷冊" : "作品資訊"'), "book details and delete actions share a dedicated aligned utility-button row");
           assert.ok(libraryPage.includes("b.lastOpenedAt - a.lastOpenedAt).slice(0,6)") && bookshelfCss.includes(".recent-grid {\n  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));") && bookshelfCss.includes("@media (max-width: 980px) {\n  .library-category-grid,\n  .folder-books-grid,\n  .recent-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }") && !bookshelfCss.includes(".recent-grid .library-card:nth-child(3)"), "Recent Reading shows up to six entries at the same cover width as the category shelves");
@@ -270,8 +293,8 @@ jobs:
           assert.ok(libraryPage.includes("loadCachedCover") && libraryPage.includes("removeCachedCloudBook(descriptor)") && libraryPage.includes("frame-cloud-library-cache-updated"), "bookshelf images and confirmed book deletions use the local cache");
           assert.ok(cloudLibrary.includes("loadCachedCloudCover") && cloudLibrary.includes("refreshCloudCatalog()") && cloudLibrary.includes("invalidateCloudCatalogScope") && cloudLibrary.includes('cache:"no-store"'), "scan, reset, folder removal and cover rendering synchronize the persistent local catalog");
           assert.ok(scanCompleteApi.includes("FRAME_READER_COVERS") && scanCompleteApi.includes("bucket.delete") && scanCompleteApi.includes("deletedCoverObjects") && scanCompleteApi.includes("preservedSharedCoverObjects"), "completed scans also remove orphan R2 covers while retaining shared cover hashes");
-          assert.ok(cloudFileApi.includes('"Cache-Control": "private, no-store"') && source.includes('cache: "no-store"') && source.includes("response.arrayBuffer()") && source.includes("frameMemoryBytes: bytes") && source.includes("bytes.subarray(from, to)") && !source.includes("response.blob()") && !source.includes("new File(["), "original EPUB/CBZ archives stay in JavaScript ArrayBuffer memory and never enter persistent metadata/thumbnail stores");
-          assert.ok(libraryHtml.includes("20261213-cloud-idb-cache-r1") && worker.includes('CACHE_VERSION = "20261213-ram-only-r1"') && worker.includes("/assets/library.js?v=20261213-cloud-idb-cache-r1"), "folder rescan UI and service worker asset refs are cache-busted together");
+          assert.ok(cloudFileApi.includes('"Cache-Control": "private, no-store"') && source.includes("function makeRangeFile") && source.includes('headers: { Range: "bytes=" + start + "-" + (end - 1) }') && source.includes("response.status !== 206") && source.includes('cache: "no-store"') && source.includes("file.slice") && !source.includes("response.blob()") && !source.includes("new File(["), "EPUB/CBZ files use strict no-store Range-backed slices instead of full archive persistence");
+          assert.ok(libraryHtml.includes("20261213-pdf-range-r1") && worker.includes('CACHE_VERSION = "20261213-pdf-range-r1"') && worker.includes("/assets/library.js?v=20261213-pdf-range-r1"), "folder rescan UI and service worker asset refs are cache-busted together");
           assert.ok(libraryPage.includes("function createFolderScanActions(folder)") && libraryPage.includes("folder-detail-scan-actions") && libraryPage.includes("增量掃描") && libraryPage.includes("重新掃描") && !libraryPage.includes("清空重掃") && libraryHtml.includes('id="folder-detail-scan-actions"'), "opened folder detail exposes incremental and rescan actions");
           assert.ok(libraryPage.includes('target.searchParams.set("folder_scan", "1")') && libraryPage.includes("location.href = target.href"), "folder scan actions navigate directly to the scoped manager route");
           assert.ok(cloudLibrary.includes("readFolderScanRequestFromUrl") && cloudLibrary.includes("startPendingFolderScan()") && cloudLibrary.includes("options.incremental===true") && cloudLibrary.includes("/api/cloud/index/reset") && cloudLibrary.includes("cleared.deletedCoverObjects"), "direct manager route resumes scoped incremental or full D1/R2 rescans");
@@ -341,34 +364,34 @@ jobs:
           assert.ok(cloudPage.includes("Web Crypto AES-GCM") && cloudPage.includes("Android Keystore") && cloudPage.includes("不保存帳號密碼"), "Cloud settings explain browser and Android encrypted persistence");
           assert.ok(worker.includes("20261212-local-session-r2"), "Service Worker cache version includes secure-session assets");
           assert.ok(reader.includes("await local.restoreLocalOpenListSession()"), "Reader restores local credentials before prompting for login");
-          assert.ok(reader.includes("makeBook(source)") && reader.includes("Android · Foliate 分段 ZIP 讀取"), "Android EPUB uses Foliate's BlobReader-backed ZIP loader instead of whole-archive JSZip loading");
+          assert.ok(reader.includes("makeBook(source)") && reader.includes("Range-backed ZIP parse completed") && reader.includes("cloud-book-source.js?v=20261213-range-reader-r1") && source.includes("function makeRangeFile"), "All web platforms use Foliate BlobReader over HTTP Range-backed file slices");
           const foliateViewUrls = [...new Set(reader.match(/\/vendor\/foliate-js\/view\.js[^'"]*/g) || [])];
           assert.equal(foliateViewUrls.length, 1, "Foliate view.js must be imported from one canonical module URL to prevent duplicate custom-element registration");
-          assert.ok(reader.includes("正在讀取 EPUB ZIP 目錄索引") && reader.includes("正在解析 EPUB 元資料與章節目錄") && reader.includes("正在排版首章並恢復閱讀位置"), "Reader reports distinct archive, metadata, and first-layout stages");
+          assert.ok(reader.includes("正在讀取漫畫' : '正在讀取 EPUB'") && reader.includes("ZIP 目錄索引") && reader.includes("EPUB) + ' ZIP 目錄已解析"), "Reader reports archive directory loading and first layout for the Range-backed EPUB/CBZ path");
           assert.ok(!reader.includes("await libraryStore.listAnnotations(currentBookId)"), "Cloud annotations must not block first-page layout");
           assert.ok(reader.includes("libraryStore.updateBook(currentBookId, metadataPatch).catch"), "Metadata sync must not block first-page layout");
-          assert.ok(reader.includes("正在初始化 EPUB 首章排版"), "Reader reports the true first-page layout phase");
+          assert.ok(reader.includes("正在初始化 EPUB 首章排版") && reader.includes("async function openPdf") && reader.includes("PDF.js · 按頁 Range 載入"), "Reader retains EPUB first-layout diagnostics and adds its PDF.js range reader");
           assert.ok(reader.includes("processed < 48") && reader.includes("scheduleReaderFrame(processBatch)"), "TOC DOM is built progressively in small animation-frame batches");
           assert.ok(!reader.includes("function flattenTOC("), "Reader must not synchronously recurse through the entire TOC before first-page layout");
           assert.ok(!reader.includes("var overlayModule = await overlayerModulePromise"), "Annotation overlay module must not block book opening");
           assert.ok(reader.includes("return overlayerModulePromise.then") && reader.includes("正在分批建立章節目錄"), "Annotation overlay is lazy and TOC startup is non-blocking");
-          assert.ok(worker.includes("20261212-reader-recovery-r11") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261213-cloud-idb-cache-r1") && worker.includes("20261213-cloud-idb-cache-r1"), "Reader recovery assets are cache-busted");
+          assert.ok(worker.includes("20261212-reader-recovery-r11") && fs.readFileSync("pages/epub-lab/index.html", "utf8").includes("20261213-pdf-range-r1") && worker.includes("20261213-pdf-range-r1"), "Reader recovery assets are cache-busted");
           assert.ok(comicBook.includes("makeDirectoryTOC") && comicBook.includes("subitems"), "Comic TOC groups folders instead of creating one entry per page");
           assert.ok(fixedLayout.includes("#spreadLocations") && fixedLayout.includes("return section ? this.#spreadLocations.get(section)"), "Fixed-layout spread lookup is constant-time");
           assert.ok(fixedLayout.includes("deferNavigation = false") && fixedLayout.includes("if (deferNavigation)"), "Initial fixed-layout configuration can defer loading the first image");
           assert.ok(fixedLayout.includes("pairCenterMarkedPages") && fixedLayout.includes("centeredSections >= Math.max(4, Math.ceil(this.book.sections.length * 0.8))") && fixedLayout.includes("i > 0") && fixedLayout.includes("declaredPageSpread === 'center'"), "Two-page priority normalizes dominant center-marked page-per-spine EPUBs while preserving the opening cover");
           assert.ok(epubParser.includes("legacyMeta?.['fixed-layout']?.trim()") && epubParser.includes("rendition.layout = 'pre-paginated'"), "Legacy EPUB 2 fixed-layout metadata selects Foliate's fixed-layout renderer");
           assert.equal((foliateView.match(/import\('\.\/epub\.js\?v=20261212-epub2-fixed-layout-r1'\)/g) || []).length, 2, "Both EPUB loading paths use the cache-busted fixed-layout-compatible parser");
-          assert.ok(worker.includes("CACHE_VERSION = \"20261213-ram-only-r1\"") && worker.includes("/vendor/foliate-js/epub.js?v=20261212-epub2-fixed-layout-r1"), "Service Worker refreshes direct manager/rescan assets while retaining the legacy fixed-layout-compatible EPUB parser");
-          assert.ok(libraryHtml.includes("site.css?v=20261213-recent-cover-size-r1") && libraryHtml.includes("cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && libraryHtml.includes("library.js?v=20261213-cloud-idb-cache-r1") && worker.includes("/assets/site.css?v=20261213-recent-cover-size-r1") && worker.includes("/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && worker.includes("/assets/library.js?v=20261213-cloud-idb-cache-r1"), "Bookshelf assets and Service Worker cache refs stay synchronized");
+          assert.ok(worker.includes("CACHE_VERSION = \"20261213-pdf-range-r1\"") && worker.includes("/vendor/foliate-js/epub.js?v=20261212-epub2-fixed-layout-r1"), "Service Worker refreshes direct manager/rescan assets while retaining the legacy fixed-layout-compatible EPUB parser");
+          assert.ok(libraryHtml.includes("site.css?v=20261213-recent-cover-size-r1") && libraryHtml.includes("cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && libraryHtml.includes("library.js?v=20261213-pdf-range-r1") && worker.includes("/assets/site.css?v=20261213-recent-cover-size-r1") && worker.includes("/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && worker.includes("/assets/library.js?v=20261213-pdf-range-r1"), "Bookshelf assets and Service Worker cache refs stay synchronized");
           assert.ok(libraryPage.includes('const state = { books: [], query: "", sort: "title", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null }') && libraryHtml.includes('<option value="title" selected>書名 A-Z</option>') && !libraryHtml.includes('id="view-grid"') && !libraryHtml.includes('id="view-list"') && !libraryPage.includes("state.view") && !libraryPage.includes('$("view-grid")') && !libraryPage.includes('$("view-list")'), "Bookshelf defaults to title A-Z and removes grid/list view controls");
           assert.ok(bookshelfCss.includes("html { width:100%; max-width:100%; overflow-x:hidden; overscroll-behavior-x:none;") && bookshelfCss.includes("body {\n  position: relative; width:100%; max-width:100%;") && bookshelfCss.includes("overscroll-behavior-x:none;"), "Bookshelf document and body stay inside the WebView width");
           assert.ok(managerCss.includes("overflow-x:hidden;") && !managerCss.includes("overflow-x:auto;") && managerCss.includes("main-nav a { flex:1 1 0;"), "Mobile navigation fits in the bar instead of scrolling sideways");
           assert.ok(bookshelfCss.includes(".library-category-grid,\n  .folder-books-grid,\n  .recent-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px 8px; }") && bookshelfCss.includes(".library-category-shelf { padding:15px 10px 14px; }") && bookshelfCss.includes(".folder-books-grid .library-book-meta h3 { font-size:9px; line-height:1.4; }"), "Narrow phone bookshelf and folder details use three compact columns");
-          assert.ok(cloudPage.includes("cloud-library.css?v=20261213-live-folder-shelf-r1") && cloudPage.includes("cloud-library.js?v=20261213-cloud-idb-cache-r1") && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1") && worker.includes("/assets/cloud-library.js?v=20261213-cloud-idb-cache-r1"), "Direct manager HTML, CSS, JS and Service Worker precache versions match");
+          assert.ok(cloudPage.includes("cloud-library.css?v=20261213-live-folder-shelf-r1") && cloudPage.includes("cloud-library.js?v=20261213-pdf-range-r1") && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1") && worker.includes("/assets/cloud-library.js?v=20261213-pdf-range-r1"), "Direct manager HTML, CSS, JS and Service Worker precache versions match");
           assert.ok(cloudManagerCss.includes("#cloud-settings-dialog button {") && cloudManagerCss.includes("min-height:40px;") && cloudManagerCss.includes("border-radius:var(--manager-control-radius);") && cloudManagerCss.includes("#cloud-settings-dialog button.quiet-button") && cloudManagerCss.includes("#cloud-settings-dialog button.primary-link"), "Connection manager controls use one shared height, radius and button hierarchy");
           assert.ok(cloudManagerCss.includes("#cloud-settings-dialog input:not([type=\"checkbox\"])") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-path-bar button") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-manager-tab[aria-selected=\"true\"]") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-danger-zone input"), "Connection manager fields, tabs, navigation and destructive confirmation have deliberate matching component styles");
-          assert.ok(worker.includes('CACHE_VERSION = "20261213-ram-only-r1"') && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1"), "Connection manager visual update is versioned in Service Worker precache");
+          assert.ok(worker.includes('CACHE_VERSION = "20261213-pdf-range-r1"') && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1"), "Connection manager visual update is versioned in Service Worker precache");
           assert.ok(reader.includes("保留封面並自動配對後續頁面"), "Reader settings explain automatic spread pairing for page-per-spine EPUBs");
           assert.ok(fixedLayout.includes("漫畫第 ") && fixedLayout.includes("載入逾時（45 秒）"), "Comic iframe loading has a visible timeout");
           assert.ok(paginator.includes("EPUB 章節閱讀畫面載入逾時（45 秒）") && paginator.includes("EPUB 章節閱讀 iframe 載入失敗"), "Every EPUB section has an accurately labeled iframe timeout and error");
@@ -382,7 +405,7 @@ jobs:
           assert.ok((reader.match(/backdrop: 'slate'/g) || []).length === 2 && (reader.match(/theme: 'sepia'/g) || []).length === 2, "Reader fresh/default appearance uses deep slate background and warm paper theme in initial state and per-book fallback");
           assert.ok(reader.includes("appearance.backdrop = String(value.backdrop)") && reader.includes("appearance.theme = value.theme"), "Saved per-book appearance preferences still override the new defaults");
           assert.ok(readerHtml.includes('data-theme="sepia" aria-pressed="true"') && readerHtml.includes('data-theme="paper" aria-pressed="false"') && readerHtml.includes('data-backdrop="slate" aria-pressed="true"') && readerHtml.includes('data-backdrop="wood" aria-pressed="false"'), "Reader appearance controls display warm paper and deep slate as the selected defaults");
-          assert.ok(readerHtml.includes("20261213-cloud-idb-cache-r1") && worker.includes("20261213-cloud-idb-cache-r1"), "Reader appearance default changes are cache-busted in HTML and Service Worker");
+          assert.ok(readerHtml.includes("20261213-pdf-range-r1") && worker.includes("20261213-pdf-range-r1"), "Reader appearance default changes are cache-busted in HTML and Service Worker");
           assert.ok(reader.includes(".toLowerCase().endsWith('.cbz')") && !reader.includes("/\\\\.cbz$/i"), "CBZ detection uses a literal .cbz suffix and cannot fall through to the EPUB status branch");
           assert.ok(foliateView.includes("[Foliate] Navigation failed") && foliateView.includes("throw error"), "Foliate navigation failures propagate to the Reader instead of leaving a silent white page");
           assert.ok(reader.includes("正在載入漫畫第一組頁面並恢復閱讀位置"), "Comic first-page loading has its own visible stage");
@@ -391,7 +414,7 @@ jobs:
           assert.ok(reader.includes("Opening source:") && reader.includes("deliveryMode"), "Reader logs source metadata and Android delivery mode before opening");
           assert.ok(reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13") && !reader.includes("/vendor/foliate-js/view.js?v=20261212-reader-recovery-r5") && new Set(reader.match(/\/vendor\/foliate-js\/view\.js\?v=[^\x27"]+/g) || []).size === 1, "All Reader entry points load the same current Foliate module URL");
           assert.ok(reader.includes("302 網盤直連") && reader.includes("Cloudflare 代理載入"), "engine status exposes actual transport");
-          assert.ok(worker.includes("20261212-epub2-fixed-layout-r1") && readerHtml.includes("epub-lab.css?v=20261213-reader-brand-mark-r1") && readerHtml.includes("flutter-reader-parity.css?v=20261212-r33-appearance-scroll"), "Reader PWA refreshes the desktop/mobile breakpoint assets and Foliate module graph");
+          assert.ok(worker.includes("20261212-epub2-fixed-layout-r1") && readerHtml.includes("epub-lab.css?v=20261213-pdf-range-r1") && readerHtml.includes("flutter-reader-parity.css?v=20261212-r33-appearance-scroll"), "Reader PWA refreshes the desktop/mobile breakpoint assets and Foliate module graph");
           assert.ok(reader.includes("readerPageTurnQueue") && reader.includes("await activeView.prev()") && reader.includes("await activeView.next()") && !reader.includes("readerLayoutRefreshPromise"), "UI page turns are serialized and awaited without a removed layout-refresh promise");
           assert.ok(paginator.includes("finally {") && paginator.includes("this.#locked = false"), "Foliate always releases its page-turn lock after chapter load errors");
           assert.ok(paginator.includes("#staging = false") && paginator.includes("if (this.#staging) return") && paginator.includes("this.#staging = true") && paginator.includes("this.#staging = false"), "Foliate suppresses relocation events while a candidate chapter iframe is staged");
@@ -407,10 +430,10 @@ jobs:
           assert.ok(parityCss.includes("overflow-y: auto !important;") && parityCss.includes("overscroll-behavior-y: contain") && parityCss.includes("-webkit-overflow-scrolling: touch") && parityCss.includes("touch-action: pan-y"), "Reader appearance drawer owns a touch-friendly vertical scroll container");
           assert.ok(readerHtml.includes('id="reader-viewport" class="reader-viewport" data-backdrop="slate"'), "Reader starts with the deep-slate loading surface before book preferences are loaded");
           assert.ok(readerCss.includes("background-color: #24232d; background-image: radial-gradient(ellipse at 24% 8%") && readerCss.includes('.reader-viewport[data-backdrop="wood"]') && readerCss.includes('.reader-viewport[data-backdrop="slate"]:not([data-theme]) .reader-placeholder'), "Reader loading fallback uses slate while retaining explicit saved wood and readable placeholder styles");
-          assert.ok(readerHtml.includes("epub-lab.css?v=20261213-reader-brand-mark-r1") && worker.includes('CACHE_VERSION = "20261213-ram-only-r1"') && worker.includes("/assets/epub-lab.css?v=20261213-reader-brand-mark-r1"), "Reader slate loading surface CSS is cache-busted in HTML and Service Worker");
+          assert.ok(readerHtml.includes("epub-lab.css?v=20261213-pdf-range-r1") && worker.includes('CACHE_VERSION = "20261213-pdf-range-r1"') && worker.includes("/assets/epub-lab.css?v=20261213-pdf-range-r1"), "Reader slate loading surface CSS is cache-busted in HTML and Service Worker");
           assert.ok(parityCss.includes("flex: 0 0 auto !important;") && parityCss.includes("overflow: visible !important;"), "Reader appearance controls expand naturally instead of trapping nested scrolling");
-          assert.ok(readerHtml.includes("flutter-reader-parity.css?v=20261212-r33-appearance-scroll") && worker.includes('CACHE_VERSION = "20261213-ram-only-r1"') && worker.includes("/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll"), "Reader appearance scroll fix is cache-busted in HTML and Service Worker");
-          assert.ok(readerHtml.includes("flutter-reader-parity.css?v=20261212-r33-appearance-scroll") && worker.includes('CACHE_VERSION = "20261213-ram-only-r1"') && worker.includes("/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll"), "Reader typography CSS and Service Worker cache are versioned together");
+          assert.ok(readerHtml.includes("flutter-reader-parity.css?v=20261212-r33-appearance-scroll") && worker.includes('CACHE_VERSION = "20261213-pdf-range-r1"') && worker.includes("/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll"), "Reader appearance scroll fix is cache-busted in HTML and Service Worker");
+          assert.ok(readerHtml.includes("flutter-reader-parity.css?v=20261212-r33-appearance-scroll") && worker.includes('CACHE_VERSION = "20261213-pdf-range-r1"') && worker.includes("/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll"), "Reader typography CSS and Service Worker cache are versioned together");
           assert.ok(readerCss.includes(".reader-layout { transition:none !important; }"), "Desktop sidebar toggles do not animate the Foliate viewport width");
           for (const [label, stylesheet] of [["Reader CSS", readerCss], ["Flutter parity CSS", parityCss]]) {
             const mediaLines = stylesheet.split(/\r?\n/).filter(line => /^\s*@media\b/.test(line) && /max-width\s*:\s*\d+(?:\.\d+)?px/i.test(line));
@@ -423,10 +446,21 @@ jobs:
               }
             }
           }
-          assert.ok(readerHtml.includes("epub-lab.css?v=20261213-reader-brand-mark-r1") && worker.includes('CACHE_VERSION = "20261213-ram-only-r1"'), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
+          assert.ok(readerHtml.includes("epub-lab.css?v=20261213-pdf-range-r1") && worker.includes('CACHE_VERSION = "20261213-pdf-range-r1"'), "Landscape, desktop-pointer, tablet guide collapse and Foliate CFI fixes are cache-busted through the Reader HTML and Service Worker");
           assert.ok(readingTracker.includes("frame-reader-reading-events-outbox-v1") && readingTracker.includes("flushPendingEvents") && readingTracker.includes("addEventListener(\"online\""), "Reading statistics are queued locally and retried when the network returns");
           assert.ok(libraryStore.includes("deduplicated by INSERT OR IGNORE") && libraryStore.includes("return true;"), "The client treats a successful idempotent event response as delivered");
           assert.ok(activity.includes("onShowCustomView(View view, CustomViewCallback callback)") && activity.includes("onHideCustomView()") && activity.includes("FLAG_IMMERSIVE_STICKY"), "Android WebView hosts native fullscreen custom views");
           assert.ok(activity.includes("node.shadowRoot") && activity.includes("collectControls()") && activity.includes("action.scrollIntoView"), "Access submit lookup includes nested shadow roots and viewport reveal");
+          
+          assert.ok(cloudScanListApi.includes('extension === "pdf" ? "PDF"') && cloudScanListApi.includes("format === \"PDF\""), "Server-side books scan includes PDF alongside EPUB");
+          assert.ok(cloudIndexEntriesApi.includes("format === \"PDF\"") && readerData.includes("format === \"PDF\"") && readerData.includes("('EPUB','CBZ','PDF')"), "D1 entry validation and Reader identity migration accept PDF");
+          assert.ok(cloudFileApi.includes("PDF") && cloudFileApi.includes("application/pdf") && cloudFileApi.includes("application/pdf"), "Protected cloud file endpoint returns PDF MIME and preserves Range/302 delivery");
+          assert.ok(pdfReaderModule.includes("disableRange: false") && pdfReaderModule.includes("disableStream: true") && pdfReaderModule.includes("disableAutoFetch: true") && pdfReaderModule.includes("rangeChunkSize: 256 * 1024") && pdfReaderModule.includes("pdf.getPage(pageNumber)") && pdfReaderModule.includes("pageChanged("), "PDF.js loads by ranges, renders only the current page, and reports page progress");
+          assert.ok(pdfAssetRoute.includes('const PDFJS_VERSION = "6.5.438"') && pdfAssetRoute.includes("legacy/build/pdf.mjs") && pdfAssetRoute.includes("legacy/build/pdf.worker.mjs") && pdfAssetRoute.includes("function allowedPath") && pdfAssetRoute.includes("standard_fonts") && pdfAssetRoute.includes("cmaps"), "PDF.js assets use a pinned same-origin allowlisted function route");
+          assert.ok(reader.includes("getCloudBookPdfUrl") && reader.includes("queueLibraryProgress") && reader.includes("format: 'PDF'") && reader.includes("await pdfReader.previous()") && reader.includes("await pdfReader.next()"), "PDF page location and reading time connect to the existing D1 progress pipeline");
+          assert.ok(readerCss.includes(".frame-pdf-reader") && readerCss.includes('html[data-reader-format="pdf"]') && readerCss.includes(".frame-pdf-page-wrap"), "PDF controls, single-page canvas and desktop/mobile surface styles are present");
+          assert.ok(readerHtml.includes("EPUB、PDF 與 CBZ") && readerHtml.includes("pdf-range-r1") && worker.includes("/assets/pdf-reader.js?v=20261213-pdf-range-r1"), "Reading Room HTML and Service Worker include the PDF module and new cache version");
+          assert.ok(worker.includes('CACHE_VERSION = "20261213-pdf-range-r1"') && worker.includes("/assets/cloud-book-source.js?v=20261213-range-reader-r1") && worker.includes("/assets/local-openlist.js?v=20261213-range-reader-r1"), "Service Worker versions the new Range-backed sources consistently");
+          assert.ok(source.includes('delivery: "redirect"') && source.includes("delivery: \"stream\"") && transport.includes("request.getRequestHeaders()") && transport.includes('responseHeaders.put("Cache-Control", "private, no-store, max-age=0")'), "Android keeps native 302 transport and no-store headers for each Range request");
           assert.ok(fs.readFileSync("pages/_headers", "utf8").includes("Service-Worker-Allowed: /"), "worker root scope header");
           NODE
