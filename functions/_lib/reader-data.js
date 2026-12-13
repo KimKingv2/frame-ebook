@@ -72,7 +72,7 @@ export async function migrateLegacyReaderBookIds(db, userId) {
     db.prepare(
       "SELECT provider,library,root_path AS rootPath,path,name FROM cloud_catalog " +
       "WHERE is_dir=0 AND provider IN ('vps','worker','mobile','local') " +
-      "AND format IN ('EPUB','CBZ') LIMIT 50000"
+      "AND format IN ('EPUB','CBZ','PDF') LIMIT 50000"
     ).all(),
     db.prepare(
       "SELECT book_id AS bookId,provider,library,root_path AS rootPath,book_path AS path," +
@@ -180,7 +180,7 @@ export async function resolveReaderBook(db, raw) {
   if (!indexed) return { error: json({ error: "這本書不在目前的 Alist／OpenList 書庫索引中。請先掃描書庫。" }, 404) };
 
   const format = String(indexed.format || "").toUpperCase();
-  const validFormat = library === "books" ? format === "EPUB" : format === "EPUB" || format === "CBZ";
+  const validFormat = library === "books" ? format === "EPUB" || format === "PDF" : format === "EPUB" || format === "CBZ";
   if (!validFormat) return { error: json({ error: "這個檔案格式不屬於目前的書庫。" }, 415) };
 
   const expectedId = await readerBookIdForFilename(indexed.name);
