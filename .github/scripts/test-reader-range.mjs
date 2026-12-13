@@ -48,6 +48,45 @@ const unknownTotal = await readVerifiedRange(
 );
 assert.deepEqual(new Uint8Array(unknownTotal), original.slice(9, 19), "an unknown Content-Range total is allowed when the indexed size bounds the range");
 
+const corsRange = await readVerifiedRange(
+  async (start, end) => ({
+    status: 206,
+    type: "cors",
+    headers: new Headers(),
+    body: null,
+    arrayBuffer: async () => original.slice(start, end + 1).buffer
+  }),
+  2,
+  10,
+  totalSize,
+  { allowMissingContentRangeFromCors: true }
+);
+assert.deepEqual(new Uint8Array(corsRange), original.slice(2, 10), "Local OpenList CORS may hide Content-Range when an exact-length 206 is returned");
+
+await assert.rejects(
+  () => readVerifiedRange(async (start, end) => ({
+    status: 206,
+    type: "cors",
+    headers: new Headers(),
+    body: null,
+    arrayBuffer: async () => original.slice(start, end).buffer
+  }), 2, 10, totalSize, { allowMissingContentRangeFromCors: true }),
+  /回傳長度不等於請求長度/,
+  "the CORS fallback rejects a 206 body whose length is not exact"
+);
+
+await assert.rejects(
+  () => readVerifiedRange(async (start, end) => ({
+    status: 206,
+    type: "cors",
+    headers: new Headers(),
+    body: null,
+    arrayBuffer: async () => original.slice(start, end + 1).buffer
+  }), 2, 10, totalSize),
+  /Content-Range 格式無效/,
+  "a missing Content-Range is rejected outside the explicitly enabled Local OpenList CORS path"
+);
+
 await assert.rejects(
   () => readVerifiedRange(async () => partialResponse(0, 63, { status: 200 }), 0, 10, totalSize),
   /忽略了 HTTP Range/,
