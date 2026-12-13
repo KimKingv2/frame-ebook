@@ -20,7 +20,7 @@
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261213-cloud-idb-cache-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-cloud-idb-cache-r1');
-  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-ram-only-r1');
+  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r1');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
     paper: { background: '#fffefa', foreground: '#29262d', colorScheme: 'light' },
@@ -1724,43 +1724,32 @@
       size: Number(source && source.size) || 0,
       deliveryMode: String(source && source.frameDeliveryMode || 'unknown'),
       format: isCbz ? 'CBZ' : 'EPUB',
+      rangeBacked: !!(source && typeof source.slice === 'function'),
       androidNativeShell: isAndroidNativeShell
     });
+    var archiveSize = Number(source && source.size) || 0;
+    var archiveSizeLabel = archiveSize >= 1024 * 1024
+      ? (archiveSize / (1024 * 1024)).toFixed(1) + ' MB'
+      : (archiveSize ? Math.ceil(archiveSize / 1024) + ' KB' : '大小未知');
     var parsedBook;
     var zip = null;
-    if (isCbz) {
-      setText('reader-status', '正在載入漫畫封裝與圖片目錄……');
-      await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13');
-    } else if (isAndroidNativeShell) {
-      // JSZip.loadAsync reads the entire archive into a large in-memory buffer.
-      // Android uses Foliate's BlobReader-backed ZIP loader instead: it reads
-      // the central directory first and inflates individual EPUB resources on demand.
-      var archiveSize = Number(source && source.size) || 0;
-      var archiveSizeLabel = archiveSize >= 1024 * 1024
-        ? (archiveSize / (1024 * 1024)).toFixed(1) + ' MB'
-        : (archiveSize ? Math.ceil(archiveSize / 1024) + ' KB' : '大小未知');
-      setText('reader-status', '正在讀取 EPUB ZIP 目錄索引（' + archiveSizeLabel + '）……');
-      setText('engine-status', 'Android · Foliate 分段 ZIP 讀取');
-      var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13');
-      setText('reader-status', '正在解析 EPUB 元資料與章節目錄……');
-      var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
-      parsedBook = await foliateViewModule.makeBook(source);
-      var parseElapsed = ((window.performance && performance.now ? performance.now() : Date.now()) - parseStartedAt) / 1000;
-      console.info('[FRAME Reader] Android Foliate ZIP parse completed:', {
-        size: archiveSize,
-        sections: parsedBook && parsedBook.sections ? parsedBook.sections.length : 0,
-        seconds: Number(parseElapsed.toFixed(2))
-      });
-      setText('reader-status', 'EPUB 目錄已解析，正在建立閱讀視圖……');
-    } else {
-      if (!window.JSZip) throw new Error('JSZip 尚未載入，請重新整理頁面。');
-      var archiveData = source && source.frameMemoryBytes instanceof Uint8Array
-        ? source.frameMemoryBytes
-        : source;
-      zip = await window.JSZip.loadAsync(archiveData, { checkCRC32: false });
-      var epubModule = await import('/vendor/foliate-js/epub.js');
-      parsedBook = await new epubModule.EPUB(makeLoader(zip)).init();
-    }
+    setText('reader-status', (isCbz ? '正在讀取漫畫' : '正在讀取 EPUB') + ' ZIP 目錄索引（' + archiveSizeLabel + '）……');
+    setText('engine-status', isAndroidNativeShell
+      ? 'Android · 原生 302 Range ZIP 讀取'
+      : 'Foliate · HTTP Range ZIP 讀取');
+    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13');
+    var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
+    // Foliate's BlobReader uses file.slice() to fetch only the ZIP directory
+    // and the resources needed for the current chapter/page. No full archive
+    // ArrayBuffer, File, Blob or persistent media copy is created here.
+    parsedBook = await foliateViewModule.makeBook(source);
+    var parseElapsed = ((window.performance && performance.now ? performance.now() : Date.now()) - parseStartedAt) / 1000;
+    console.info('[FRAME Reader] Range-backed ZIP parse completed:', {
+      size: archiveSize,
+      sections: parsedBook && parsedBook.sections ? parsedBook.sections.length : 0,
+      seconds: Number(parseElapsed.toFixed(2))
+    });
+    setText('reader-status', (isCbz ? '漫畫' : 'EPUB') + ' ZIP 目錄已解析，正在建立閱讀視圖……');
     if (view) { try { view.close(); } catch (e) {} }
     var viewport = el('reader-viewport');
     viewport.innerHTML = '';
@@ -1779,7 +1768,7 @@
     viewport.appendChild(view);
     setText('reader-status', '正在建立閱讀視圖與章節導航……');
     setText('engine-status', '正在初始化 Foliate 排版器');
-    await view.open(isCbz ? source : parsedBook);
+    await view.open(parsedBook);
     parsedBook = view.book;
     var firstLayoutStageWatchdog = 0;
     var firstLayoutStageSeen = false;
