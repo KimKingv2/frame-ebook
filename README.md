@@ -118,5 +118,14 @@ Cloudflare Access must protect the complete Production hostname, Preview deploym
 - The Reader no longer assumes a storage provider must return exactly the same start/end pair as each requested Range. A valid 206 may return a shorter contiguous segment or an aligned segment that begins before the requested byte; the source adapter now verifies its Content-Range and body length and assembles the exact requested slice from contiguous verified segments.
 - Each requested slice is bounded to 64 sub-range requests. A 200 full-file response is still rejected. Gaps, invalid Content-Range, body-length mismatch, and a numeric source total that differs from the D1 indexed size are rejected with specific diagnostics. When the indexed size is stale, the Reader asks for a folder incremental scan.
 - Added unit coverage in `.github/scripts/test-reader-range.mjs` for exact／clamped／aligned 206, unknown total, rejected 200, stale index size, uncovered byte gap, body length mismatch and the request bound.
-- The source and Service Worker use cache version `20261213-pdf-range-r3`; validation [PWA Run #359](https://github.com/KimKingv2/frame-ebook/actions/runs/49104204091) completed／success.
+- The source and Service Worker were subsequently advanced to cache version `20261213-pdf-range-r4`; validation [PWA Run #363](https://github.com/KimKingv2/frame-ebook/actions/runs/49105654094) completed／success, including Local OpenList CORS-hidden header coverage.
 - Functional browser／PWA／Android upstream 206 verification is still required. CI verifies the assembler with simulated responses, not every real Alist／OpenList provider.
+
+
+### Local OpenList CORS Range response headers
+
+- Local OpenList is fetched directly from the browser as a cross-origin request. Browsers do not expose `Content-Range` to JavaScript unless the final response includes `Access-Control-Expose-Headers: Content-Range`; a visible HTTP 206 can therefore arrive while `response.headers.get("Content-Range")` returns null.
+- The Local OpenList adapter has a narrow compatibility fallback: only a cross-origin `Response.type === "cors"` with HTTP 206 and a response body whose byte length exactly equals the requested byte count may be accepted using the requested offsets. Short／clamped bodies without a visible Content-Range are rejected because their true offsets cannot be verified.
+- Pages same-origin proxy and Android native 302 paths do not use this fallback; they continue to require the actual Content-Range. HTTP 200 full-file responses remain rejected everywhere.
+- Where the final file host or reverse proxy can be configured, expose `Content-Range` explicitly. The relevant CORS header must be present on the final response after redirects, not only on the OpenList API response.
+- Source and Service Worker cache version: `20261213-pdf-range-r4`. PWA integrity [Run #363](https://github.com/KimKingv2/frame-ebook/actions/runs/49105654094) completed／success. This verifies the simulated fallback and static integration; actual Local OpenList／provider runtime still needs the user's EPUB retest.
