@@ -9,7 +9,7 @@ import {
 const APPEARANCE_KEYS = new Set([
   "fontScale","lineHeight","verticalMargin","horizontalMargin","fontFamily","fontWeight",
   "paragraphSpacing","textAlign","readingMode","pageLayout","comicReadingMode",
-  "comicPageLayout","comicImageFit","backdrop","theme"
+  "comicPageLayout","comicReadingDirection","comicImageFit","backdrop","theme"
 ]);
 
 function cleanText(value, max) { return String(value == null ? "" : value).slice(0, max); }
