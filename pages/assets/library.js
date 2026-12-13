@@ -168,17 +168,19 @@ function createCard(book, compact) {
   const actions = document.createElement("div"); actions.className = "library-card-actions";
   const continueLink = document.createElement("a");
   continueLink.href = folderGroup ? "#folder-detail" : readerUrl(book); continueLink.className = "library-open-link";
-  continueLink.textContent = folderGroup ? "開啟資料夾 ↗" : percent > 0 ? "繼續閱讀 ↗" : "開始閱讀 ↗";
-  if (folderGroup) continueLink.addEventListener("click", event => { event.preventDefault(); openFolderDetails(book); });
+  continueLink.textContent = folderGroup ? "查看卷冊 ↗" : percent > 0 ? "繼續閱讀 ↗" : "開始閱讀 ↗";
+  if (folderGroup) {
+    continueLink.addEventListener("click", event => { event.preventDefault(); openFolderDetails(book); });
+    actions.appendChild(continueLink);
+  } else {
+    const utilityActions = document.createElement("div");
+    utilityActions.className = "library-card-utility-actions";
+    const details = document.createElement("button");
+    details.type = "button"; details.className = "library-card-utility-button library-details-button";
+    details.textContent = "作品資訊";
+    details.addEventListener("click", () => showBookDetails(book.id));
+    utilityActions.appendChild(details);
 
-  const utilityActions = document.createElement("div");
-  utilityActions.className = "library-card-utility-actions" + (folderGroup ? " is-single" : "");
-  const details = document.createElement("button");
-  details.type = "button"; details.className = "library-card-utility-button library-details-button";
-  details.textContent = folderGroup ? "查看卷冊" : "作品資訊";
-  details.addEventListener("click", () => folderGroup ? openFolderDetails(book) : showBookDetails(book.id));
-  utilityActions.appendChild(details);
-  if (!folderGroup) {
     const removeBook = document.createElement("button");
     removeBook.type = "button";
     removeBook.className = "library-card-utility-button library-delete-button";
@@ -188,8 +190,8 @@ function createCard(book, compact) {
       void deleteCloudBook(book, removeBook);
     });
     utilityActions.appendChild(removeBook);
+    actions.append(continueLink, utilityActions);
   }
-  actions.append(continueLink, utilityActions);
   article.append(open, meta, progress, actions);
   return article;
 }
