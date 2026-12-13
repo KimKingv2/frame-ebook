@@ -42,10 +42,12 @@ function buildDownloadHeaders(upstream, path, metadata, isComics) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
   });
-  if (!headers.has("Content-Type")) {
+  if (/\.pdf$/i.test(path)) {
+    headers.set("Content-Type", "application/pdf");
+  } else if (!headers.has("Content-Type")) {
     headers.set("Content-Type", isComics && /\.cbz$/i.test(path)
       ? "application/vnd.comicbook+zip"
-      : /\\.pdf$/i.test(path) ? "application/pdf" : "application/epub+zip");
+      : "application/epub+zip");
   }
   return headers;
 }
@@ -69,7 +71,7 @@ export async function onRequestGet({ request, env }) {
   const path = normalizePath(requestUrl.searchParams.get("path") || "");
   const rootPath = normalizePath(requestUrl.searchParams.get("root_path") || "");
   if (!path || path === "/" || !rootPath) return json({ error: "檔案路徑或書庫根目錄無效。" }, 400);
-  const allowedExtension = library === "comics" ? /\.(epub|cbz)$/i : /\.epub$/i;
+  const allowedExtension = library === "comics" ? /\.(epub|cbz)$/i : /\.(epub|pdf)$/i;
   if (!allowedExtension.test(path)) {
     return json({ error: library === "comics" ? "漫畫來源只允許 EPUB 或 CBZ 檔案。" : "電子書來源只允許 EPUB 或 PDF 檔案。" }, 415);
   }
