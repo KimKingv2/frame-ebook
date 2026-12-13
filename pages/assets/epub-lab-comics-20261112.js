@@ -21,7 +21,7 @@
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261213-pdf-range-r2');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
-  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r3');
+  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r4');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
     paper: { background: '#fffefa', foreground: '#29262d', colorScheme: 'light' },
