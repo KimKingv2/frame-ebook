@@ -52,7 +52,7 @@ function makeRangeFile(record, readRange, deliveryMode) {
   };
 }
 
-export async function readVerifiedRange(fetchRange, start, end, totalSize) {
+export async function readVerifiedRange(fetchRange, start, end, totalSize, options = {}) {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
       !Number.isSafeInteger(totalSize) || start < 0 || end < start || end > totalSize) {
     throw new Error("Reader 收到無效的 Range 範圍，已停止讀取。");
@@ -84,6 +84,26 @@ export async function readVerifiedRange(fetchRange, start, end, totalSize) {
     }
 
     const contentRange = response.headers.get("Content-Range") || "";
+    if (!contentRange && options.allowMissingContentRangeFromCors === true &&
+        response.type === "cors") {
+      // Local OpenList is fetched cross-origin. Browsers hide Content-Range
+      // unless the server exposes it with Access-Control-Expose-Headers.
+      // Accept only a 206 body exactly matching the requested length.
+      const buffer = new Uint8Array(await response.arrayBuffer());
+      const expectedLength = end - position;
+      if (buffer.byteLength !== expectedLength) {
+        throw new Error(
+          "本地 OpenList 的跨來源 206 沒有提供可讀取的 Content-Range，且回傳長度不等於請求長度。" +
+          "要求 " + expectedLength + " bytes，實際 " + buffer.byteLength +
+          " bytes。請確認 OpenList／反向代理的 CORS 回應標頭。"
+        );
+      }
+      output.set(buffer, position - start);
+      position = end;
+      console.warn("[FRAME Reader] Local OpenList CORS hid Content-Range; accepted exact-length HTTP 206 for the requested bytes only.");
+      continue;
+    }
+
     const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
     if (!match) {
       try { await response.body?.cancel(); } catch (_) {}
@@ -246,7 +266,8 @@ export async function fetchCloudBookFile(record) {
         (from, to) => local.fetchLocalFileRange(String(source.path || ""), from, to),
         start,
         end,
-        size
+        size,
+        { allowMissingContentRangeFromCors: true }
       ),
       "local-openlist-range"
     );
