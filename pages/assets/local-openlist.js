@@ -367,6 +367,14 @@ async function getLocalFileInfo(path){
   fileInfoCache.set(key,info);
   return info;
 }
+export async function getLocalFileDetails(path) {
+  const info = await getLocalFileInfo(path);
+  return { size: Math.max(0, Number(info.size) || 0), rawUrl: info.rawUrl };
+}
+export async function getLocalFileUrl(path) {
+  const info = await getLocalFileInfo(path);
+  return info.rawUrl;
+}
 export async function fetchLocalFileRange(path,start,end){
   const info=await getLocalFileInfo(path);
   const response=await fetch(info.rawUrl,{
