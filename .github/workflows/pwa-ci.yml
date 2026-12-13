@@ -158,7 +158,7 @@ jobs:
           for (const path of routes) {
             const html = fs.readFileSync(path, "utf8");
             assert.equal((html.match(/rel="manifest"/g) || []).length, 1, path + " manifest link");
-            assert.match(html, /<link\\b(?=[^>]*\\brel="manifest")(?=[^>]*\\bcrossorigin="use-credentials")[^>]*>/i, path + " manifest must send same-origin Cloudflare Access credentials");
+            assert.match(html, /<link\b(?=[^>]*\brel="manifest")(?=[^>]*\bcrossorigin="use-credentials")[^>]*>/i, path + " manifest must send same-origin Cloudflare Access credentials");
             assert.equal((html.match(/pwa-register\.js/g) || []).length, 1, path + " registration script");
           }
 
