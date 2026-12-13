@@ -16,7 +16,7 @@
   <script src="/mac/runtime.js"></script>
   <title>Reading Room · FRAME Reader</title>
   <link rel="preload" href="/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/assets/epub-lab.css?v=20261213-reader-brand-mark-r1">
+  <link rel="stylesheet" href="/assets/epub-lab.css?v=20261213-pdf-range-r1">
   <link rel="stylesheet" href="/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll">
 </head>
 <body>
@@ -32,8 +32,8 @@
     <main>
       <section class="intro">
         <p class="eyebrow">YOUR PRIVATE READING ROOM</p>
-        <h1>把一本 EPUB，<em>真正打開。</em></h1>
-        <p>閱讀室只接受已掃描索引的 Alist／OpenList 雲端書籍。原始書檔留在雲端，閱讀位置、外觀偏好、書籤、筆記與閱讀統計都保存在你的 Cloudflare D1 帳戶。</p>
+        <h1>把一本書，<em>真正打開。</em></h1>
+        <p>閱讀室接受已掃描索引的 Alist／OpenList 雲端 EPUB、PDF 與 CBZ 書籍。原始書檔留在雲端，閱讀位置、外觀偏好、書籤、筆記與閱讀統計都保存在你的 Cloudflare D1 帳戶。</p>
       </section>
       <section id="local-reader-login" class="local-reader-login" hidden>
         <div><p class="eyebrow">LOCAL OPENLIST LOGIN</p><h2>登入本地 OpenList</h2>
@@ -282,7 +282,7 @@
                 <div id="reader-placeholder" class="reader-placeholder">
                   <div class="placeholder-mark">F</div>
                   <h3>準備好開始閱讀</h3>
-                  <p>返回雲端書架並開啟一本已索引的 EPUB 或 CBZ。</p>
+                  <p>返回雲端書架並開啟一本已索引的 EPUB、PDF 或 CBZ。</p>
                 </div>
               </div>
             <div id="reader-footnote-popover" class="reader-footnote-popover" hidden role="dialog" aria-label="註釋內容">
@@ -345,14 +345,14 @@
           </div>
         </dialog>
         <div id="reader-status-line" class="reader-status-line" aria-live="polite">
-          <p id="reader-status" class="reader-status" role="status">尚未載入 EPUB。</p>
+          <p id="reader-status" class="reader-status" role="status">尚未載入書籍。</p>
           <span id="engine-status" class="engine-status" role="status">正在初始化閱讀引擎……</span>
         </div>
         <p class="reading-session-indicator"><span class="record-dot"></span><span id="reading-live-label">閱讀時間計時待命</span><strong id="reading-live-duration">00:00</strong><small>前景閱讀 · 閒置 5 分鐘暫停</small></p>
       </section>
       <section class="notice">
         <strong>閱讀資料保存</strong>
-        <p>原始 EPUB／CBZ 留在 Alist／OpenList。選取 EPUB 正文即可新增彩色高亮或筆記；所有標註以 CFI 定位並保存至 Cloudflare D1，重新開啟書籍後會自動恢復。標註僅屬於目前 Cloudflare Access 帳戶，不會修改雲端原始書檔。</p>
+        <p>原始 EPUB／PDF／CBZ 留在 Alist／OpenList，不會複製成完整本機書檔。EPUB 支援文字高亮與筆記；漫畫保存閱讀頁碼；PDF 以 HTTP Range 按頁讀取並保存目前頁碼。閱讀資料依 Cloudflare Access 帳戶保存至 D1。</p>
       </section>
     </main>
     <footer class="footer">
@@ -364,7 +364,7 @@
   <script src="/vendor/jszip/jszip.min.js"></script>
   <script src="/assets/epub-compat.js?v=20261212-local-session-r2"></script>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/epub-lab-comics-20261112.js?v=20261213-cloud-idb-cache-r1"></script>
+  <script type="module" src="/assets/epub-lab-comics-20261112.js?v=20261213-pdf-range-r1"></script>
   <script type="module" src="/mac/sync-bootstrap.js?v=20261212-csp-r1"></script>
 </body>
 </html>
