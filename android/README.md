@@ -21,10 +21,10 @@ Android backup is disabled for the app, so the encrypted preference file is not 
 
 ## Android direct-delivery path
 
-For server-side Alist／OpenList sources (vps, worker, mobile), Android attempts the authenticated Pages 302 path for both EPUB and CBZ:
+For server-side Alist／OpenList sources (vps, worker, mobile), Android attempts the authenticated Pages 302 path for EPUB／PDF Books and CBZ／EPUB Comics:
 
 1. The Reader requests the existing same-origin endpoint /api/cloud/file with the indexed library=books or library=comics and delivery=redirect.
-2. The Android shell adds the FRAMEReaderAndroid/1 User-Agent marker. The Reader JavaScript detects this marker and requests the native 302 path for EPUB as well as CBZ.
+2. The Android shell adds the FRAMEReaderAndroid/1 User-Agent marker. The Reader JavaScript detects this marker and requests the native 302 path for EPUB, PDF and CBZ.
 3. WebViewClient.shouldInterceptRequest (and the WebView Service Worker client for compatibility) intercepts only the exact production Pages file endpoint, GET requests, and the two supported library names.
 4. The native transport sends the authenticated request to Pages using the WebView's Cloudflare Access cookie. It requires a real HTTP redirect, validates each redirect as HTTPS, follows the signed OpenList URL on Android, and streams the final upstream body back as a same-origin WebView response.
 5. The Pages Function validates the Access session and indexed file, resolves the temporary signed URL, and returns HTTP 302 without relaying the file body.
@@ -47,8 +47,8 @@ The Android shell uses the User-Agent marker to skip browser PWA Service Worker 
 ## What this does not change
 
 - The existing Reader HTML/CSS layout, controls, reader engine, D1 progress, annotations and appearance settings are retained.
-- The current JSZip path still obtains the complete EPUB/CBZ archive before Foliate opens it. Range is forwarded when supplied, but true ZIP central-directory / entry-level lazy reading is a separate future improvement.
-- The Android path avoids relaying file bytes through Cloudflare Pages when 302 succeeds; it does not claim page-by-page streaming from the EPUB archive.
+- EPUB／CBZ now use Foliate's ZIP reader with a Range-backed slice source; ZIP central-directory and chapter/image entries are read on demand. PDF uses PDF.js with the same source interface, 256 KiB byte ranges, auto-fetch disabled and a single-page canvas.
+- The Android path avoids relaying original file bytes through Cloudflare Pages when 302 succeeds. Each Range request is forwarded through the native redirect path and returns upstream 206／Content-Range; if native delivery fails, Reader retries through the Pages Range proxy.
 
 ## Security boundaries
 
@@ -133,3 +133,12 @@ This is an Android-native change: install the 0.2.3 APK to receive it. Updating 
 - Native JavaScript error diagnostics now include a shortened source location; errors originating in a Blob-backed EPUB chapter are labelled separately from Reader page scripts.
 - Preview 5 uses application ID `com.kimkingv2.frameebook.preview5`, launcher label `FRAME Reader 0.2.7 Preview 5`, versionCode 9 / versionName 0.2.7. It installs alongside Preview 4 and requires a fresh Access / Local OpenList sign-in because its WebView storage is isolated.
 - CI success and APK packaging do not prove the Access button or EPUB reading issue is fixed on the user's device. Test both on the same device and book before closing either issue.
+
+
+## 2026-12-13 Reader Range streaming and PDF
+
+- The Android shell does not need a new APK for this web/Functions-only change; no Kotlin or Gradle source changed.
+- EPUB／CBZ use the shared Range-backed file-slice interface with Foliate ZIP reading. PDF uses PDF.js PDFDataRangeTransport, 256 KiB ranges and single-page rendering; page progress goes to D1.
+- The existing Android /api/cloud/file?delivery=redirect route remains in place. Native transport forwards Range to the signed upstream URL and returns 206／Content-Range to WebView. Cloudflare Access cookies remain limited to the protected Pages request.
+- Static validation: PWA integrity [Run #350](https://github.com/KimKingv2/frame-ebook/actions/runs/49101446220) completed／success. This validates syntax and static integration checks, not runtime PDF.js operation or real device transport.
+- **Still required:** on an Android device, open EPUB／CBZ／PDF and verify Network/console evidence for each 206 Range, native 302 success, Access authentication behavior, D1 page progress restoration and memory pressure. Verify Pages Production has deployed the matching frontend before testing. Do not mark the native path production-verified on CI alone.
