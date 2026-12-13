@@ -234,6 +234,12 @@ a { color: inherit; }
 .library-open-link { color: #c6b3ed; text-decoration: none; font-size: 9px; }
 .library-open-link:hover { color: white; }
 .library-details-button { min-height: 29px; padding: 0 8px; border-color: rgba(205,188,239,.13); color: #9c92aa; background: rgba(30,26,40,.6); font-size: 8px; }
+.library-delete-button {
+  min-height:29px; padding:0 8px; border:1px solid rgba(185,116,142,.2); border-radius:5px;
+  color:#c99aaa; background:rgba(75,39,55,.2); font:inherit; font-size:8px; white-space:nowrap; cursor:pointer;
+}
+.library-delete-button:hover { border-color:rgba(210,139,164,.42); color:#f0c8d4; background:rgba(100,48,68,.34); }
+.library-delete-button:disabled { opacity:.45; cursor:not-allowed; }
 .library-empty { display: flex; flex-direction: column; align-items: center; padding: 48px 20px; border: 1px dashed rgba(202,183,236,.19); border-radius: 12px; background: rgba(30,25,41,.42); text-align: center; }
 .empty-mark { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px; border: 1px solid rgba(206,185,243,.25); border-radius: 14px; color: #e9dfff; background: linear-gradient(145deg,#8d70cb,#49396c); font: 700 23px Georgia,serif; box-shadow: 0 8px 26px rgba(104,78,164,.2); }
 .library-empty h3 { margin: 0 0 8px; color: #eee8f7; font-size: 17px; font-weight: 550; }
