@@ -324,7 +324,7 @@ jobs:
           assert.ok(worker.includes("20261212-csp-r1") && worker.includes("/assets/epub-lab-bootstrap.js?v=20261212-csp-r1") && worker.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "PWA cache includes versioned CSP-safe bootstraps");
           assert.ok(source.includes("FRAMEReaderAndroid/1"), "Reader source loader must detect Android shell");
           assert.ok(source.includes('"native-302-range"'), "native 302 delivery mode");
-          assert.ok(source.includes('"cloudflare-proxy"'), "Cloudflare proxy fallback mode");
+          assert.ok(source.includes('"cloudflare-range"') && source.includes('primaryDelivery === "redirect" ? "stream" : ""'), "Cloudflare proxy fallback mode");
           assert.ok(transport.includes('"books".equalsIgnoreCase(library) || "comics".equalsIgnoreCase(library)'), "Android transport must intercept EPUB and comics libraries");
           assert.ok(transport.includes("if (!followedRedirect)"), "Android transport must require a real redirect");
           assert.ok(transport.includes("connection.setUseCaches(false)") && transport.includes('responseHeaders.put("Cache-Control", "private, no-store, max-age=0")') && transport.includes('responseHeaders.put("Pragma", "no-cache")'), "Android native 302 transport disables URLConnection cache and forces no-store response headers");
