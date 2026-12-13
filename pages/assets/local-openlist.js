@@ -370,7 +370,7 @@ async function getLocalFileInfo(path){
 export async function fetchLocalFileRange(path,start,end){
   const info=await getLocalFileInfo(path);
   const response=await fetch(info.rawUrl,{
-    method:"GET",mode:"cors",credentials:"omit",redirect:"follow",
+    method:"GET",mode:"cors",credentials:"omit",redirect:"follow",cache:"no-store",
     headers:{Range:"bytes="+start+"-"+end},
     ...fetchAddressOptions(info.rawUrl)
   });
@@ -379,7 +379,7 @@ export async function fetchLocalFileRange(path,start,end){
 export async function fetchLocalFileBlob(path){
   const info=await getLocalFileInfo(path);
   const response=await fetch(info.rawUrl,{
-    method:"GET",mode:"cors",credentials:"omit",redirect:"follow",
+    method:"GET",mode:"cors",credentials:"omit",redirect:"follow",cache:"no-store",
     ...fetchAddressOptions(info.rawUrl)
   });
   if(!response.ok)throw new Error("本地 OpenList 檔案下載失敗（HTTP "+response.status+"）。");
