@@ -33,7 +33,7 @@ const CORE_ASSETS = [
   "/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll",
   "/assets/reading-stats.css",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
-  "/assets/library.js?v=20261213-reader-progress-reopen-r1",
+  "/assets/library.js?v=20261213-shelf-cache-auth-fast-r2",
   "/assets/cloud-library.js?v=20261213-pdf-range-r1",
   "/assets/reading-stats.js?v=20261213-pdf-range-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
