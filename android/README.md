@@ -142,3 +142,12 @@ This is an Android-native change: install the 0.2.3 APK to receive it. Updating 
 - The existing Android /api/cloud/file?delivery=redirect route remains in place. Native transport forwards Range to the signed upstream URL and returns 206／Content-Range to WebView. Cloudflare Access cookies remain limited to the protected Pages request.
 - Static validation: PWA integrity [Run #350](https://github.com/KimKingv2/frame-ebook/actions/runs/49101446220) completed／success. This validates syntax and static integration checks, not runtime PDF.js operation or real device transport.
 - **Still required:** on an Android device, open EPUB／CBZ／PDF and verify Network/console evidence for each 206 Range, native 302 success, Access authentication behavior, D1 page progress restoration and memory pressure. Verify Pages Production has deployed the matching frontend before testing. Do not mark the native path production-verified on CI alone.
+
+
+### Partial 206 Range response handling
+
+- The shared Reader source now accepts valid partial 206 responses and assembles contiguous verified byte segments. This handles providers that clamp a large Range request to a smaller segment or return an aligned segment covering the requested offset.
+- The Android native 302 path remains unchanged: native transport follows Pages 302, forwards each Range request upstream and returns the upstream 206／Content-Range. The JS source then validates and assembles the requested bytes.
+- Every segment must have a valid Content-Range and exact body length. A 200 full-file response, uncovered gaps, a mismatched source total／D1 indexed size, or more than 64 sub-ranges are rejected. Stale index size asks the user to run an incremental folder scan.
+- Added simulated Range unit tests; PWA integrity [Run #359](https://github.com/KimKingv2/frame-ebook/actions/runs/49104204091) completed／success.
+- No Kotlin／Gradle changes were required; the Android APK does not need rebuilding for this JS/Pages change. Actual device verification of native 302／206 and Access authentication remains required.
