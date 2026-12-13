@@ -111,3 +111,12 @@ Cloudflare Access must protect the complete Production hostname, Preview deploym
 - Web／PWA use the same-origin Pages Range proxy; Local OpenList and Mac Tauri WebDAV use their own Range source adapters. All sources implement the same Reader file-slice interface.
 - Original EPUB／PDF／CBZ bytes remain on Alist／OpenList. Range responses are no-store and are not stored by the Service Worker or IndexedDB. This is an application-level persistence boundary, not a guarantee about OS swap or browser/WebView internal memory.
 - **Validation:** PWA integrity [Run #350](https://github.com/KimKingv2/frame-ebook/actions/runs/49101446220) completed／success for syntax, route integration, static Range checks and cache boundaries. Production deployment, actual browser 206／Content-Range behavior, PDF.js runtime, D1 resume, and Android native 302 Range E2E still require functional verification.
+
+
+### Range response compatibility fix
+
+- The Reader no longer assumes a storage provider must return exactly the same start/end pair as each requested Range. A valid 206 may return a shorter contiguous segment or an aligned segment that begins before the requested byte; the source adapter now verifies its Content-Range and body length and assembles the exact requested slice from contiguous verified segments.
+- Each requested slice is bounded to 64 sub-range requests. A 200 full-file response is still rejected. Gaps, invalid Content-Range, body-length mismatch, and a numeric source total that differs from the D1 indexed size are rejected with specific diagnostics. When the indexed size is stale, the Reader asks for a folder incremental scan.
+- Added unit coverage in `.github/scripts/test-reader-range.mjs` for exact／clamped／aligned 206, unknown total, rejected 200, stale index size, uncovered byte gap, body length mismatch and the request bound.
+- The source and Service Worker use cache version `20261213-pdf-range-r3`; validation [PWA Run #359](https://github.com/KimKingv2/frame-ebook/actions/runs/49104204091) completed／success.
+- Functional browser／PWA／Android upstream 206 verification is still required. CI verifies the assembler with simulated responses, not every real Alist／OpenList provider.
