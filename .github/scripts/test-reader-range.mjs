@@ -61,7 +61,7 @@ await assert.rejects(
 );
 
 await assert.rejects(
-  () => readVerifiedRange(async () => partialResponse(3, 9), 5, 10, totalSize),
+  () => readVerifiedRange(async () => partialResponse(6, 9), 5, 10, totalSize),
   /未覆蓋要求的位元組/,
   "a response that starts after the requested position must be rejected"
 );
