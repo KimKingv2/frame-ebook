@@ -56,6 +56,11 @@ export class FixedLayout extends HTMLElement {
     #scrollObserver = null
     #scrollIndex = 0
     #scrollFrame = 0
+    #loadedSections = new Map()
+    #retainedSections = new Set()
+    #activeSections = new Set()
+    #prefetchGeneration = 0
+    #maxCacheBytes = 64 * 1024 * 1024
     #emitReaderStage(stage, index, extra = {}) {
         this.dispatchEvent(new CustomEvent('frame-reader-stage', {
             detail: { stage, index, ...extra },
@@ -261,8 +266,12 @@ export class FixedLayout extends HTMLElement {
             this.#side = 'center'
             this.#render()
         } else {
-            this.#left = await this.#createFrame(left)
-            this.#right = await this.#createFrame(right)
+            const [leftFrame, rightFrame] = await Promise.all([
+                this.#createFrame(left),
+                this.#createFrame(right),
+            ])
+            this.#left = leftFrame
+            this.#right = rightFrame
             this.#side = this.#left.blank ? 'right'
                 : this.#right.blank ? 'left' : side
             this.#render()
@@ -357,6 +366,116 @@ export class FixedLayout extends HTMLElement {
             if (spread.center) this.#spreadLocations.set(spread.center, { index, side: 'center' })
         }
     }
+    #spreadSections(index) {
+        const spread = this.#spreads?.[index]
+        if (!spread) return []
+        return [...new Set([spread.center, spread.left, spread.right].filter(Boolean))]
+    }
+    #windowSections(index) {
+        return [...new Set([
+            ...this.#spreadSections(index - 1),
+            ...this.#spreadSections(index),
+            ...this.#spreadSections(index + 1),
+        ])]
+    }
+    #cacheBytes() {
+        const bytes = Number(this.book?.getLoadedResourceBytes?.())
+        return Number.isFinite(bytes) && bytes > 0 ? bytes : 0
+    }
+    #releaseSection(section, entry = this.#loadedSections.get(section)) {
+        if (!entry || this.#loadedSections.get(section) !== entry) return
+        if (!entry.loaded) {
+            entry.retain = false
+            return
+        }
+        this.#loadedSections.delete(section)
+        try {
+            section.unload?.()
+        } catch (error) {
+            console.warn('[Foliate] Could not release cached comic page resource:', error)
+        }
+    }
+    #loadSection(section) {
+        if (!section) return Promise.resolve(null)
+        let entry = this.#loadedSections.get(section)
+        if (entry) {
+            entry.retain = this.#retainedSections.has(section)
+            this.#loadedSections.delete(section)
+            this.#loadedSections.set(section, entry)
+            return entry.promise
+        }
+        entry = {
+            loaded: false,
+            retain: this.#retainedSections.has(section),
+            src: null,
+            promise: null,
+        }
+        entry.promise = Promise.resolve().then(() => section.load?.()).then(src => {
+            entry.loaded = true
+            entry.src = src
+            if (!entry.retain) this.#releaseSection(section, entry)
+            return src
+        }).catch(error => {
+            if (this.#loadedSections.get(section) === entry)
+                this.#loadedSections.delete(section)
+            throw error
+        })
+        this.#loadedSections.set(section, entry)
+        return entry.promise
+    }
+    #setRetainedSections(sections) {
+        this.#retainedSections = new Set(sections.filter(Boolean))
+        for (const [section, entry] of [...this.#loadedSections]) {
+            entry.retain = this.#retainedSections.has(section)
+            if (!entry.retain && entry.loaded) this.#releaseSection(section, entry)
+        }
+    }
+    #trimCacheBudget() {
+        let bytes = this.#cacheBytes()
+        if (bytes <= this.#maxCacheBytes) return
+        const candidates = [...this.#loadedSections.entries()]
+            .filter(([section, entry]) => entry.loaded && !this.#activeSections.has(section))
+            .sort(([a], [b]) => {
+                const aIndex = this.book.sections.indexOf(a)
+                const bIndex = this.book.sections.indexOf(b)
+                const aPrevious = aIndex >= 0 && aIndex < this.index
+                const bPrevious = bIndex >= 0 && bIndex < this.index
+                if (aPrevious !== bPrevious) return aPrevious ? -1 : 1
+                return Math.abs(bIndex - this.index) - Math.abs(aIndex - this.index)
+            })
+        for (const [section, entry] of candidates) {
+            this.#releaseSection(section, entry)
+            bytes = this.#cacheBytes()
+            if (bytes <= this.#maxCacheBytes) break
+        }
+    }
+    #prefetchAdjacentSpreads(index) {
+        const generation = ++this.#prefetchGeneration
+        void (async () => {
+            // The next spread is most likely to be needed, so it gets first
+            // claim on the cache budget. The previous spread is secondary.
+            for (const spreadIndex of [index + 1, index - 1]) {
+                if (generation !== this.#prefetchGeneration) return
+                for (const section of this.#spreadSections(spreadIndex)) {
+                    if (generation !== this.#prefetchGeneration) return
+                    if (!this.#retainedSections.has(section)) continue
+                    if (this.#loadedSections.get(section)?.loaded) continue
+                    const bytes = this.#cacheBytes()
+                    const estimate = Math.max(0, Number(section.size) || 0)
+                    if (bytes >= this.#maxCacheBytes ||
+                        (bytes > 0 && estimate > this.#maxCacheBytes - bytes)) break
+                    try {
+                        await this.#loadSection(section)
+                    } catch (error) {
+                        console.warn('[Foliate] Adjacent comic spread prefetch failed:', error)
+                        continue
+                    }
+                    this.#trimCacheBudget()
+                    if (this.#cacheBytes() >= this.#maxCacheBytes) break
+                }
+            }
+        })()
+    }
     get index() {
         if (this.#flow === 'scrolled') return this.#scrollIndex
         const spread = this.#spreads[this.#index]
@@ -385,25 +504,36 @@ export class FixedLayout extends HTMLElement {
         }
         this.#index = index
         const spread = this.#spreads[index]
+        const targetSections = this.#spreadSections(index)
+        this.#prefetchGeneration++
+        this.#setRetainedSections([...this.#activeSections, ...targetSections])
         this.#emitReaderStage('section-loading', index)
         try {
             if (spread.center) {
                 const sectionIndex = this.book.sections.indexOf(spread.center)
-                const src = await spread.center?.load?.()
+                const src = await this.#loadSection(spread.center)
                 this.#emitReaderStage('section-ready', index)
                 this.#emitReaderStage('iframe-loading', index)
                 await this.#showSpread({ center: { index: sectionIndex, src } })
             } else {
                 const indexL = this.book.sections.indexOf(spread.left)
                 const indexR = this.book.sections.indexOf(spread.right)
-                const srcL = await spread.left?.load?.()
-                const srcR = await spread.right?.load?.()
+                // Fetch the two pages together. A spread should not wait for
+                // the left image before even requesting the right image.
+                const [srcL, srcR] = await Promise.all([
+                    this.#loadSection(spread.left),
+                    this.#loadSection(spread.right),
+                ])
                 const left = { index: indexL, src: srcL }
                 const right = { index: indexR, src: srcR }
                 this.#emitReaderStage('section-ready', index)
                 this.#emitReaderStage('iframe-loading', index)
                 await this.#showSpread({ left, right, side })
             }
+            this.#activeSections = new Set(targetSections)
+            this.#setRetainedSections(this.#windowSections(index))
+            this.#trimCacheBudget()
+            if (this.#flow !== 'scrolled') this.#prefetchAdjacentSpreads(index)
             this.#emitReaderStage('iframe-ready', index)
             this.#emitReaderStage('layout-ready', index)
             this.#reportLocation(reason)
@@ -638,8 +768,12 @@ export class FixedLayout extends HTMLElement {
         }))
     }
     destroy() {
+        this.#prefetchGeneration++
         this.#observer.unobserve(this)
         this.#disposeScrollView()
+        for (const [section, entry] of [...this.#loadedSections])
+            this.#releaseSection(section, entry)
+        this.#setRetainedSections([])
         this.book?.destroy?.()
         if (this.#scrollFrame) cancelAnimationFrame(this.#scrollFrame)
     }
