@@ -19,7 +19,7 @@
   var Overlayer = null;
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261213-cloud-idb-cache-r1');
-  var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261212-offline-outbox-r1');
+  var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-cloud-idb-cache-r1');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261212-local-session-r2');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
