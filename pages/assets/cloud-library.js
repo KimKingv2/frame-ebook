@@ -1,6 +1,17 @@
 import { ZipReader, BlobWriter, TextWriter } from "/vendor/foliate-js/vendor/zip.js";
+import { getCoverObjectUrl, refreshCloudCatalog, invalidateCloudCatalogScope } from "/assets/library-store.js?v=20261213-cloud-idb-cache-r1";
 
 const $ = id => document.getElementById(id);
+function loadCachedCloudCover(image, hash, placeholder) {
+  getCoverObjectUrl(hash).then(url => {
+    if (!image.isConnected) return;
+    image.src = url;
+  }).catch(() => {
+    if (!image.isConnected) return;
+    image.remove();
+    placeholder?.classList.add("is-unavailable");
+  });
+}
 // The connection and scan manager is now a direct page, not an embedded dialog.
 const DEFAULT_ROOTS = {
   books: "/中國移動雲盤/Kim King/04 Boooooks/01 Books 歸檔",
@@ -1354,6 +1365,8 @@ async function runLibraryScan(library,options={}) {
         body:JSON.stringify({provider:state.activeProvider,library,rootPath,targetPath})
       });
       const cleared=await readJsonResponse(response,"清理 D1 索引與 R2 孤兒封面失敗；尚未開始重掃。");
+      await invalidateCloudCatalogScope({library,rootPath,targetPath}).catch(error =>
+        appendIndexLog("雲端已清理，但本機快取失效同步失敗："+(error.message||error),"warning"));
       appendIndexLog(
         "重掃前清理完成：D1 索引 "+Number(cleared.deletedIndexRows||0)+" 筆；掃描狀態 "+
         Number(cleared.deletedScanStateRows||0)+" 筆；R2 孤兒封面 "+Number(cleared.deletedCoverObjects||0)+
@@ -1380,6 +1393,12 @@ async function runLibraryScan(library,options={}) {
     state.scanTargetLibrary=null;
     ["cloud-scan-books","cloud-scan-comics","cloud-scan-all","cloud-retry-covers","cloud-scan-books-full","cloud-scan-comics-full"].forEach(id=>{const button=$(id);if(button)button.disabled=false;});
     ["cloud-provider","cloud-library-type","cloud-books-root","cloud-comics-root","cloud-save-roots","cloud-save-source","cloud-test-source"].forEach(id=>{const control=$(id);if(control)control.disabled=false;});
+    try {
+      await refreshCloudCatalog();
+      appendIndexLog("D1 書目及 R2 封面狀態已同步至本機長期快取。","success");
+    } catch(error) {
+      appendIndexLog("雲端掃描已執行，但本機書架快取更新失敗："+(error.message||error),"warning");
+    }
   }
 }
 async function runAllIndexScans() {
@@ -1411,6 +1430,12 @@ async function runAllIndexScans() {
     state.scanAllRunning=false;
     ["cloud-scan-books","cloud-scan-comics","cloud-scan-all","cloud-retry-covers"].forEach(id=>{const button=$(id);if(button)button.disabled=false;});
     ["cloud-provider","cloud-library-type","cloud-books-root","cloud-comics-root","cloud-save-roots","cloud-save-source","cloud-test-source"].forEach(id=>{const control=$(id);if(control)control.disabled=false;});
+    try {
+      await refreshCloudCatalog();
+      appendIndexLog("電子書與漫畫索引已同步至本機長期快取。","success");
+    } catch(error) {
+      appendIndexLog("索引已執行，但本機書架快取更新失敗："+(error.message||error),"warning");
+    }
   }
 }
 async function retryCurrentLibraryCovers() {
@@ -1754,6 +1779,10 @@ async function deleteCloudFolder(item) {
       })
     });
     const cleared=await readJsonResponse(response,"刪除資料夾書庫資料失敗。");
+    await invalidateCloudCatalogScope({library:scope.library,rootPath:scope.rootPath,targetPath}).catch(error =>
+      appendIndexLog("雲端已刪除資料夾索引，但本機快取同步失敗："+(error.message||error),"warning"));
+    await refreshCloudCatalog().catch(error =>
+      appendIndexLog("資料夾已刪除，但本機書架快取刷新失敗："+(error.message||error),"warning"));
     const currentPath=state.currentPath,currentPage=state.page;
     await loadDirectory(currentPath,currentPage);
     $("cloud-browser-status").textContent=
@@ -1805,7 +1834,7 @@ function makeItem(item) {
     image.alt=item.name+" 封面";
     image.loading="lazy";
     image.decoding="async";
-    image.src="/api/cloud/covers?hash="+encodeURIComponent(item.coverHash);
+    loadCachedCloudCover(image,item.coverHash,placeholder);
     image.addEventListener("load",()=>placeholder.remove(),{once:true});
     image.addEventListener("error",()=>{image.remove();placeholder.classList.add("is-unavailable");},{once:true});
     cover.append(image);
