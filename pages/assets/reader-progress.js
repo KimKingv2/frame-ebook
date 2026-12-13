@@ -1,7 +1,8 @@
 /**
  * Build a safe reading-position restore plan.
  * Prefer a valid CFI for reflowable EPUBs, but keep the saved spine index as
- * a fallback for image-based or changed EPUB content.
+ * a fallback for image-based or changed EPUB content. Fixed-layout comics use
+ * their saved section index; legacy records can recover that index from CFI.
  */
 export function createReaderRestorePlan(progress, {
   isFixedLayout = false,
@@ -18,23 +19,37 @@ export function createReaderRestorePlan(progress, {
     ? progress.cfi.trim()
     : "";
   let cfi = null;
+  let legacyFixedLayoutIndex = null;
 
-  if (!isFixedLayout && rawCfi && typeof resolveNavigation === "function") {
+  // Fixed-layout records created before the section index was persisted only
+  // contain a CFI. Resolve it once, but never let it override a valid index.
+  if (rawCfi && typeof resolveNavigation === "function" &&
+      (!isFixedLayout || index === null)) {
     try {
       const resolved = resolveNavigation(rawCfi);
-      const resolvedIndex = Number(resolved && resolved.index);
-      const validTarget = Number.isInteger(resolvedIndex) &&
+      const resolvedIndex = resolved && Number.isInteger(resolved.index)
+        ? resolved.index
+        : null;
+      const validTarget = resolvedIndex !== null &&
         resolvedIndex >= 0 && resolvedIndex < count;
       const matchesSavedIndex = index === null || resolvedIndex === index;
-      if (validTarget && matchesSavedIndex) cfi = rawCfi;
+
+      if (validTarget && matchesSavedIndex) {
+        if (isFixedLayout) legacyFixedLayoutIndex = resolvedIndex;
+        else cfi = rawCfi;
+      }
     } catch (_) {
       // A stale or malformed CFI must not prevent section-index restoration.
     }
   }
 
+  const restoreIndex = index !== null
+    ? index
+    : (isFixedLayout ? legacyFixedLayoutIndex : null);
+
   return {
     cfi,
-    index,
-    mode: cfi ? "cfi" : index !== null ? "index" : "start"
+    index: restoreIndex,
+    mode: cfi ? "cfi" : restoreIndex !== null ? "index" : "start"
   };
 }
