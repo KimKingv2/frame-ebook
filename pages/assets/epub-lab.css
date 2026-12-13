@@ -4125,3 +4125,106 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
   }
   .reader-sidebar-mobile-tabs { display:none !important; }
 }
+
+
+/* FRAME Reader PDF.js surface. The PDF source is network-only and is rendered one page at a time. */
+.reader-viewport[data-reader-mode="pdf"] {
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+.frame-pdf-reader {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: #302d36;
+  background: #1b1922;
+}
+.frame-pdf-toolbar {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+  background: rgba(25,23,33,.96);
+  color: #e8e1f2;
+}
+.frame-pdf-toolbar button {
+  min-width: 36px;
+  min-height: 30px;
+  padding: 3px 10px;
+  border: 1px solid rgba(196,177,225,.26);
+  border-radius: 7px;
+  background: rgba(119,91,157,.2);
+  color: #f3edf9;
+  font: inherit;
+  cursor: pointer;
+}
+.frame-pdf-toolbar button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+.frame-pdf-zoom-label {
+  min-width: 72px;
+  color: #cfc2e2;
+  font-size: 12px;
+  text-align: center;
+}
+.frame-pdf-page-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+  overscroll-behavior: contain;
+  background: radial-gradient(ellipse at 50% 0, rgba(144,117,183,.14), transparent 55%), #24212d;
+}
+.frame-pdf-canvas {
+  display: block;
+  flex: 0 0 auto;
+  background: #fff;
+  box-shadow: 0 12px 36px rgba(0,0,0,.4), 0 0 0 1px rgba(255,255,255,.08);
+}
+.frame-pdf-footer {
+  flex: 0 0 auto;
+  padding: 7px 12px calc(7px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(255,255,255,.1);
+  background: #1b1922;
+  color: #d8cce8;
+  font-size: 11px;
+  text-align: center;
+}
+html[data-reader-format="pdf"] .reader-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+html[data-reader-format="pdf"] .reader-sidebar,
+html[data-reader-format="pdf"] #reader-sidebar-toggle,
+html[data-reader-format="pdf"] #reader-bookmark-toggle,
+html[data-reader-format="pdf"] #reader-appearance-toggle,
+html[data-reader-format="pdf"] .reader-sidebar-backdrop,
+html[data-reader-format="pdf"] #reader-appearance-panel,
+html[data-reader-format="pdf"] #reader-settings-backdrop {
+  display: none !important;
+}
+html[data-reader-format="pdf"] .reader-viewport {
+  overflow: hidden;
+}
+html[data-reader-format="pdf"] .reader-controls {
+  display: flex;
+}
+@media (max-width: 620px) {
+  .frame-pdf-toolbar { gap: 5px; padding-inline: 6px; }
+  .frame-pdf-page-wrap { padding: 8px 4px; }
+}
