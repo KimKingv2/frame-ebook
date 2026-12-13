@@ -52,7 +52,7 @@ function makeRangeFile(record, readRange, deliveryMode) {
   };
 }
 
-async function readVerifiedRange(fetchRange, start, end, totalSize) {
+export async function readVerifiedRange(fetchRange, start, end, totalSize) {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
       !Number.isSafeInteger(totalSize) || start < 0 || end < start || end > totalSize) {
     throw new Error("Reader 收到無效的 Range 範圍，已停止讀取。");
