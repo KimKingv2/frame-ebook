@@ -821,6 +821,7 @@ async function webDavSourceId(profile) {
 }
 
 let cloudCatalogRefreshPromise = null;
+let cloudCacheScopePromise = null;
 function refreshCloudCatalog() {
   if (cloudCatalogRefreshPromise) return cloudCatalogRefreshPromise;
   cloudCatalogRefreshPromise = (async () => {
@@ -836,11 +837,46 @@ function refreshCloudCatalog() {
   })().finally(() => { cloudCatalogRefreshPromise = null; });
   return cloudCatalogRefreshPromise;
 }
+function getCurrentCloudCacheScope() {
+  if (cloudCacheScopePromise) return cloudCacheScopePromise;
+  cloudCacheScopePromise = api(
+    "/api/reading/bookshelf?scope=1",
+    {},
+    "無法確認目前 Cloudflare Access 帳戶。"
+  ).then(data => {
+    const scope = String(data.cacheScope || "");
+    if (!/^[a-f0-9]{64}$/i.test(scope)) {
+      throw new Error("目前 Cloudflare Access 書架識別碼格式無效。");
+    }
+    return scope;
+  }).finally(() => { cloudCacheScopePromise = null; });
+  return cloudCacheScopePromise;
+}
 async function readCachedCatalog() {
   if (isLocalMacApp()) return null;
-  const items = await cloudLibraryCache.readCatalog().catch(() => null);
-  if (Array.isArray(items)) items.forEach(remember);
-  return items;
+  const [storedScope, cached] = await Promise.all([
+    cloudLibraryCache.getCacheScope().catch(() => ""),
+    cloudLibraryCache.readCatalog().catch(() => null)
+  ]);
+  if (!Array.isArray(cached) || !/^[a-f0-9]{64}$/i.test(String(storedScope || ""))) return null;
+
+  // Cached titles, progress and personal metadata must never be displayed
+  // until the current Access identity is verified against the stored scope.
+  const currentScope = await getCurrentCloudCacheScope();
+  if (currentScope !== storedScope) {
+    bookCache.clear();
+    return null;
+  }
+  cached.forEach(remember);
+  return cached;
+}
+function reportBackgroundCatalogRefreshError(error) {
+  console.warn("FRAME Reader background bookshelf refresh failed:", error);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("frame-cloud-library-cache-refresh-error", {
+      detail: { message: String(error?.message || error || "雲端同步暫時失敗。") }
+    }));
+  }
 }
 async function listBooks() {
   if (isLocalMacApp()) {
@@ -849,14 +885,27 @@ async function listBooks() {
     items.forEach(remember);
     return items;
   }
+
+  // Stale-while-revalidate: after verifying the current Access identity matches
+  // the cache owner, render IndexedDB immediately and refresh D1 in the
+  // background. If no matching cache exists, use the normal full bookshelf API.
+  let cached = null;
   try {
-    return await refreshCloudCatalog();
+    cached = await readCachedCatalog();
   } catch (error) {
     if (error?.status === 401 || error?.status === 403) throw error;
-    const cached = await readCachedCatalog();
-    if (Array.isArray(cached)) return cached;
-    throw error;
+    // Without a verified identity we deliberately do not expose cached data.
   }
+  if (Array.isArray(cached)) {
+    Object.defineProperty(cached, "fromPersistentCache", {
+      configurable: true,
+      enumerable: false,
+      value: true
+    });
+    void refreshCloudCatalog().catch(reportBackgroundCatalogRefreshError);
+    return cached;
+  }
+  return refreshCloudCatalog();
 }
 async function getCoverObjectUrl(hash) {
   if (!isLocalMacApp() && !(await cloudLibraryCache.getCacheScope().catch(() => ""))) {
