@@ -1,4 +1,4 @@
-import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-pdf-range-r1";
+import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-shelf-cache-first-r1";
 
 const $ = id => document.getElementById(id);
 function loadCachedCover(image, hash) {
@@ -405,14 +405,26 @@ function render() {
     " 本電子書 · " + visible.filter(book => getBookShelf(book) === "comics").length + " 部漫畫";
   renderFolderDetail();
 }
+let catalogSyncSequence = 0;
+function bookshelfCountSummary() {
+  const books = groupedShelfBooks().filter(book => getBookShelf(book) === "books").length;
+  const comics = groupedShelfBooks().filter(book => getBookShelf(book) === "comics").length;
+  return "電子書 " + books + " 本、漫畫 " + comics + " 部。";
+}
 async function refresh() {
-  $("library-status").textContent = "正在讀取雲端書架索引……";
+  $("library-status").textContent = "正在確認書架快取與帳戶……";
+  const syncSequenceAtStart = catalogSyncSequence;
   try {
     state.books = await listBooks();
+    const fromCache = state.books.fromPersistentCache === true;
     render();
-    const books = groupedShelfBooks().filter(book => getBookShelf(book) === "books").length;
-    const comics = groupedShelfBooks().filter(book => getBookShelf(book) === "comics").length;
-    $("library-status").textContent = "雲端書架已載入：電子書 " + books + " 本、漫畫 " + comics + " 部。書目及閱讀記憶由 D1 同步保存。";
+    if (fromCache && catalogSyncSequence === syncSequenceAtStart) {
+      $("library-status").textContent = "已從本機 IndexedDB 快取立即顯示：" +
+        bookshelfCountSummary() + " 正在背景同步 D1 最新資料。";
+    } else {
+      $("library-status").textContent = "雲端書架已載入：" +
+        bookshelfCountSummary() + " 書目及閱讀記憶由 D1 同步保存。";
+    }
   } catch (error) {
     $("library-status").textContent = "雲端書架載入失敗：" + (error.message || String(error));
     $("books-grid").hidden = true; $("comics-grid").hidden = true;
@@ -852,9 +864,24 @@ window.addEventListener("online", refresh);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refresh();
 });
-window.addEventListener("frame-cloud-library-cache-updated", async () => {
+window.addEventListener("frame-cloud-library-cache-updated", async event => {
   const cached = await readCachedCatalog().catch(() => null);
-  if (!Array.isArray(cached)) return;
+  if (!Array.isArray(cached)) {
+    state.books = [];
+    render();
+    return;
+  }
   state.books = cached;
   render();
+  if (event.detail?.type === "catalog-replaced") {
+    catalogSyncSequence++;
+    $("library-status").textContent = "雲端書架已在背景同步完成：" +
+      bookshelfCountSummary() + " 本機快取已更新。";
+  }
+});
+window.addEventListener("frame-cloud-library-cache-refresh-error", event => {
+  const message = String(event.detail?.message || "雲端同步暫時失敗。");
+  $("library-status").textContent = state.books.length
+    ? "已先顯示本機書架快取；雲端同步失敗：" + message
+    : "雲端書架同步失敗：" + message;
 });
