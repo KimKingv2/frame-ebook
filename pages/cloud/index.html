@@ -92,7 +92,7 @@
           <div class="cloud-root-settings-heading"><strong>書庫目錄設定</strong><span>BOOKS &amp; COMICS</span></div>
           <p>四個端口共用同一組電子書與漫畫根目錄，設定保存在雲端 D1，登入後會在不同裝置自動還原。</p>
           <div class="cloud-roots-grid">
-            <div class="cloud-root-field"><label for="cloud-books-root">電子書根目錄（EPUB）</label><input id="cloud-books-root" type="text" value="/中國移動雲盤/Kim King/04 Boooooks/01 Books 歸檔" placeholder="/你的電子書資料夾" spellcheck="false" autocomplete="off"><button id="cloud-use-current-books-root" class="quiet-button" type="button">將目前瀏覽位置設為電子書根目錄</button><small id="cloud-books-root-status">雲端 D1 保存</small></div>
+            <div class="cloud-root-field"><label for="cloud-books-root">電子書根目錄（EPUB／PDF）</label><input id="cloud-books-root" type="text" value="/中國移動雲盤/Kim King/04 Boooooks/01 Books 歸檔" placeholder="/你的電子書資料夾" spellcheck="false" autocomplete="off"><button id="cloud-use-current-books-root" class="quiet-button" type="button">將目前瀏覽位置設為電子書根目錄</button><small id="cloud-books-root-status">雲端 D1 保存</small></div>
             <div class="cloud-root-field"><label for="cloud-comics-root">漫畫根目錄（EPUB／CBZ）</label><input id="cloud-comics-root" type="text" value="/中國移動雲盤/Kim King/11 Comic" placeholder="/你的漫畫資料夾" spellcheck="false" autocomplete="off"><button id="cloud-use-current-comics-root" class="quiet-button" type="button">將目前瀏覽位置設為漫畫根目錄</button><small id="cloud-comics-root-status">雲端 D1 保存</small></div>
           </div>
           <div class="cloud-root-save-row"><button id="cloud-save-roots" class="quiet-button" type="button">保存電子書／漫畫根目錄</button><span>兩條路徑分別保存；所有端口都使用相同路徑。</span></div>
@@ -108,7 +108,7 @@
           <div class="cloud-index-copy">
             <p class="section-kicker">PERSISTENT CLOUD INDEX</p>
             <h3>書庫掃描與索引</h3>
-            <p>電子書與漫畫均以根目錄下一層資料夾作為一本作品；資料夾內的 EPUB／CBZ 會合併成同一張書架卡，封面以多冊堆疊呈現。完整重掃會先清理目標範圍的 D1 書目、metadata 與掃描游標，再刪除不再被其他書目引用的 R2 封面，最後重新建立索引；共用封面及閱讀進度、外觀、筆記、書籤都會保留。增量掃描與續掃不會執行清空。原始書檔不會被下載或修改。</p>
+            <p>電子書與漫畫均以根目錄下一層資料夾作為一本作品；資料夾內的 EPUB／PDF／CBZ 會合併成同一張書架卡，封面以多冊堆疊呈現。完整重掃會先清理目標範圍的 D1 書目、metadata 與掃描游標，再刪除不再被其他書目引用的 R2 封面，最後重新建立索引；共用封面及閱讀進度、外觀、筆記、書籤都會保留。增量掃描與續掃不會執行清空。原始書檔不會被下載或修改。</p>
           </div>
           <div class="cloud-index-actions">
             <span id="cloud-index-status" class="cloud-index-status">尚未建立索引</span>
@@ -151,7 +151,7 @@
           <h3>清空 FRAME Ebook 雲端資料</h3>
           <p>永久清除共用 D1 中的所有書籍索引、掃描進度、閱讀進度、閱讀外觀與偏好、筆記／高亮／書籤、閱讀時光、漫畫 Bangumi 關聯、裝置配對與同步紀錄；並刪除 R2 中的封面快取。</p>
           <p class="cloud-danger-scope">這是整個 FRAME Ebook 專案的全域清除，會影響使用同一份 D1 的所有 Access 帳戶與裝置。清除後需要重新掃描書庫，原本的閱讀紀錄與標註無法復原。</p>
-          <p>不會刪除 Alist／OpenList 裡的原始 EPUB／CBZ 檔案，也不會修改 Cloudflare Access、Pages Variables／Secrets、D1 資料表結構、GitHub 程式碼或其他 FRAME 專案共用的 KV Token 快取。</p>
+          <p>不會刪除 Alist／OpenList 裡的原始 EPUB／PDF／CBZ 檔案，也不會修改 Cloudflare Access、Pages Variables／Secrets、D1 資料表結構、GitHub 程式碼或其他 FRAME 專案共用的 KV Token 快取。</p>
           <p>各台 Mac App／瀏覽器獨立保存的本機 IndexedDB 不在雲端清除範圍內；若本機仍有舊快取，需要在該裝置另外清除。</p>
         </div>
         <label for="cloud-reset-confirmation">輸入 <code>DELETE ALL FRAME EBOOK DATA</code> 才能啟用清除</label>
@@ -171,7 +171,7 @@
       </div>
       <div class="cloud-library-select">
         <label for="cloud-library-type">目前瀏覽分類</label>
-        <select id="cloud-library-type"><option value="books">電子書 · EPUB</option><option value="comics">漫畫 · EPUB / CBZ</option></select>
+        <select id="cloud-library-type"><option value="books">電子書 · EPUB / PDF</option><option value="comics">漫畫 · EPUB / CBZ</option></select>
       </div>
       <div class="cloud-path-bar">
         <button id="cloud-root" type="button" aria-label="回到目前分類根目錄">⌂</button>
@@ -201,11 +201,11 @@
 
     <section class="cloud-security-note">
       <span>✦</span>
-      <div><strong>端口只負責連線，書庫資料始終共用。</strong><p>VPS、Worker 與 Mobile Device 使用 Pages Functions 伺服器端登入；本地端口由瀏覽器直接登入。四個端口共用 D1 書目索引、掃描進度與閱讀資料，封面保存在 R2，原始 EPUB／CBZ 留在 Alist／OpenList。</p></div>
+      <div><strong>端口只負責連線，書庫資料始終共用。</strong><p>VPS、Worker 與 Mobile Device 使用 Pages Functions 伺服器端登入；本地端口由瀏覽器直接登入。四個端口共用 D1 書目索引、掃描進度與閱讀資料，封面保存在 R2，原始 EPUB／PDF／CBZ 留在 Alist／OpenList。</p></div>
     </section>
     <footer class="footer"><a class="footer-brand" href="/">FRAME READER</a><span>OPENLIST · CLOUDFLARE FUNCTIONS</span><span>PRIVATE BY DESIGN</span></footer>
   </main>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/cloud-library.js?v=20261213-cloud-idb-cache-r1"></script>
+  <script type="module" src="/assets/cloud-library.js?v=20261213-pdf-range-r1"></script>
 </body>
 </html>
