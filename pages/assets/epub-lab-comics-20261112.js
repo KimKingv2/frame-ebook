@@ -124,7 +124,7 @@
   }
 
   function handleReaderWindowTap(event, sourceDoc) {
-    if (!view || !event || event.defaultPrevented ||
+    if ((!view && !pdfReader) || !event || event.defaultPrevented ||
         event.button !== 0 || event.detail === 0 ||
         event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
         isControlOrLinkTarget(event.target)) return false;
@@ -1797,7 +1797,7 @@
       initialPage: initialPage,
       onStatus: function (message) {
         setText('reader-status', message);
-        setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
+        setText('engine-status', 'PDF.js · 按頁 Range 載入');
       },
       onPageChange: function (detail) {
         if (currentBookId !== String(bookId || '')) return;
@@ -1834,7 +1834,7 @@
       console.warn('FRAME Reader could not sync PDF metadata:', error);
     });
     setText('reader-status', 'PDF 已開啟。頁面會按需透過 HTTP Range 讀取，閱讀頁碼會同步保存至 D1。');
-    setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
+    setText('engine-status', 'PDF.js · 按頁 Range 載入');
     await readingTrackerPromise.then(function (tracker) {
       return tracker.start({
         id: currentBookId,
