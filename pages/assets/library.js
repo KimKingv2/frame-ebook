@@ -848,6 +848,10 @@ $("detail-open").addEventListener("click", () => {
 $("book-dialog").addEventListener("click", event => { if (event.target === $("book-dialog")) $("book-dialog").close(); });
 refresh();
 window.addEventListener("focus", refresh);
+window.addEventListener("online", refresh);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void refresh();
+});
 window.addEventListener("frame-cloud-library-cache-updated", async () => {
   const cached = await readCachedCatalog().catch(() => null);
   if (!Array.isArray(cached)) return;
