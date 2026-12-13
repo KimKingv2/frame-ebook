@@ -146,23 +146,66 @@ test("R2 failure leaves D1 catalogue and scan state untouched so reset can be re
 
 test("folder completion prunes stale rows only from its target subtree", async () => {
   const db = fakeDb();
+  const bucket = fakeBucket();
   const response = await completeScan({
     request: req("/api/cloud/index/complete", {
       provider: "vps", library: "comics", rootPath: "/Comics",
       targetPath: "/Comics/Series B", scanId: "scan_12345678901234567890"
     }),
-    env: { FRAME_READER_DB: db }
+    env: { FRAME_READER_DB: db, FRAME_READER_COVERS: bucket }
   });
   const data = await response.json();
 
   assert.equal(response.status, 200);
   assert.equal(data.removed, 4);
+  assert.equal(data.deletedCoverObjects, 0);
   assert.equal(data.targetPath, "/Comics/Series B");
-  assert.match(db.statements[0].sql, /path=\? OR substr\(path,1,\?\)=\?/);
-  assert.deepEqual(db.statements[0].params, [
+  assert.match(db.statements[0].sql, /SELECT DISTINCT cover_hash FROM cloud_catalog/);
+  assert.match(db.statements[1].sql, /DELETE FROM cloud_catalog WHERE/);
+  assert.match(db.statements[1].sql, /path=\? OR substr\(path,1,\?\)=\?/);
+  assert.deepEqual(db.statements[1].params, [
     "comics", "/Comics", "/Comics/Series B", "/Comics/Series B/".length,
     "/Comics/Series B/", "scan_12345678901234567890"
   ]);
+  assert.deepEqual(bucket.deleted, []);
+});
+
+test("completed scans delete orphaned R2 covers but preserve hashes still referenced outside the scan", async () => {
+  const hashA = "a".repeat(64);
+  const hashB = "b".repeat(64);
+  const db = fakeDb({ oldHashes: [hashA, hashB], sharedHashes: [hashB] });
+  const bucket = fakeBucket();
+  const response = await completeScan({
+    request: req("/api/cloud/index/complete", {
+      provider: "vps", library: "books", rootPath: "/Books",
+      targetPath: "/Books/Series C", scanId: "scan_12345678901234567890"
+    }),
+    env: { FRAME_READER_DB: db, FRAME_READER_COVERS: bucket }
+  });
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.deletedCoverObjects, 1);
+  assert.equal(data.preservedSharedCoverObjects, 1);
+  assert.deepEqual(bucket.deleted, ["covers/" + hashA]);
+  assert.match(db.statements[0].sql, /SELECT DISTINCT cover_hash/);
+  assert.match(db.statements[1].sql, /cover_hash IN \([? ,]+\) AND NOT \(/);
+  assert.match(db.statements[2].sql, /DELETE FROM cloud_catalog WHERE/);
+});
+
+test("R2 failure leaves stale catalogue rows untouched when completing a scan", async () => {
+  const db = fakeDb({ oldHashes: ["c".repeat(64)] });
+  const bucket = fakeBucket({ fail: true });
+  const response = await completeScan({
+    request: req("/api/cloud/index/complete", {
+      provider: "vps", library: "books", rootPath: "/Books",
+      targetPath: "/Books", scanId: "scan_12345678901234567890"
+    }),
+    env: { FRAME_READER_DB: db, FRAME_READER_COVERS: bucket }
+  });
+
+  assert.equal(response.status, 503);
+  assert.equal(db.statements.some(statement => /DELETE FROM cloud_catalog/.test(statement.sql)), false);
 });
 
 test("folder completion rejects a path outside its selected root", async () => {
