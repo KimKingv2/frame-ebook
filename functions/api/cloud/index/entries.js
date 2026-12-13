@@ -58,7 +58,7 @@ export async function onRequestPost({ request, env }) {
         !parentPath || !isWithinRoot(parentPath, rootPath) ||
         !name || name.length > 1024 || name.includes("/") || name.includes("\\") ||
         name.includes("\0") || !Number.isSafeInteger(size) || size < 0 ||
-        (!isDir && !(library === "books" ? format === "EPUB" : format === "EPUB" || format === "CBZ"))) {
+        (!isDir && !(library === "books" ? format === "EPUB" || format === "PDF" : format === "EPUB" || format === "CBZ"))) {
       return json({ error: "索引批次包含無效路徑、檔名或不支援的檔案格式；整批未寫入。" }, 400);
     }
     const slash = path.lastIndexOf("/");
