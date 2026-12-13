@@ -1,0 +1,239 @@
+const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
+
+export async function openPdfReader(options) {
+  const config = options && typeof options === "object" ? options : {};
+  const container = config.container;
+  if (!container) throw new Error("PDF 閱讀區域尚未建立。");
+
+  const pdfjs = await import(PDFJS_BASE + "legacy/build/pdf.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_BASE + "legacy/build/pdf.worker.mjs";
+
+  const loadingTask = pdfjs.getDocument({
+    url: String(config.url || ""),
+    rangeChunkSize: 256 * 1024,
+    disableRange: false,
+    disableStream: true,
+    disableAutoFetch: true,
+    withCredentials: false,
+    useWasm: false,
+    cMapUrl: PDFJS_BASE + "cmaps/",
+    cMapPacked: true,
+    standardFontDataUrl: PDFJS_BASE + "standard_fonts/"
+  });
+
+  let destroyed = false;
+  let pdf = null;
+  let renderTask = null;
+  let currentPage = 1;
+  let zoom = 0;
+  let resizeObserver = null;
+  let lastRenderedPage = null;
+
+  const status = typeof config.onStatus === "function" ? config.onStatus : () => {};
+  const pageChanged = typeof config.onPageChange === "function" ? config.onPageChange : () => {};
+
+  container.replaceChildren();
+  container.dataset.pdfReader = "true";
+  container.dataset.readerMode = "pdf";
+  const shell = document.createElement("div");
+  shell.className = "frame-pdf-reader";
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "frame-pdf-toolbar";
+  toolbar.setAttribute("role", "toolbar");
+  toolbar.setAttribute("aria-label", "PDF 顯示控制");
+
+  const zoomOut = document.createElement("button");
+  zoomOut.type = "button";
+  zoomOut.textContent = "−";
+  zoomOut.setAttribute("aria-label", "縮小 PDF");
+
+  const zoomLabel = document.createElement("span");
+  zoomLabel.className = "frame-pdf-zoom-label";
+  zoomLabel.textContent = "適合寬度";
+
+  const zoomIn = document.createElement("button");
+  zoomIn.type = "button";
+  zoomIn.textContent = "+";
+  zoomIn.setAttribute("aria-label", "放大 PDF");
+
+  const fitButton = document.createElement("button");
+  fitButton.type = "button";
+  fitButton.textContent = "適合寬度";
+
+  toolbar.append(zoomOut, zoomLabel, zoomIn, fitButton);
+
+  const pageWrap = document.createElement("div");
+  pageWrap.className = "frame-pdf-page-wrap";
+  pageWrap.setAttribute("aria-live", "polite");
+  const canvas = document.createElement("canvas");
+  canvas.className = "frame-pdf-canvas";
+  canvas.setAttribute("aria-label", "PDF 頁面");
+  pageWrap.appendChild(canvas);
+
+  const footer = document.createElement("div");
+  footer.className = "frame-pdf-footer";
+  const pageLabel = document.createElement("span");
+  pageLabel.className = "frame-pdf-page-label";
+  footer.appendChild(pageLabel);
+
+  shell.append(toolbar, pageWrap, footer);
+  container.replaceChildren(shell);
+
+  function updateZoomLabel() {
+    zoomLabel.textContent = zoom === 0 ? "適合寬度" : Math.round(zoom * 100) + "%";
+    zoomOut.disabled = zoom !== 0 && zoom <= 0.6;
+    zoomIn.disabled = zoom !== 0 && zoom >= 2.4;
+  }
+
+  function getRenderScale(page) {
+    const base = page.getViewport({ scale: 1 });
+    const availableWidth = Math.max(240, pageWrap.clientWidth - 32);
+    if (zoom === 0) return Math.min(2.5, availableWidth / base.width);
+    return zoom;
+  }
+
+  async function renderCurrentPage() {
+    if (destroyed || !pdf) return;
+    if (renderTask) {
+      try { renderTask.cancel(); } catch (_) {}
+      renderTask = null;
+    }
+
+    const pageNumber = Math.max(1, Math.min(pdf.numPages, currentPage));
+    currentPage = pageNumber;
+    status("正在讀取 PDF 第 " + pageNumber + " 頁……");
+
+    const page = await pdf.getPage(pageNumber);
+    if (destroyed || !pdf || pageNumber !== currentPage) return;
+
+    const scale = getRenderScale(page);
+    const viewport = page.getViewport({ scale });
+    const pixelRatio = Math.min(1.75, Math.max(1, Number(window.devicePixelRatio) || 1));
+    const pixelWidth = Math.max(1, Math.floor(viewport.width * pixelRatio));
+    const pixelHeight = Math.max(1, Math.floor(viewport.height * pixelRatio));
+
+    // Keep one page canvas only. Avoid allocating a full-document canvas set.
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+    canvas.style.width = Math.floor(viewport.width) + "px";
+    canvas.style.height = Math.floor(viewport.height) + "px";
+    canvas.style.maxWidth = "none";
+
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("目前裝置無法建立 PDF 畫布。");
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, viewport.width, viewport.height);
+
+    const activeTask = page.render({
+      canvasContext: context,
+      viewport,
+      background: "#ffffff"
+    });
+    renderTask = activeTask;
+    try {
+      await activeTask.promise;
+    } catch (error) {
+      if (!(error && error.name === "RenderingCancelledException")) throw error;
+      return;
+    } finally {
+      if (renderTask === activeTask) renderTask = null;
+    }
+
+    if (destroyed || pageNumber !== currentPage) return;
+    lastRenderedPage = pageNumber;
+    pageLabel.textContent = "第 " + pageNumber + " / " + pdf.numPages + " 頁";
+    pageChanged({
+      index: pageNumber - 1,
+      pageCount: pdf.numPages,
+      percent: pdf.numPages ? (pageNumber / pdf.numPages) * 100 : 0,
+      label: "第 " + pageNumber + " 頁"
+    });
+    status("PDF 已載入 · 第 " + pageNumber + " / " + pdf.numPages + " 頁");
+    page.cleanup();
+  }
+
+  async function goToPage(pageNumber) {
+    if (!pdf || destroyed) return;
+    const next = Math.max(1, Math.min(pdf.numPages, Math.trunc(Number(pageNumber) || 1)));
+    if (next === currentPage && lastRenderedPage === currentPage) return;
+    currentPage = next;
+    pageWrap.scrollTop = 0;
+    await renderCurrentPage();
+  }
+
+  zoomOut.addEventListener("click", () => {
+    const base = zoom === 0 ? 1 : zoom;
+    zoom = Math.max(0.6, Math.round((base - 0.2) * 10) / 10);
+    updateZoomLabel();
+    void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
+  });
+  zoomIn.addEventListener("click", () => {
+    const base = zoom === 0 ? 1 : zoom;
+    zoom = Math.min(2.4, Math.round((base + 0.2) * 10) / 10);
+    updateZoomLabel();
+    void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
+  });
+  fitButton.addEventListener("click", () => {
+    zoom = 0;
+    updateZoomLabel();
+    void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
+  });
+
+  updateZoomLabel();
+  status("正在取得 PDF 文件資訊與頁面索引……");
+  try {
+    pdf = await loadingTask.promise;
+    if (destroyed) {
+      await pdf.destroy();
+      return null;
+    }
+    currentPage = Math.max(1, Math.min(pdf.numPages, Math.trunc(Number(config.initialPage) || 1)));
+    status("PDF 文件已解析，共 " + pdf.numPages + " 頁，正在載入第一個閱讀頁面……");
+    await renderCurrentPage();
+
+    if (typeof ResizeObserver === "function") {
+      resizeObserver = new ResizeObserver(() => {
+        if (destroyed || !pdf || zoom !== 0 || !lastRenderedPage) return;
+        void renderCurrentPage().catch(error => status("PDF 畫面調整失敗：" + error.message));
+      });
+      resizeObserver.observe(pageWrap);
+    }
+
+    return {
+      get currentPage() { return currentPage; },
+      get pageCount() { return pdf ? pdf.numPages : 0; },
+      async previous() {
+        if (currentPage > 1) await goToPage(currentPage - 1);
+      },
+      async next() {
+        if (pdf && currentPage < pdf.numPages) await goToPage(currentPage + 1);
+      },
+      async goTo(pageNumber) {
+        await goToPage(pageNumber);
+      },
+      async destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        if (resizeObserver) resizeObserver.disconnect();
+        resizeObserver = null;
+        if (renderTask) {
+          try { renderTask.cancel(); } catch (_) {}
+          renderTask = null;
+        }
+        try { await loadingTask.destroy(); } catch (_) {}
+        pdf = null;
+        container.replaceChildren();
+        delete container.dataset.pdfReader;
+        delete container.dataset.readerMode;
+      }
+    };
+  } catch (error) {
+    try { await loadingTask.destroy(); } catch (_) {}
+    container.replaceChildren();
+    delete container.dataset.pdfReader;
+    delete container.dataset.readerMode;
+    throw error;
+  }
+}
