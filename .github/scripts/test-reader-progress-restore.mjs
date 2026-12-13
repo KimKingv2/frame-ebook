@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createReaderRestorePlan } from "../../pages/assets/reader-progress.js";
+
+const fixedLayoutSource = readFileSync(
+  new URL("../../pages/vendor/foliate-js/fixed-layout.js", import.meta.url),
+  "utf8"
+);
 
 test("uses saved section index for fixed-layout comic EPUBs", () => {
   const plan = createReaderRestorePlan(
@@ -48,4 +54,15 @@ test("starts at the beginning when no saved position can be resolved", () => {
     { sectionCount: 0, resolveNavigation: () => null }
   );
   assert.deepEqual(plan, { cfi: null, index: null, mode: "start" });
+});
+
+
+test("same-spread restore selects the requested page side and emits the relocated index", () => {
+  const start = fixedLayoutSource.indexOf("async goToSpread(index, side, reason)");
+  const end = fixedLayoutSource.indexOf("    async select(target)", start);
+  assert.ok(start >= 0 && end > start, "FixedLayout.goToSpread method is present");
+  const method = fixedLayoutSource.slice(start, end);
+  assert.ok(method.includes("this.#side = side ?? this.#side"), "same-spread navigation updates the active page side");
+  assert.ok(method.includes("this.#render(this.#side)"), "same-spread navigation renders the selected side");
+  assert.ok(method.includes("this.#reportLocation(reason)"), "same-spread navigation publishes the restored section index");
 });

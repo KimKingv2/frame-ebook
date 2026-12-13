@@ -1196,9 +1196,13 @@
       var store = await libraryStorePromise;
       var book = await store.getBook(bookId);
       if (book) {
-        await store.updateBook(bookId, {
+        var updated = await store.updateBook(bookId, {
           progress: Object.assign({}, book.progress || {}, patch),
           lastOpenedAt: Date.now()
+        });
+        console.info('[FRAME Reader] Cloud reading position saved:', {
+          index: Number.isInteger(updated.progress?.index) ? updated.progress.index : null,
+          percent: Number(updated.progress?.percent) || 0
         });
       }
     } catch (error) {
@@ -1213,7 +1217,7 @@
     if (progressSaveTimer) clearTimeout(progressSaveTimer);
     progressSaveTimer = setTimeout(function () {
       flushLibraryProgress();
-    }, 5000);
+    }, 1000);
   }
   function setReaderProgressMeter(name, percent) {
     var value = Math.max(0, Math.min(100, Number(percent) || 0));
@@ -1906,7 +1910,7 @@
     setText('engine-status', isAndroidNativeShell
       ? 'Android · 原生 302 Range ZIP 讀取'
       : 'Foliate · HTTP Range ZIP 讀取');
-    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261213-reader-cache-resume-r1');
+    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261213-reader-cache-resume-r2');
     var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
     // Foliate's BlobReader uses file.slice() to fetch only the ZIP directory
     // and the resources needed for the current chapter/page. No full archive
@@ -2067,6 +2071,13 @@
     renderAnnotationList();
     renderBookmarkList();
     var savedProgress = libraryRecord.progress || {};
+    console.info('[FRAME Reader] Cloud reading position loaded:', {
+      index: Number.isInteger(savedProgress.index) ? savedProgress.index : null,
+      percent: Number(savedProgress.percent) || 0,
+      hasCfi: !!savedProgress.cfi,
+      fixedLayout: !!view.isFixedLayout,
+      sectionCount: parsedBook.sections && parsedBook.sections.length || 0
+    });
     var restoreHelper = await readerProgressPromise;
     var restorePlan = restoreHelper.createReaderRestorePlan(savedProgress, {
       isFixedLayout: !!view.isFixedLayout,
@@ -2194,6 +2205,8 @@
     var firstLayoutElapsed = ((window.performance && performance.now ? performance.now() : Date.now()) - firstLayoutStartedAt) / 1000;
     console.info('[FRAME Reader] First chapter layout completed:', {
       bookId: currentBookId,
+      restoredIndex: Number.isInteger(view?.lastLocation?.index) ? view.lastLocation.index : null,
+      restoreMode: restorePlan.mode,
       seconds: Number(firstLayoutElapsed.toFixed(2)),
       sections: parsedBook.sections ? parsedBook.sections.length : 0
     });

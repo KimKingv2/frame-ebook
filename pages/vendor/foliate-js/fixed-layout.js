@@ -499,7 +499,12 @@ export class FixedLayout extends HTMLElement {
     async goToSpread(index, side, reason) {
         if (index < 0 || index > this.#spreads.length - 1) return
         if (index === this.#index) {
-            this.#render(side)
+            this.#side = side ?? this.#side
+            this.#render(this.#side)
+            // Even without changing the spread, the requested page can be the
+            // opposite half of this spread. Publish that exact section so the
+            // persisted index/side does not fall back to the opening page.
+            this.#reportLocation(reason)
             return
         }
         this.#index = index
