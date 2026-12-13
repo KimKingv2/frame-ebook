@@ -213,6 +213,7 @@ export async function onRequestPost({ request, env }) {
       deletedIndexRows: Number(results?.[0]?.meta?.changes || 0),
       deletedScanStateRows: Number(results?.[1]?.meta?.changes || 0),
       deletedCoverObjects: orphanCandidates.length,
+      deletedCoverHashes: orphanCandidates,
       preservedSharedCoverObjects: sharedHashes.size,
       purgedBooks: personalPurge.books,
       purgedAnnotations: personalPurge.annotations,
