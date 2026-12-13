@@ -20,7 +20,7 @@
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261213-cloud-idb-cache-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-cloud-idb-cache-r1');
-  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261212-local-session-r2');
+  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-ram-only-r1');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
     paper: { background: '#fffefa', foreground: '#29262d', colorScheme: 'light' },
@@ -2293,7 +2293,7 @@
     if (document.hidden) flushLibraryProgress();
   });
   async function ensureLocalReaderLogin() {
-    var local = await import('/assets/local-openlist.js?v=20261212-local-session-r2');
+    var local = await import('/assets/local-openlist.js?v=20261213-ram-only-r1');
     await local.restoreLocalOpenListSession();
     if (local.isLocalOpenListReady()) return;
     var panel = el('local-reader-login');
