@@ -1,8 +1,10 @@
 import * as cloudLibraryCache from "/assets/cloud-library-cache.js?v=20261213-cloud-idb-cache-r1";
 
-/* FRAME Reader cloud-only data client.
- * Persistent library state is stored in D1/R2 and original archives remain in Alist/OpenList.
- * The browser keeps only short-lived in-memory objects needed by the active page.
+/* FRAME Reader data client.
+ * D1 remains authoritative; web/PWA/Android keep a rebuildable IndexedDB copy of
+ * catalog metadata and R2 cover thumbnails. Original EPUB/CBZ archives never
+ * enter Cache Storage, IndexedDB, OPFS or the persistent cache module.
+ * The separate Mac edition retains its existing local-WebDAV database.
  */
 const bookCache = new Map();
 let preferenceCache = null;
@@ -818,16 +820,21 @@ async function webDavSourceId(profile) {
   return "webdav:" + hash;
 }
 
-async function refreshCloudCatalog() {
-  const data = await api("/api/reading/bookshelf", {}, "無法讀取雲端書架。");
-  const items = Array.isArray(data.items) ? data.items : [];
-  if (!isLocalMacApp() && /^[a-f0-9]{64}$/i.test(String(data.cacheScope || ""))) {
-    const previousScope = await cloudLibraryCache.getCacheScope().catch(() => "");
-    await cloudLibraryCache.replaceCatalog(data.cacheScope, items).catch(() => {});
-    if (previousScope && previousScope !== data.cacheScope) bookCache.clear();
-  }
-  items.forEach(remember);
-  return items;
+let cloudCatalogRefreshPromise = null;
+function refreshCloudCatalog() {
+  if (cloudCatalogRefreshPromise) return cloudCatalogRefreshPromise;
+  cloudCatalogRefreshPromise = (async () => {
+    const data = await api("/api/reading/bookshelf", {}, "無法讀取雲端書架。");
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!isLocalMacApp() && /^[a-f0-9]{64}$/i.test(String(data.cacheScope || ""))) {
+      const previousScope = await cloudLibraryCache.getCacheScope().catch(() => "");
+      await cloudLibraryCache.replaceCatalog(data.cacheScope, items).catch(() => {});
+      if (previousScope && previousScope !== data.cacheScope) bookCache.clear();
+    }
+    items.forEach(remember);
+    return items;
+  })().finally(() => { cloudCatalogRefreshPromise = null; });
+  return cloudCatalogRefreshPromise;
 }
 async function readCachedCatalog() {
   if (isLocalMacApp()) return null;
