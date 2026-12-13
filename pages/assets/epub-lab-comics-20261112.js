@@ -1414,8 +1414,7 @@
       fontScale: '1', lineHeight: '1.65', verticalMargin: '16', horizontalMargin: '7',
       fontFamily: 'original', fontWeight: 'original', paragraphSpacing: 'original', textAlign: 'original',
       readingMode: 'paginated', pageLayout: '2', comicReadingMode: 'paginated',
-      comicPageLayout: '2',
-    comicReadingDirection: 'auto', comicImageFit: 'fit-page', backdrop: 'slate', theme: 'sepia'
+      comicPageLayout: '2', comicReadingDirection: 'auto', comicImageFit: 'fit-page', backdrop: 'slate', theme: 'sepia'
     });
     var value = savedValue && typeof savedValue === 'object' ? savedValue : {};
     if (value && typeof value === 'object') {

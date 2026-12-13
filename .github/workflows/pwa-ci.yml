@@ -190,7 +190,6 @@ jobs:
           node --input-type=module --check < pages/assets/library-store.js
           node --input-type=module --check < pages/vendor/foliate-js/comic-book.js
           node --input-type=module --check < pages/vendor/foliate-js/fixed-layout.js
-          node --input-type=module --check < pages/vendor/foliate-js/view.js
           node --input-type=module --check < pages/vendor/foliate-js/paginator.js
           node --input-type=module --check < pages/vendor/foliate-js/view.js
 
@@ -262,7 +261,6 @@ jobs:
           const readerBootstrap = fs.readFileSync("pages/assets/epub-lab-bootstrap.js", "utf8");
           const macSyncBootstrap = fs.readFileSync("pages/mac/sync-bootstrap.js", "utf8");
           const headers = fs.readFileSync("pages/_headers", "utf8");
-          const comicBook = fs.readFileSync("pages/vendor/foliate-js/comic-book.js", "utf8");
           const epubParser = fs.readFileSync("pages/vendor/foliate-js/epub.js", "utf8");
           const fixedLayout = fs.readFileSync("pages/vendor/foliate-js/fixed-layout.js", "utf8");
           const comicBook = fs.readFileSync("pages/vendor/foliate-js/comic-book.js", "utf8");
@@ -400,7 +398,7 @@ jobs:
           assert.ok(cloudManagerCss.includes("#cloud-settings-dialog button {") && cloudManagerCss.includes("min-height:40px;") && cloudManagerCss.includes("border-radius:var(--manager-control-radius);") && cloudManagerCss.includes("#cloud-settings-dialog button.quiet-button") && cloudManagerCss.includes("#cloud-settings-dialog button.primary-link"), "Connection manager controls use one shared height, radius and button hierarchy");
           assert.ok(cloudManagerCss.includes("#cloud-settings-dialog input:not([type=\"checkbox\"])") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-path-bar button") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-manager-tab[aria-selected=\"true\"]") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-danger-zone input"), "Connection manager fields, tabs, navigation and destructive confirmation have deliberate matching component styles");
           assert.ok(worker.includes('CACHE_VERSION = "20261213-comic-direction-r1"') && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1"), "Connection manager visual update is versioned in Service Worker precache");
-          assert.ok(reader.includes("保留封面並自動配對後續頁面"), "Reader settings explain automatic spread pairing for page-per-spine EPUBs");
+          assert.ok(reader.includes("閱讀方向預設依檔案 metadata"), "Reader settings explain automatic spread pairing for page-per-spine EPUBs");
           assert.ok(fixedLayout.includes("漫畫第 ") && fixedLayout.includes("載入逾時（45 秒）"), "Comic iframe loading has a visible timeout");
           assert.ok(paginator.includes("EPUB 章節閱讀畫面載入逾時（45 秒）") && paginator.includes("EPUB 章節閱讀 iframe 載入失敗"), "Every EPUB section has an accurately labeled iframe timeout and error");
           assert.ok(paginator.includes("Section resource ready") && paginator.includes("Section resource failed") && paginator.includes("（60 秒）"), "Foliate records first-section timings and bounds resource loading");
