@@ -820,6 +820,19 @@ async function webDavSourceId(profile) {
   return "webdav:" + hash;
 }
 
+const ACCESS_CACHE_SCOPE_COOKIE = "__Host-FRAME_READER_CACHE_SCOPE";
+function readAccessCacheScopeCookie() {
+  if (typeof document === "undefined") return "";
+  const prefix = ACCESS_CACHE_SCOPE_COOKIE + "=";
+  for (const part of String(document.cookie || "").split(";")) {
+    const value = part.trim();
+    if (!value.startsWith(prefix)) continue;
+    const scope = value.slice(prefix.length).trim();
+    return /^[a-f0-9]{64}$/i.test(scope) ? scope : "";
+  }
+  return "";
+}
+
 let cloudCatalogRefreshPromise = null;
 let cloudCacheScopePromise = null;
 function refreshCloudCatalog() {
@@ -838,6 +851,8 @@ function refreshCloudCatalog() {
   return cloudCatalogRefreshPromise;
 }
 function getCurrentCloudCacheScope() {
+  const pageScope = readAccessCacheScopeCookie();
+  if (pageScope) return Promise.resolve(pageScope);
   if (cloudCacheScopePromise) return cloudCacheScopePromise;
   cloudCacheScopePromise = api(
     "/api/reading/bookshelf?scope=1",

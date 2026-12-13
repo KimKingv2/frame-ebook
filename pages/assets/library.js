@@ -1,4 +1,4 @@
-import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-shelf-cache-first-r1";
+import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-shelf-cache-auth-fast-r2";
 
 const $ = id => document.getElementById(id);
 function loadCachedCover(image, hash) {
@@ -412,7 +412,7 @@ function bookshelfCountSummary() {
   return "電子書 " + books + " 本、漫畫 " + comics + " 部。";
 }
 async function refresh() {
-  $("library-status").textContent = "正在確認書架快取與帳戶……";
+  $("library-status").textContent = "正在恢復本機書架快取……";
   const syncSequenceAtStart = catalogSyncSequence;
   try {
     state.books = await listBooks();

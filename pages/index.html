@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/flutter-preview/icons/Icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="FRAME Reader">
-  <script defer src="/assets/pwa-register.js?v=20261211-pwa-r1"></script>
+  <script defer src="/assets/pwa-register.js?v=20261211-pwa-r2"></script>
   <meta name="description" content="FRAME Reader，透過 Alist／OpenList 掃描索引的雲端電子書與漫畫書架。">
   <title>FRAME Reader · My Library</title>
   <link rel="preload" as="image" href="/assets/covers/frame-sample.svg" type="image/svg+xml">
@@ -60,10 +60,10 @@
     </section>
 
     <section id="library-stats" class="library-stats" aria-label="書庫統計">
-      <article><span>BOOKS IN LIBRARY</span><strong id="book-count">00</strong><small>已收藏書籍</small></article>
-      <article><span>IN PROGRESS</span><strong id="started-count">00</strong><small>正在閱讀</small></article>
-      <article><span>BOOKS</span><strong id="epub-count">00</strong><small>文字與固定版面</small></article>
-      <article><span>COMICS</span><strong id="comic-count">00</strong><small>CBZ 圖像封存</small></article>
+      <article><span>BOOKS IN LIBRARY</span><strong id="book-count">…</strong><small>已收藏書籍</small></article>
+      <article><span>IN PROGRESS</span><strong id="started-count">…</strong><small>正在閱讀</small></article>
+      <article><span>BOOKS</span><strong id="epub-count">…</strong><small>文字與固定版面</small></article>
+      <article><span>COMICS</span><strong id="comic-count">…</strong><small>CBZ 圖像封存</small></article>
     </section>
 
     <section id="recent-section" class="recent-section" hidden>
@@ -116,13 +116,13 @@
         <section class="library-category-shelf" aria-labelledby="bookshelf-title">
           <div class="category-shelf-heading">
             <div><p class="section-kicker">READING EDITION · EPUB</p><h3 id="bookshelf-title">電子書</h3><p>EPUB 與 PDF 文字作品、文件與非虛構內容</p></div>
-            <div class="category-shelf-count"><strong id="books-shelf-count">00</strong><span>BOOKS</span></div>
+            <div class="category-shelf-count"><strong id="books-shelf-count">…</strong><span>BOOKS</span></div>
           </div>
           <div class="category-shelf-toolbar">
             <span>BOOK COLLECTION · CLOUD INDEX</span>
           </div>
           <div id="books-grid" class="book-grid library-book-grid library-category-grid" hidden></div>
-          <div id="books-empty" class="category-empty">
+          <div id="books-empty" class="category-empty" hidden>
             <span class="category-empty-mark">E</span><strong>電子書架尚未收藏作品</strong><p>先從「連接與掃描」選擇 Alist／OpenList，設定電子書目錄並執行掃描。</p>
           </div>
           <div id="books-search-empty" class="category-search-empty" hidden>沒有符合條件的電子書。</div>
@@ -130,20 +130,20 @@
         <section class="library-category-shelf library-category-comics" aria-labelledby="comicsshelf-title">
           <div class="category-shelf-heading">
             <div><p class="section-kicker">ILLUSTRATED EDITION · EPUB / CBZ</p><h3 id="comicsshelf-title">漫畫</h3><p>固定版面 EPUB、漫畫與圖像小說</p></div>
-            <div class="category-shelf-count"><strong id="comics-shelf-count">00</strong><span>COMICS</span></div>
+            <div class="category-shelf-count"><strong id="comics-shelf-count">…</strong><span>COMICS</span></div>
           </div>
           <div class="category-shelf-toolbar">
             <span>COMIC COLLECTION · CLOUD INDEX</span>
           </div>
           <div id="comics-grid" class="book-grid library-book-grid library-category-grid" hidden></div>
-          <div id="comics-empty" class="category-empty">
+          <div id="comics-empty" class="category-empty" hidden>
             <span class="category-empty-mark comic-empty-mark">▧</span><strong>漫畫書架尚未收藏作品</strong><p>從「連接與掃描」設定漫畫目錄，掃描 EPUB／CBZ 後便會自動加入書架。</p>
           </div>
           <div id="comics-search-empty" class="category-search-empty" hidden>沒有符合條件的漫畫。</div>
         </section>
       </div>
       <p id="result-count" class="result-count"></p>
-      <p id="library-status" class="library-status" role="status" aria-live="polite">正在開啟我的書架……</p>
+      <p id="library-status" class="library-status" role="status" aria-live="polite">正在恢復本機書架快取……</p>
     </section>
 
     <section id="library-privacy" class="library-privacy">
@@ -215,6 +215,6 @@
 
   <script src="/vendor/jszip/jszip.min.js"></script>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/library.js?v=20261213-shelf-cache-first-r1"></script>
+  <script type="module" src="/assets/library.js?v=20261213-shelf-cache-auth-fast-r2"></script>
 </body>
 </html>

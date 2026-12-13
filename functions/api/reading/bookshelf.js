@@ -1,4 +1,4 @@
-import { json, getDatabase, requireAuth, getAccessIdentity, getOpenListRootPaths, normalizePath } from "../../_lib/common.js";
+import { json, getDatabase, requireAuth, getAccessCacheScope, getOpenListRootPaths, normalizePath } from "../../_lib/common.js";
 import { READER_PROVIDERS, readerBookIdForFilename, migrateLegacyReaderBookIds } from "../../_lib/reader-data.js";
 
 const CATALOG_PROVIDER = "vps";
@@ -7,11 +7,6 @@ const DEFAULT_ROOTS = {
   books: "/中國移動雲盤/Kim King/04 Boooooks/01 Books 歸檔",
   comics: "/中國移動雲盤/Kim King/11 Comic"
 };
-
-async function cacheScopeForUser(userId) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(userId || "")));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-}
 
 async function loadPreferences(db, userId) {
   const result = await db.prepare(
@@ -27,14 +22,13 @@ async function loadPreferences(db, userId) {
 export async function onRequestGet({ request, env }) {
   const denied = await requireAuth(request, env);
   if (denied) return denied;
-  let identity;
-  try { identity = await getAccessIdentity(request, env); }
-  catch (error) { return json({ error: error?.message || "Cloudflare Access 身分驗證失敗。", }, error?.status || 503); }
-
-  let cacheScope;
-  try { cacheScope = await cacheScopeForUser(identity.userId); }
-  catch (error) {
-    return json({ error: "建立書架快取識別碼失敗：" + String(error?.message || error).slice(0, 120) }, 503);
+  let identity, cacheScope;
+  try {
+    const scoped = await getAccessCacheScope(request, env);
+    identity = scoped.identity;
+    cacheScope = scoped.cacheScope;
+  } catch (error) {
+    return json({ error: error?.message || "Cloudflare Access 身分驗證失敗。" }, error?.status || 503);
   }
   // Fast path for an already-cached bookshelf: authenticate the current Access
   // user and return only their one-way cache scope, without running D1 catalog

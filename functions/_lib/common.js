@@ -294,7 +294,8 @@ export async function getAccessIdentity(request, env) {
       // Keep the existing namespace + subject derivation format so users retain
       // their D1 identity when the JWT issuer matches the previously configured Team Domain.
       userId: await sha256Hex(issuer + "\\n" + subject.toLowerCase()),
-      email: String(claims?.email || "").slice(0, 320)
+      email: String(claims?.email || "").slice(0, 320),
+      expiresAt: Number(claims?.exp) || 0
     };
   } catch (cause) {
     const error = new Error("Cloudflare Access 身分資訊讀取失敗：" +
@@ -302,4 +303,12 @@ export async function getAccessIdentity(request, env) {
     error.status = 401;
     throw error;
   }
+}
+
+
+// One-way cache partition shared by the bookshelf API and authenticated page shell.
+// The value contains no email or readable identity data.
+export async function getAccessCacheScope(request, env) {
+  const identity = await getAccessIdentity(request, env);
+  return { identity, cacheScope: await sha256Hex(identity.userId) };
 }

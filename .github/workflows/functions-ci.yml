@@ -27,6 +27,8 @@ jobs:
         run: node --test functions/tests/*.test.js
       - name: Check Pages Function module syntax
         run: |
+          node --input-type=module --check < functions/_middleware.js
+          node --input-type=module --check < functions/_lib/common.js
           node --check functions/api/device/sync/push.js
           node --check functions/api/reading/state.js
           node --input-type=module --check < functions/api/reading/delete-book.js
