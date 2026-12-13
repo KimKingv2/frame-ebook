@@ -2,7 +2,7 @@ import {
   json, getDatabase, requireAuth, isSameOrigin, getAccessIdentity,
   normalizePath, isWithinRoot
 } from "../../_lib/common.js";
-import { readerBookIdForFilename, migrateLegacyReaderBookIds } from "../../_lib/reader-data.js";
+import { readerBookIdForFilename } from "../../_lib/reader-data.js";
 
 const PROVIDERS = new Set(["vps", "worker", "mobile", "local"]);
 const LIBRARIES = new Set(["books", "comics"]);
@@ -67,7 +67,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
-    await migrateLegacyReaderBookIds(db, identity.userId);
+    // The bookshelf endpoint completes legacy identity migration before rendering its actions.
 
     const indexed = await db.prepare(
       "SELECT name,format FROM cloud_catalog WHERE provider IN (" + CATALOG_PROVIDERS_SQL + ") " +
