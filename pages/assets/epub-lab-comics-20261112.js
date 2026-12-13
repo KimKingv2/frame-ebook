@@ -19,8 +19,8 @@
   var editingAnnotation = null;
   var Overlayer = null;
   var annotationBusy = false;
-  var libraryStorePromise = import('/assets/library-store.js?v=20261213-pdf-range-r1');
-  var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r1');
+  var libraryStorePromise = import('/assets/library-store.js?v=20261213-pdf-range-r2');
+  var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r1');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
@@ -1786,7 +1786,7 @@
     var source = await sourceModule.fetchCloudBookFile(libraryRecord);
     activeDeliveryLabel = deliveryLabelForSource(source);
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261213-pdf-range-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261213-pdf-range-r2');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
