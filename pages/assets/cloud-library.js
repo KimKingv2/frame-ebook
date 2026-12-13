@@ -1,4 +1,4 @@
-import { refreshCloudCatalogCache, clearCloudCatalogCache } from "/assets/cloud-catalog-cache.js?v=20261213-persistent-cloud-cache-r1";
+import { refreshCloudCatalogCache, clearCloudCatalogCache, removeCachedCloudCovers } from "/assets/cloud-catalog-cache.js?v=20261213-persistent-cloud-cache-r1";
 import { ZipReader, BlobWriter, TextWriter } from "/vendor/foliate-js/vendor/zip.js";
 
 const $ = id => document.getElementById(id);
@@ -1235,6 +1235,7 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
           body:JSON.stringify({provider:scope.provider,library:scope.library,rootPath:scope.rootPath,targetPath:scope.targetPath,scanId:scanState.scanId})
         });
         const completed=await readJsonResponse(response,"清理過期索引失敗。");
+        await removeCachedCloudCovers(completed.deletedCoverHashes || []);
         scanState.completed=true;
         scanState.completedAt=new Date().toISOString();
         scanState.removedCount=Number(completed.removed||0);
@@ -1361,6 +1362,7 @@ async function runLibraryScan(library,options={}) {
         body:JSON.stringify({provider:state.activeProvider,library,rootPath,targetPath})
       });
       const cleared=await readJsonResponse(response,"清理 D1 索引與 R2 孤兒封面失敗；尚未開始重掃。");
+      await removeCachedCloudCovers(cleared.deletedCoverHashes || []);
       appendIndexLog(
         "重掃前清理完成：D1 索引 "+Number(cleared.deletedIndexRows||0)+" 筆；掃描狀態 "+
         Number(cleared.deletedScanStateRows||0)+" 筆；R2 孤兒封面 "+Number(cleared.deletedCoverObjects||0)+
@@ -1761,6 +1763,7 @@ async function deleteCloudFolder(item) {
       })
     });
     const cleared=await readJsonResponse(response,"刪除資料夾書庫資料失敗。");
+    await removeCachedCloudCovers(cleared.deletedCoverHashes || []);
     await refreshCloudCatalogCache({force:true});
     const currentPath=state.currentPath,currentPage=state.page;
     await loadDirectory(currentPath,currentPage);
