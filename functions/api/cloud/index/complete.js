@@ -23,28 +23,69 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "索引來源、分類、根目錄、目標資料夾或掃描識別碼無效。" }, 400);
   }
 
+  const bucket = env.FRAME_READER_COVERS;
+  if (!bucket || typeof bucket.delete !== "function") {
+    return json({ error: "R2 binding FRAME_READER_COVERS 尚未設定 delete 權限；D1 尚未清除。" }, 503);
+  }
+
   try {
-    const statement = targetPath === rootPath
-      ? db.prepare("DELETE FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? AND scan_id<>?")
-          .bind(library, rootPath, scanId)
+    const deleteWhere = targetPath === rootPath
+      ? "provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? AND scan_id<>?"
       : (() => {
           const prefix = targetPath + "/";
-          return db.prepare(
-            "DELETE FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? " +
-            "AND (path=? OR substr(path,1,?)=?) AND scan_id<>?"
-          ).bind(library, rootPath, targetPath, prefix.length, prefix, scanId);
+          return "provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? " +
+            "AND (path=? OR substr(path,1,?)=?) AND scan_id<>?";
         })();
-    const result = await statement.run();
+    const deleteBindings = targetPath === rootPath
+      ? [library, rootPath, scanId]
+      : [library, rootPath, targetPath, (targetPath + "/").length, targetPath + "/", scanId];
+
+    // Resolve old content-addressed R2 covers before removing stale D1 rows.
+    // A hash is deleted only when no catalogue row outside this stale scope
+    // still references it. R2 deletion is idempotent, so the operation can
+    // safely be retried if the following D1 delete fails.
+    const oldCoverRows = await db.prepare(
+      "SELECT DISTINCT cover_hash FROM cloud_catalog WHERE " + deleteWhere + " AND cover_hash IS NOT NULL"
+    ).bind(...deleteBindings).all();
+    const oldHashes = [...new Set((oldCoverRows?.results || [])
+      .map(row => String(row.cover_hash || "").toLowerCase())
+      .filter(hash => /^[a-f0-9]{64}$/.test(hash)))];
+    const sharedHashes = new Set();
+    for (let offset = 0; offset < oldHashes.length; offset += 80) {
+      const chunk = oldHashes.slice(offset, offset + 80);
+      const marks = chunk.map(() => "?").join(",");
+      const references = await db.prepare(
+        "SELECT DISTINCT cover_hash FROM cloud_catalog WHERE cover_hash IN (" + marks + ") AND NOT (" + deleteWhere + ")"
+      ).bind(...chunk, ...deleteBindings).all();
+      for (const row of references?.results || []) {
+        const hash = String(row.cover_hash || "").toLowerCase();
+        if (/^[a-f0-9]{64}$/.test(hash)) sharedHashes.add(hash);
+      }
+    }
+    const orphanHashes = oldHashes.filter(hash => !sharedHashes.has(hash));
+    for (let offset = 0; offset < orphanHashes.length; offset += 500) {
+      await bucket.delete(orphanHashes.slice(offset, offset + 500).map(hash => "covers/" + hash));
+    }
+
+    const result = await db.prepare(
+      "DELETE FROM cloud_catalog WHERE " + deleteWhere
+    ).bind(...deleteBindings).run();
     return json({
       ok: true,
       removed: Number(result?.meta?.changes || 0),
+      deletedCoverObjects: orphanHashes.length,
+      preservedSharedCoverObjects: sharedHashes.size,
       provider,
       library,
       rootPath,
       targetPath,
       scanId
     });
-  } catch {
-    return json({ error: "清理已不存在的索引項目失敗。掃描進度仍保留，可重新完成清理。" }, 503);
+  } catch (error) {
+    return json({
+      error: "清理已不存在的索引項目或 R2 孤兒封面失敗：" +
+        String(error?.message || error).slice(0, 240) +
+        "。掃描進度仍保留，可重新完成清理。"
+    }, 503);
   }
 }
