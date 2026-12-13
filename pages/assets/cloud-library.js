@@ -98,7 +98,7 @@ function readFolderScanRequestFromUrl() {
 state.pendingFolderScanRequest = readFolderScanRequestFromUrl();
 function fileKind(item) {
   const ext=String(item.name||"").split(".").pop().toLowerCase();
-  return ext==="epub"?"EPUB":ext==="cbz"?"CBZ":"";
+  return ext==="epub"?"EPUB":ext==="cbz"?"CBZ":ext==="pdf"?"PDF":"";
 }
 function zipPath(value) {
   const parts=[];
@@ -1139,14 +1139,14 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
       appendIndexLog("目錄列表完成："+currentFolder+"；第 "+page+" 頁；本頁 "+found.length+"/"+Number(listing.total||found.length)+" 項；耗時 "+listElapsed+" ms","success");
 
       const entries=[];
-      let folderCount=0,epubCount=0,cbzCount=0;
+      let folderCount=0,epubCount=0,cbzCount=0,pdfCount=0;
       for(const item of found) {
         const path=normalizePath(item.path||joinPath(currentFolder,item.name));
         const name=String(item.name||"");
         if(!path||!name)continue;
         const isDir=!!item.isDir;
         const format=isDir?"":fileKind(item);
-        const allowed=isDir||(scope.library==="comics"?(format==="EPUB"||format==="CBZ"):format==="EPUB");
+        const allowed=isDir||(scope.library==="comics"?(format==="EPUB"||format==="CBZ"):(format==="EPUB"||format==="PDF"));
         if(!allowed||!isWithinRoot(path,scope.rootPath))continue;
         entries.push({path,parentPath:currentFolder,name,isDir,format,size:Math.max(0,Number(item.size)||0),modified:item.modified||null});
         if(isDir) {
@@ -1158,12 +1158,13 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
           }
         } else if(format==="EPUB")epubCount++;
         else if(format==="CBZ")cbzCount++;
+        else if(format==="PDF")pdfCount++;
       }
 
       const skipped=Math.max(0,found.length-entries.length);
       batch.skipped+=skipped;
       batch.entries+=found.length;
-      appendIndexLog("本頁項目：資料夾 "+folderCount+" 個；EPUB "+epubCount+" 個；CBZ "+cbzCount+" 個；格式不符／範圍外略過 "+skipped+" 個。");
+      appendIndexLog("本頁項目：資料夾 "+folderCount+" 個；EPUB "+epubCount+" 本；PDF "+pdfCount+" 本；CBZ "+cbzCount+" 部；格式不符／範圍外略過 "+skipped+" 個。");
       appendIndexLog("D1 索引寫入開始："+entries.length+" 筆。");
       const writeStarted=performance.now();
       batch.currentWriteCount=entries.length;
@@ -1665,7 +1666,7 @@ async function loadDirectory(path=getActiveRoot(),page=1) {
       const items=(Array.isArray(result.items)?result.items:[]).map(item=>({
         ...item,format:item.isDir?"":fileKind(item)
       })).filter(item=>item.isDir||
-        (scope.library==="books"?item.format==="EPUB":item.format==="EPUB"||item.format==="CBZ"));
+        (scope.library==="books"?item.format==="EPUB"||item.format==="PDF":item.format==="EPUB"||item.format==="CBZ"));
       data={...result,ok:true,items};
     } else {
       const query=new URLSearchParams({
@@ -1886,7 +1887,7 @@ async function openCloudBook(item) {
     $("cloud-browser-status").textContent = "檔案路徑超出目前書庫根目錄。";
     return;
   }
-  if ((scope.library === "books" && item.format !== "EPUB") ||
+  if ((scope.library === "books" && item.format !== "EPUB" && item.format !== "PDF") ||
       (scope.library === "comics" && item.format !== "EPUB" && item.format !== "CBZ")) {
     $("cloud-browser-status").textContent = "檔案格式與目前選擇的書庫分類不符。";
     return;
