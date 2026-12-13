@@ -1,4 +1,4 @@
-import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-cloud-idb-cache-r1";
+import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-pdf-range-r1";
 
 const $ = id => document.getElementById(id);
 function loadCachedCover(image, hash) {
