@@ -1,3 +1,5 @@
+import * as cloudLibraryCache from "/assets/cloud-library-cache.js?v=20261213-cloud-idb-cache-r1";
+
 /* FRAME Reader cloud-only data client.
  * Persistent library state is stored in D1/R2 and original archives remain in Alist/OpenList.
  * The browser keeps only short-lived in-memory objects needed by the active page.
@@ -719,7 +721,9 @@ async function readJson(response, fallback) {
   let data = {};
   try { data = await response.json(); } catch (_) {}
   if (!response.ok || data?.ok === false || data?.error) {
-    throw new Error(String(data?.error || fallback || ("HTTP " + response.status)));
+    const error = new Error(String(data?.error || fallback || ("HTTP " + response.status)));
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -814,11 +818,52 @@ async function webDavSourceId(profile) {
   return "webdav:" + hash;
 }
 
-async function listBooks() {
+async function refreshCloudCatalog() {
   const data = await api("/api/reading/bookshelf", {}, "無法讀取雲端書架。");
   const items = Array.isArray(data.items) ? data.items : [];
+  if (!isLocalMacApp() && /^[a-f0-9]{64}$/i.test(String(data.cacheScope || ""))) {
+    const previousScope = await cloudLibraryCache.getCacheScope().catch(() => "");
+    await cloudLibraryCache.replaceCatalog(data.cacheScope, items).catch(() => {});
+    if (previousScope && previousScope !== data.cacheScope) bookCache.clear();
+  }
   items.forEach(remember);
   return items;
+}
+async function readCachedCatalog() {
+  if (isLocalMacApp()) return null;
+  const items = await cloudLibraryCache.readCatalog().catch(() => null);
+  if (Array.isArray(items)) items.forEach(remember);
+  return items;
+}
+async function listBooks() {
+  if (isLocalMacApp()) {
+    const data = await api("/api/reading/bookshelf", {}, "無法讀取本機書架。");
+    const items = Array.isArray(data.items) ? data.items : [];
+    items.forEach(remember);
+    return items;
+  }
+  try {
+    return await refreshCloudCatalog();
+  } catch (error) {
+    if (error?.status === 401 || error?.status === 403) throw error;
+    const cached = await readCachedCatalog();
+    if (Array.isArray(cached)) return cached;
+    throw error;
+  }
+}
+async function getCoverObjectUrl(hash) {
+  if (!isLocalMacApp() && !(await cloudLibraryCache.getCacheScope().catch(() => ""))) {
+    try { await refreshCloudCatalog(); } catch (_) {}
+  }
+  return cloudLibraryCache.getCoverObjectUrl(hash);
+}
+async function removeCachedCloudBook(descriptor) {
+  if (isLocalMacApp()) return 0;
+  return cloudLibraryCache.removeCatalogEntry(descriptor || {});
+}
+async function invalidateCloudCatalogScope(scope) {
+  if (isLocalMacApp()) return 0;
+  return cloudLibraryCache.invalidateCatalogScope(scope || {});
 }
 async function addLocalBook(book) {
   if (!isLocalMacApp()) throw new Error("只能在 FRAME Ebook Mac 版加入本機書架。");
@@ -885,7 +930,10 @@ async function getBook(bookOrId) {
     const localBooks = isLocalMacApp()
       ? await api("/api/reading/bookshelf", {}, "無法讀取本機書架。")
       : { items: [] };
-    const localBook = (localBooks.items || []).find(item => String(item.id) === descriptor.id);
+    const cachedBooks = !isLocalMacApp() ? await cloudLibraryCache.readCatalog().catch(() => null) : null;
+    const localBook = (localBooks.items || []).find(item => String(item.id) === descriptor.id) ||
+      (Array.isArray(cachedBooks) ? cachedBooks.find(item =>
+        String(item.id) === descriptor.id && String(item.cloudSource?.path || item.path || "") === descriptor.path) : null);
     const base = bookCache.get(descriptor.id) || localBook || {
       id: descriptor.id,
       sourceType: "cloud",
@@ -979,7 +1027,12 @@ async function updateBook(id, patch = {}) {
     appearance: remote.appearance || book.appearance || {},
     lastOpenedAt: Number(remote.lastOpenedAt) || book.lastOpenedAt || 0
   };
-  return remember(updated);
+  remember(updated);
+  if (!isLocalMacApp()) {
+    const cacheScope = await cloudLibraryCache.getCacheScope().catch(() => "");
+    if (cacheScope) await cloudLibraryCache.upsertCatalogBook(cacheScope, updated).catch(() => {});
+  }
+  return updated;
 }
 
 async function saveAnnotation(annotation) {
@@ -1074,7 +1127,9 @@ async function setReadingSetting(key, value) {
 
 
 export {
-  getBook, updateBook, listBooks, cloudBookId, webDavSourceId, getBookIdMigrationReport, ensureLocalSourceIds, addLocalBook, saveLocalBookCover, removeLocalBook,
+  getBook, updateBook, listBooks, refreshCloudCatalog, readCachedCatalog, getCoverObjectUrl,
+  removeCachedCloudBook, invalidateCloudCatalogScope,
+  cloudBookId, webDavSourceId, getBookIdMigrationReport, ensureLocalSourceIds, addLocalBook, saveLocalBookCover, removeLocalBook,
   saveAnnotation, listAnnotations, deleteAnnotation, localDayKey,
   recordReadingEvent, getReadingEvents, getReadingSetting, setReadingSetting,
   getLocalSyncQueue, acknowledgeLocalSyncQueue, getLocalSyncMeta, setLocalSyncMeta,
