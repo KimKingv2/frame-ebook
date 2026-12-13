@@ -99,6 +99,11 @@ export const makeComicBook = async ({ entries, loadText, loadBlob, getSize }, fi
     // CBZ pages are not semantic chapters. Expose folder-level entries; page controls handle individual images.
     book.toc = makeDirectoryTOC(files)
     book.rendition = { layout: 'pre-paginated' }
+    book.getLoadedResourceBytes = () => {
+        let total = 0
+        for (const name of urls.keys()) total += Math.max(0, Number(getSize(name)) || 0)
+        return total
+    }
     book.resolveHref = href => ({ index: book.sections.findIndex(s => s.id === href) })
     book.splitTOCHref = href => [href, null]
     book.getTOCFragment = doc => doc.documentElement
