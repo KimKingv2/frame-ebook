@@ -713,6 +713,7 @@ class Loader {
     #cache = new Map()
     #children = new Map()
     #refCount = new Map()
+    #sizes = new Map()
     eventTarget = new EventTarget()
     constructor({ loadText, loadBlob, resources }) {
         this.loadText = loadText
@@ -730,7 +731,9 @@ class Loader {
         this.eventTarget.dispatchEvent(event)
         const newData = await event.detail.data
         const newType = await event.detail.type
-        const url = URL.createObjectURL(new Blob([newData], { type: newType }))
+        const blob = new Blob([newData], { type: newType })
+        const url = URL.createObjectURL(blob)
+        this.#sizes.set(href, blob.size)
         this.#cache.set(href, url)
         this.#refCount.set(href, 1)
         if (parent) {
@@ -759,6 +762,7 @@ class Loader {
             URL.revokeObjectURL(this.#cache.get(href))
             this.#cache.delete(href)
             this.#refCount.delete(href)
+            this.#sizes.delete(href)
             // unref children
             const childList = this.#children.get(href)
             if (childList) while (childList.length) this.unref(childList.pop())
@@ -909,8 +913,17 @@ class Loader {
     unloadItem(item) {
         this.unref(item?.href)
     }
+    get loadedBytes() {
+        let total = 0
+        for (const size of this.#sizes.values()) total += size
+        return total
+    }
     destroy() {
         for (const url of this.#cache.values()) URL.revokeObjectURL(url)
+        this.#cache.clear()
+        this.#refCount.clear()
+        this.#sizes.clear()
+        this.#children.clear()
     }
 }
 
@@ -1047,6 +1060,9 @@ ${doc.querySelector('parsererror').innerText}`)
     }
     getMediaOverlay() {
         return new MediaOverlay(this, this.#loadXML.bind(this))
+    }
+    getLoadedResourceBytes() {
+        return this.#loader?.loadedBytes ?? 0
     }
     resolveCFI(cfi) {
         return this.resources.resolveCFI(cfi)
