@@ -189,7 +189,7 @@ a { color: inherit; }
 .recent-section { padding: 7px 0 45px; }
 .library-section-heading { margin-bottom: 20px; }
 .library-section-heading .section-subtitle { padding-bottom: 5px; }
-.recent-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 15px; }
+.recent-grid { grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 19px 13px; }
 .library-shelf { padding-top: 42px; }
 .library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin: 0 0 23px; }
 .library-search { display: flex; align-items: center; gap: 9px; width: min(430px,100%); min-height: 43px; padding: 0 13px; border: 1px solid rgba(205,188,239,.16); border-radius: 7px; color: #9d8bbb; background: rgba(27,23,37,.8); }
@@ -684,8 +684,8 @@ a { color: inherit; }
   gap: 19px 13px;
 }
 .recent-grid {
-  grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: 15px;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: 19px 13px;
 }
 .library-folder-card .library-card-open { cursor: pointer; }
 .library-folder-card .library-cover { aspect-ratio: 2 / 3; }
@@ -812,11 +812,12 @@ a { color: inherit; }
 }
 @media (max-width: 980px) {
   .library-category-grid,
-  .folder-books-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+  .folder-books-grid,
+  .recent-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 }
 @media (max-width: 760px) {
   .library-category-grid,
-  .folder-books-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .folder-books-grid,
   .recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
@@ -851,7 +852,4 @@ a { color: inherit; }
 }
 
 
-/* Recent reading and bookshelf actions: six-item layout and aligned utility controls. */
-@media (max-width: 640px) {
-  .recent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px 10px; }
-}
+/* Recent reading shares bookshelf cover sizing at every responsive breakpoint. */

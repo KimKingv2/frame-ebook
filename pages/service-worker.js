@@ -24,7 +24,7 @@ const CORE_ASSETS = [
   "/assets/brand/frame-reader-icon.svg",
   "/assets/epub-lab-bootstrap.js?v=20261212-csp-r1",
   "/mac/sync-bootstrap.js?v=20261212-csp-r1",
-  "/assets/site.css?v=20261213-folder-card-single-action-r1",
+  "/assets/site.css?v=20261213-recent-cover-size-r1",
   "/assets/site.css?v=20261116-cloud-only-r3",
   "/assets/site.css?v=20261116-cloud-manager-r1",
   "/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1",
