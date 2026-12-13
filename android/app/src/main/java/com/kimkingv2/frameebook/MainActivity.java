@@ -149,6 +149,10 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
 
         webView = new WebView(this);
+        // Remove any legacy WebView HTTP resource cache at startup. This does
+        // not clear DOM storage/IndexedDB, which stores only the D1 catalog
+        // snapshot and R2 cover thumbnails for the cloud bookshelf.
+        webView.clearCache(true);
         webView.setBackgroundColor(COLOR_BACKGROUND);
         webView.setVerticalScrollBarEnabled(true);
         webView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -156,6 +160,10 @@ public final class MainActivity extends Activity {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         installSecureCredentialBridge(webView);
         WebSettings settings = webView.getSettings();
+        // Book archives must never be served from or added to WebView's HTTP
+        // resource cache. IndexedDB remains enabled separately for catalog and
+        // thumbnail metadata; this setting does not disable DOM storage.
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
