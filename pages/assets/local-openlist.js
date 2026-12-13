@@ -372,16 +372,18 @@ export async function fetchLocalFileRange(path,start,end){
   const response=await fetch(info.rawUrl,{
     method:"GET",mode:"cors",credentials:"omit",redirect:"follow",
     headers:{Range:"bytes="+start+"-"+end},
-    ...fetchAddressOptions(info.rawUrl)
+    ...fetchAddressOptions(info.rawUrl),
+    cache:"no-store"
   });
   return response;
 }
-export async function fetchLocalFileBlob(path){
+export async function fetchLocalFileArrayBuffer(path){
   const info=await getLocalFileInfo(path);
   const response=await fetch(info.rawUrl,{
     method:"GET",mode:"cors",credentials:"omit",redirect:"follow",
-    ...fetchAddressOptions(info.rawUrl)
+    ...fetchAddressOptions(info.rawUrl),
+    cache:"no-store"
   });
   if(!response.ok)throw new Error("本地 OpenList 檔案下載失敗（HTTP "+response.status+"）。");
-  return response.blob();
+  return response.arrayBuffer();
 }
