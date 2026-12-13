@@ -1783,17 +1783,14 @@
     }
 
     var sourceModule = await cloudBookSourcePromise;
-    var url = await sourceModule.getCloudBookPdfUrl(libraryRecord);
-    var provider = String(libraryRecord.cloudSource && libraryRecord.cloudSource.provider || '');
-    var isAndroidNativeShell = String(navigator.userAgent || '').indexOf('FRAMEReaderAndroid/1') >= 0;
-    activeDeliveryLabel = provider === 'local' ? '本地 OpenList Range'
-      : isAndroidNativeShell ? '302 網盤 Range 直連' : 'Cloudflare Range 代理';
+    var source = await sourceModule.fetchCloudBookFile(libraryRecord);
+    activeDeliveryLabel = deliveryLabelForSource(source);
 
     var pdfModule = await import('/assets/pdf-reader.js?v=20261213-pdf-range-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
-      url: url,
+      file: source,
       initialPage: initialPage,
       onStatus: function (message) {
         setText('reader-status', message);
