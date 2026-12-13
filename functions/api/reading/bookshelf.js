@@ -59,6 +59,7 @@ export async function onRequestGet({ request, env }) {
 
     const rawRows = [];
     const rowMap = new Map();
+    let truncated = false;
     for (const library of ["books","comics"]) {
       for (const rootPath of rootCandidates[library]) {
         let rows;
@@ -72,7 +73,7 @@ export async function onRequestGet({ request, env }) {
             "AND format IN ("+(library === "books" ? "'EPUB'" : "'EPUB','CBZ'")+")) " +
             "SELECT provider,path,parent_path,name,format,size_bytes,modified_at,cover_hash,cover_type,cover_status," +
             "book_title,book_creator,book_language,book_description,book_publisher,book_date,book_identifier,book_subjects_json,book_metadata_status,indexed_at " +
-            "FROM ranked WHERE rn=1 ORDER BY path LIMIT 10000"
+            "FROM ranked WHERE rn=1 ORDER BY path LIMIT 10001"
           ).bind(library,rootPath).all();
         } catch (error) {
           if (!String(error?.message || error).toLowerCase().includes("no such column: book_title")) throw error;
@@ -83,10 +84,12 @@ export async function onRequestGet({ request, env }) {
             "FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? AND is_dir=0 " +
             "AND format IN ("+(library === "books" ? "'EPUB'" : "'EPUB','CBZ'")+")) " +
             "SELECT provider,path,parent_path,name,format,size_bytes,modified_at,cover_hash,cover_type,cover_status,indexed_at " +
-            "FROM ranked WHERE rn=1 ORDER BY path LIMIT 10000"
+            "FROM ranked WHERE rn=1 ORDER BY path LIMIT 10001"
           ).bind(library,rootPath).all();
         }
-        for (const row of rows.results || []) {
+        const resultRows = rows.results || [];
+        if (resultRows.length > 10000) truncated = true;
+        for (const row of resultRows.slice(0, 10000)) {
           const key = library + "\n" + String(row.path || "");
           const normalizedRow = {
             book_title:"",book_creator:"",book_language:"",book_description:"",
@@ -216,7 +219,7 @@ export async function onRequestGet({ request, env }) {
     }
 
     items.sort((a,b) => String(a.path).localeCompare(String(b.path),"zh-Hant",{numeric:true,sensitivity:"base"}));
-    return json({ ok: true, provider, roots, items, count: items.length });
+    return json({ ok: true, provider, roots, items, count: items.length, truncated });
   } catch (error) {
     return json({ error: "載入雲端書架失敗：" + String(error?.message || error).slice(0, 180) }, 503);
   }
