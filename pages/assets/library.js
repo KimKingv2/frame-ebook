@@ -1,4 +1,4 @@
-import { listBooks, getBook, updateBook, getCloudCoverObjectUrl } from "/assets/library-store.js?v=20261213-persistent-cloud-cache-r1";
+import { listBooks, getBook, updateBook, getCloudCoverObjectUrl, removeCachedCloudCovers } from "/assets/library-store.js?v=20261213-persistent-cloud-cache-r1";
 
 const $ = id => document.getElementById(id);
 const state = { books: [], query: "", sort: "title", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null };
@@ -569,6 +569,7 @@ async function deleteCloudBook(book, button) {
       throw new Error(data.error || "刪除失敗，請稍後重試。");
     }
 
+    await removeCachedCloudCovers(data.deletedCoverHashes || []);
     await refresh({ forceRefresh: true });
     const coverText = Number(data.deletedCoverObjects || 0)
       ? "，並清理 " + Number(data.deletedCoverObjects || 0) + " 個孤兒封面"
