@@ -45,7 +45,7 @@ function buildDownloadHeaders(upstream, path, metadata, isComics) {
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", isComics && /\.cbz$/i.test(path)
       ? "application/vnd.comicbook+zip"
-      : "application/epub+zip");
+      : /\\.pdf$/i.test(path) ? "application/pdf" : "application/epub+zip");
   }
   return headers;
 }
@@ -71,7 +71,7 @@ export async function onRequestGet({ request, env }) {
   if (!path || path === "/" || !rootPath) return json({ error: "檔案路徑或書庫根目錄無效。" }, 400);
   const allowedExtension = library === "comics" ? /\.(epub|cbz)$/i : /\.epub$/i;
   if (!allowedExtension.test(path)) {
-    return json({ error: library === "comics" ? "漫畫來源只允許 EPUB 或 CBZ 檔案。" : "電子書來源只允許 EPUB 檔案。" }, 415);
+    return json({ error: library === "comics" ? "漫畫來源只允許 EPUB 或 CBZ 檔案。" : "電子書來源只允許 EPUB 或 PDF 檔案。" }, 415);
   }
 
   const db = getDatabase(env);
@@ -80,7 +80,8 @@ export async function onRequestGet({ request, env }) {
     const indexed = await db.prepare(
       "SELECT is_dir,format FROM cloud_catalog WHERE provider IN ('vps','worker','mobile','local') AND library=? AND root_path=? AND path=? AND is_dir=0 ORDER BY indexed_at DESC,CASE WHEN provider='vps' THEN 1 ELSE 0 END DESC LIMIT 1"
     ).bind(library, rootPath, path).first();
-    const expectedFormat = path.toLowerCase().endsWith(".cbz") ? "CBZ" : "EPUB";
+    const lowerPath = path.toLowerCase();
+    const expectedFormat = lowerPath.endsWith(".cbz") ? "CBZ" : lowerPath.endsWith(".pdf") ? "PDF" : "EPUB";
     if (!indexed || Number(indexed.is_dir) !== 0 || indexed.format !== expectedFormat) {
       return json({ error: "這個檔案不在目前來源的書庫索引中。請先完成或更新索引，再重新載入書架。" }, 404);
     }
@@ -165,7 +166,7 @@ export async function onRequestGet({ request, env }) {
     }
 
     // Stream the upstream response through Pages without buffering the whole
-    // EPUB/CBZ in the Function. This keeps the browser request same-origin and
+    // EPUB/CBZ/PDF in the Function. This keeps the browser request same-origin and
     // avoids cross-origin CORS restrictions while preserving HTTP Range.
     const upstreamHeaders = new Headers();
     const range = getRangeHeader(request);
