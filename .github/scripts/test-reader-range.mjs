@@ -75,8 +75,12 @@ await assert.rejects(
   "the response body length must match Content-Range"
 );
 
+const longData = Uint8Array.from({ length: 96 }, (_, index) => index & 255);
 await assert.rejects(
-  () => readVerifiedRange(async () => partialResponse(0, 0), 0, 64, totalSize, { maxSubRanges: 64 }),
+  () => readVerifiedRange(async (start) => new Response(longData.slice(start, start + 1), {
+    status: 206,
+    headers: { "Content-Range": "bytes " + start + "-" + start + "/96" }
+  }), 0, 65, 96),
   /超過 64 次/,
   "too many tiny range responses must be bounded"
 );
