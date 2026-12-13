@@ -21,8 +21,10 @@ on:
       - "functions/api/reading/state.js"
       - "functions/api/reading/annotations.js"
       - "functions/api/reading/events.js"
+      - "functions/api/reading/delete-book.js"
       - "functions/tests/cloud-index-scope.test.js"
       - "functions/tests/cloud-folder-status.test.js"
+      - "functions/tests/reading-delete-book.test.js"
       - "pages/assets/library.js"
       - "pages/assets/cloud-manager-overlay.js"
       - "pages/assets/site.css"
@@ -119,6 +121,8 @@ jobs:
         run: |
           node --check pages/service-worker.js
           node --input-type=module --check < functions/api/cloud/index/reset.js
+          node --input-type=module --check < functions/api/reading/delete-book.js
+          node --test functions/tests/reading-delete-book.test.js
           node --test functions/tests/cloud-index-scope.test.js
           node --check pages/assets/pwa-register.js
           node --check pages/assets/epub-compat.js
@@ -185,11 +189,15 @@ jobs:
           const androidBuild = fs.readFileSync("android/app/build.gradle.kts", "utf8");
           const cloudLibrary = fs.readFileSync("pages/assets/cloud-library.js", "utf8");
           const libraryPage = fs.readFileSync("pages/assets/library.js", "utf8");
+          const deleteBookApi = fs.readFileSync("functions/api/reading/delete-book.js", "utf8");
           const libraryHtml = fs.readFileSync("pages/index.html", "utf8");
           const bookshelfCss = fs.readFileSync("pages/assets/site.css", "utf8");
           const managerCss = fs.readFileSync("pages/assets/cloud-manager-overlay.css", "utf8");
           const cloudPage = fs.readFileSync("pages/cloud/index.html", "utf8");
           const cloudManagerCss = fs.readFileSync("pages/assets/cloud-library.css", "utf8");
+          assert.ok(libraryPage.includes('removeBook.textContent = "刪除書籍"') && libraryPage.includes('fetch("/api/reading/delete-book"') && bookshelfCss.includes(".library-delete-button"), "each individual book card exposes a styled delete action beside its details button");
+          assert.ok(deleteBookApi.includes("same_filename_elsewhere") && deleteBookApi.includes("reader_sync_changes") && deleteBookApi.includes("FRAME_READER_COVERS") && !deleteBookApi.includes("fetch("), "single-book delete purges FRAME data, protects shared filename identities and never calls Alist/OpenList APIs");
+          assert.ok(libraryHtml.includes("20261213-book-delete-r1") && worker.includes('CACHE_VERSION = "20261213-book-delete-r1"') && worker.includes("/assets/library.js?v=20261213-book-delete-r1"), "single-book delete UI and service worker asset refs are cache-busted together");
           assert.ok(libraryPage.includes("function createFolderScanActions(folder)") && libraryPage.includes("folder-detail-scan-actions") && libraryPage.includes("增量掃描") && libraryPage.includes("清空重掃") && libraryHtml.includes('id="folder-detail-scan-actions"'), "opened folder detail exposes incremental and clear-rescan actions");
           assert.ok(libraryPage.includes('target.searchParams.set("folder_scan", "1")') && libraryPage.includes("location.href = target.href"), "folder scan actions navigate directly to the scoped manager route");
           assert.ok(cloudLibrary.includes("readFolderScanRequestFromUrl") && cloudLibrary.includes("startPendingFolderScan()") && cloudLibrary.includes("options.incremental===true") && cloudLibrary.includes("/api/cloud/index/reset") && cloudLibrary.includes("cleared.deletedCoverObjects"), "direct manager route resumes scoped incremental or full D1/R2 rescans");
