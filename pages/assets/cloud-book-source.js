@@ -254,7 +254,7 @@ export async function fetchCloudBookFile(record) {
   }
 
   if (String(source.provider || "") === "local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r3");
+    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r4");
     const info = await local.getLocalFileDetails(String(source.path || ""));
     const size = Number(info && info.size) || Number(record.size) || 0;
     if (!Number.isSafeInteger(size) || size <= 0) {
