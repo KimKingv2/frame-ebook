@@ -52,35 +52,89 @@ function makeRangeFile(record, readRange, deliveryMode) {
   };
 }
 
-function validateRangeResponse(response, start, end, totalSize) {
-  if (response.status !== 206) {
-    const error = new Error(
-      response.status === 200
-        ? "來源伺服器忽略了 HTTP Range。為避免整本書被下載，FRAME 已停止這次讀取。"
-        : "讀取雲端書檔 Range 失敗（HTTP " + response.status + "）。"
-    );
-    error.status = response.status;
-    return Promise.reject(error);
+async function readVerifiedRange(fetchRange, start, end, totalSize) {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+      !Number.isSafeInteger(totalSize) || start < 0 || end < start || end > totalSize) {
+    throw new Error("Reader 收到無效的 Range 範圍，已停止讀取。");
   }
+  if (start === end) return new ArrayBuffer(0);
 
-  const expectedEnd = Math.min(end, totalSize) - 1;
-  const contentRange = response.headers.get("Content-Range") || "";
-  const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i);
-  if (!match ||
-      Number(match[1]) !== start ||
-      Number(match[2]) !== expectedEnd ||
-      Number(match[3]) !== totalSize) {
-    try { response.body?.cancel(); } catch (_) {}
-    return Promise.reject(new Error("雲端來源回傳的 Content-Range 與請求不一致，已中止讀取。"));
-  }
+  const output = new Uint8Array(end - start);
+  let position = start;
+  let attempts = 0;
+  const maxSubRanges = 64;
 
-  return response.arrayBuffer().then(buffer => {
-    const expectedLength = expectedEnd - start + 1;
-    if (buffer.byteLength !== expectedLength) {
-      throw new Error("雲端 Range 資料長度不符：預期 " + expectedLength + " bytes，實際 " + buffer.byteLength + " bytes。");
+  while (position < end) {
+    attempts += 1;
+    if (attempts > maxSubRanges) {
+      throw new Error("來源將 Range 切分成過多小區段（超過 " + maxSubRanges +
+        " 次）；已停止讀取，避免無限制請求。");
     }
-    return buffer;
-  });
+
+    const response = await fetchRange(position, end - 1);
+    if (response.status !== 206) {
+      const error = new Error(
+        response.status === 200
+          ? "來源伺服器忽略了 HTTP Range。為避免整本書被下載，FRAME 已停止這次讀取。"
+          : "讀取雲端書檔 Range 失敗（HTTP " + response.status + "）。"
+      );
+      error.status = response.status;
+      try { await response.body?.cancel(); } catch (_) {}
+      throw error;
+    }
+
+    const contentRange = response.headers.get("Content-Range") || "";
+    const match = contentRange.match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
+    if (!match) {
+      try { await response.body?.cancel(); } catch (_) {}
+      throw new Error(
+        "來源回傳 HTTP 206，但 Content-Range 格式無效。" +
+        "請求 bytes=" + position + "-" + (end - 1) +
+        "；收到「" + (contentRange || "未提供") + "」。"
+      );
+    }
+
+    const actualStart = Number(match[1]);
+    const actualEnd = Number(match[2]);
+    const actualTotal = match[3] === "*" ? null : Number(match[3]);
+
+    if (!Number.isSafeInteger(actualStart) || !Number.isSafeInteger(actualEnd) ||
+        actualStart < 0 || actualEnd < actualStart ||
+        actualEnd < position || actualStart > position || actualEnd >= totalSize) {
+      try { await response.body?.cancel(); } catch (_) {}
+      throw new Error(
+        "來源回傳的 Content-Range 未覆蓋要求的位元組。" +
+        "要求 bytes=" + position + "-" + (end - 1) +
+        "；收到 bytes " + actualStart + "-" + actualEnd + "/" +
+        (actualTotal === null ? "*" : actualTotal) + "。"
+      );
+    }
+
+    if (actualTotal !== null && actualTotal !== totalSize) {
+      try { await response.body?.cancel(); } catch (_) {}
+      throw new Error(
+        "書庫索引記錄的檔案大小與雲端來源不一致（索引 " +
+        totalSize + " bytes，來源 " + actualTotal +
+        " bytes）。請對這個資料夾執行增量掃描後再開啟。"
+      );
+    }
+
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    const actualLength = actualEnd - actualStart + 1;
+    if (buffer.byteLength !== actualLength) {
+      throw new Error(
+        "雲端 Range 回應長度不符：Content-Range 宣告 " + actualLength +
+        " bytes，實際收到 " + buffer.byteLength + " bytes。"
+      );
+    }
+
+    const copyStart = position - actualStart;
+    const copyLength = Math.min(end - position, actualEnd - position + 1);
+    output.set(buffer.subarray(copyStart, copyStart + copyLength), position - start);
+    position += copyLength;
+  }
+
+  return output.buffer;
 }
 
 function buildServerFileUrl(record, delivery) {
@@ -97,14 +151,13 @@ function buildServerFileUrl(record, delivery) {
 
 async function readServerRange(record, start, end, delivery) {
   const url = buildServerFileUrl(record, delivery);
-  const response = await fetch(url, {
+  return readVerifiedRange(async (from, to) => fetch(url, {
     method: "GET",
     mode: "same-origin",
     credentials: "same-origin",
     cache: "no-store",
-    headers: { Range: "bytes=" + start + "-" + (end - 1) }
-  });
-  return validateRangeResponse(response, start, end, Number(record.size));
+    headers: { Range: "bytes=" + from + "-" + to }
+  }), start, end, Number(record.size));
 }
 
 function makeWebDavRangeFile(record, profileId, size) {
@@ -189,10 +242,12 @@ export async function fetchCloudBookFile(record) {
     }
     return makeRangeFile(
       { ...record, size },
-      async (start, end) => {
-        const response = await local.fetchLocalFileRange(String(source.path || ""), start, end - 1);
-        return validateRangeResponse(response, start, end, size);
-      },
+      async (start, end) => readVerifiedRange(
+        (from, to) => local.fetchLocalFileRange(String(source.path || ""), from, to),
+        start,
+        end,
+        size
+      ),
       "local-openlist-range"
     );
   }
