@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261213-cloud-library-cache-r1";
+const CACHE_VERSION = "20261213-ram-only-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -42,8 +42,8 @@ const CORE_ASSETS = [
   "/assets/cloud-library-cache.js?v=20261213-cloud-idb-cache-r1",
   "/assets/library-store.js?v=20261213-cloud-idb-cache-r1",
   "/assets/reading-tracker.js?v=20261213-cloud-idb-cache-r1",
-  "/assets/cloud-book-source.js?v=20261212-local-session-r2",
-  "/assets/local-openlist.js?v=20261213-live-folder-shelf-r1",
+  "/assets/cloud-book-source.js?v=20261213-ram-only-r1",
+  "/assets/local-openlist.js?v=20261213-ram-only-r1",
   "/vendor/jszip/jszip.min.js",
   "/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13",
   "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r12",
