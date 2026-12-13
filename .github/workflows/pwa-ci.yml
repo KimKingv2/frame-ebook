@@ -323,7 +323,7 @@ jobs:
           assert.ok(headers.includes("style-src 'self' 'unsafe-inline' blob:"), "Foliate Blob-backed EPUB stylesheets are allowed without relaxing script-src");
           assert.ok(worker.includes("20261212-csp-r1") && worker.includes("/assets/epub-lab-bootstrap.js?v=20261212-csp-r1") && worker.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "PWA cache includes versioned CSP-safe bootstraps");
           assert.ok(source.includes("FRAMEReaderAndroid/1"), "Reader source loader must detect Android shell");
-          assert.ok(source.includes('"native-302"'), "native 302 delivery mode");
+          assert.ok(source.includes('"native-302-range"'), "native 302 delivery mode");
           assert.ok(source.includes('"cloudflare-proxy"'), "Cloudflare proxy fallback mode");
           assert.ok(transport.includes('"books".equalsIgnoreCase(library) || "comics".equalsIgnoreCase(library)'), "Android transport must intercept EPUB and comics libraries");
           assert.ok(transport.includes("if (!followedRedirect)"), "Android transport must require a real redirect");
