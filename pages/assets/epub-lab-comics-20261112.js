@@ -20,7 +20,7 @@
   var Overlayer = null;
   var annotationBusy = false;
   var libraryStorePromise = import('/assets/library-store.js?v=20261213-pdf-range-r2');
-  var readerProgressPromise = import('/assets/reader-progress.js?v=20261213-reader-cache-resume-r1');
+  var readerProgressPromise = import('/assets/reader-progress.js?v=20261214-comic-progress-index-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r4');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
@@ -1910,7 +1910,7 @@
     setText('engine-status', isAndroidNativeShell
       ? 'Android · 原生 302 Range ZIP 讀取'
       : 'Foliate · HTTP Range ZIP 讀取');
-    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261213-reader-cache-resume-r2');
+    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261214-comic-progress-index-r1');
     var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
     // Foliate's BlobReader uses file.slice() to fetch only the ZIP directory
     // and the resources needed for the current chapter/page. No full archive
