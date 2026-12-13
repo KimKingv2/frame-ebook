@@ -4226,7 +4226,7 @@ html[data-reader-format="pdf"] .reader-viewport {
 html[data-reader-format="pdf"] .reader-controls {
   display: flex;
 }
-@media (max-width: 620px) {
+@media (max-width:620px) and ((any-pointer:fine) or ((any-pointer:coarse) and (max-device-width:820px))) {
   .frame-pdf-toolbar { gap: 5px; padding-inline: 6px; }
   .frame-pdf-page-wrap { padding: 8px 4px; }
 }
