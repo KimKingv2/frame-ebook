@@ -5,6 +5,7 @@
 (function () {
   'use strict';
   var view = null;
+  var pdfReader = null;
   var restoreCfi = null;
   var restorePageIndex = null;
   var restoring = false;
@@ -56,6 +57,10 @@
   function deliveryLabelForSource(source) {
     var mode = String(source && source.frameDeliveryMode || '');
     if (mode === 'native-302') return '302 網盤直連';
+    if (mode === 'native-302-range') return '302 網盤 Range 直連';
+    if (mode === 'cloudflare-range') return 'Cloudflare Range 代理';
+    if (mode === 'local-openlist-range') return '本地 OpenList Range';
+    if (mode.indexOf('webdav-native-range-') === 0) return 'Mac 原生 WebDAV Range';
     if (mode === 'redirect') return '302 瀏覽器直連';
     if (mode === 'cloudflare-proxy' || mode === 'stream' || mode === 'stream-fallback') return 'Cloudflare 代理載入';
     if (mode === 'local-direct') return '本地 OpenList 直連';
@@ -153,6 +158,14 @@
   var readerPageTurnQueue = Promise.resolve();
 
   function turnReaderPage(direction) {
+    if (pdfReader) {
+      const step = direction < 0 ? -1 : 1;
+      const task = step < 0 ? pdfReader.previous() : pdfReader.next();
+      return Promise.resolve(task).catch(function (error) {
+        console.error('FRAME Reader PDF page turn failed:', error);
+        setText('reader-status', 'PDF 翻頁未能完成，請再試一次。');
+      });
+    }
     if (!view) return Promise.resolve();
     var activeView = view;
     var step = direction < 0 ? -1 : 1;
@@ -1702,7 +1715,153 @@
     }
   }
 
+  async function openPdf(record, bookId, initialRecord) {
+    await flushLibraryProgress();
+    await readingTrackerPromise.then(function (tracker) { return tracker.stop(); });
+    if (pdfReader) {
+      try { await pdfReader.destroy(); } catch (error) {}
+      pdfReader = null;
+    }
+    if (view) {
+      try { view.close(); } catch (error) {}
+      view = null;
+    }
+    currentLocation = null;
+    activeAnnotations = [];
+    closeFootnotePopover();
+    renderAnnotationList();
+    renderBookmarkList();
+    syncBookmarkButton();
+    document.documentElement.dataset.readerFormat = 'pdf';
+    setText('reader-status', '正在準備 PDF Range 閱讀……');
+    setText('engine-status', 'PDF.js · 按頁 Range 載入');
+    el('prev-page').disabled = true;
+    el('next-page').disabled = true;
+    el('toc-select').disabled = true;
+
+    currentBookId = String(bookId || '');
+    if (!/^cloud:[a-f0-9]{64}$/.test(currentBookId)) {
+      throw new Error('閱讀室只接受從 Alist／OpenList 掃描索引導入的雲端 PDF。');
+    }
+    var libraryStore = await libraryStorePromise;
+    var libraryRecord = initialRecord || await libraryStore.getBook(currentBookId);
+    if (!libraryRecord) throw new Error('無法讀取這份 PDF 的雲端索引與閱讀資料，請返回書架重新開啟。');
+    loadAppearance(libraryRecord.appearance || {});
+    restoreCfi = null;
+    var savedProgress = libraryRecord.progress || {};
+    var initialPage = Number.isInteger(savedProgress.index) && savedProgress.index >= 0
+      ? savedProgress.index + 1 : 1;
+    restoring = true;
+
+    setText('book-title', libraryRecord.manualTitle && libraryRecord.title
+      ? libraryRecord.title : (libraryRecord.title || record.fileName || '未命名 PDF'));
+    setText('book-author', libraryRecord.manualAuthor && libraryRecord.author
+      ? libraryRecord.author : (libraryRecord.author || 'PDF 文件'));
+    setText('progress-detail', savedProgress.label || '等待閱讀');
+    setReaderProgressMeter('reader-book-progress', Number(savedProgress.percent) || 0);
+    setText('progress-percent', '全書 ' + (Number(savedProgress.percent) || 0) + '%');
+
+    var bookmarkButton = el('reader-bookmark-toggle');
+    if (bookmarkButton) {
+      bookmarkButton.disabled = true;
+      bookmarkButton.setAttribute('aria-label', 'PDF 目前僅保存閱讀頁碼');
+      bookmarkButton.title = 'PDF 目前僅保存閱讀頁碼';
+    }
+    var sidebarToggle = el('reader-sidebar-toggle');
+    if (sidebarToggle) {
+      sidebarToggle.disabled = true;
+      sidebarToggle.setAttribute('aria-label', 'PDF 目前不提供 EPUB 目錄與文字標註');
+      sidebarToggle.title = 'PDF 目前不提供 EPUB 目錄與文字標註';
+    }
+    var tocTree = el('toc-tree');
+    if (tocTree) {
+      tocTree.replaceChildren();
+      var emptyToc = document.createElement('p');
+      emptyToc.className = 'toc-tree-empty';
+      emptyToc.textContent = 'PDF 頁碼導覽由下方上一頁／下一頁控制。';
+      tocTree.appendChild(emptyToc);
+    }
+
+    var sourceModule = await cloudBookSourcePromise;
+    var url = await sourceModule.getCloudBookPdfUrl(libraryRecord);
+    var provider = String(libraryRecord.cloudSource && libraryRecord.cloudSource.provider || '');
+    var isAndroidNativeShell = String(navigator.userAgent || '').indexOf('FRAMEReaderAndroid/1') >= 0;
+    activeDeliveryLabel = provider === 'local' ? '本地 OpenList Range'
+      : isAndroidNativeShell ? '302 網盤 Range 直連' : 'Cloudflare Range 代理';
+
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261213-pdf-range-r1');
+    setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
+    pdfReader = await pdfModule.openPdfReader({
+      container: el('reader-viewport'),
+      url: url,
+      initialPage: initialPage,
+      onStatus: function (message) {
+        setText('reader-status', message);
+        setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
+      },
+      onPageChange: function (detail) {
+        if (currentBookId !== String(bookId || '')) return;
+        var percent = Math.max(0, Math.min(100, Number(detail.percent) || 0));
+        var rounded = Math.round(percent);
+        currentLocation = {
+          cfi: 'frame-pdf:' + Number(detail.index || 0),
+          index: Number(detail.index || 0),
+          percent: rounded,
+          label: String(detail.label || 'PDF 閱讀位置') + ' · ' + rounded + '%'
+        };
+        setText('progress-detail', String(detail.label || 'PDF 閱讀位置'));
+        setText('progress-percent', '全書 ' + rounded + '%');
+        setReaderProgressMeter('reader-book-progress', percent);
+        el('prev-page').disabled = Number(detail.index) <= 0;
+        el('next-page').disabled = Number(detail.index) >= Number(detail.pageCount) - 1;
+        if (!restoring) {
+          queueLibraryProgress({
+            index: Number(detail.index) || 0,
+            percent: rounded,
+            label: String(detail.label || 'PDF 閱讀位置'),
+            cfi: ''
+          });
+        }
+      }
+    });
+
+    restoring = false;
+    var pdfPageCount = Number(pdfReader && pdfReader.pageCount) || 0;
+    libraryStore.updateBook(currentBookId, {
+      pageCount: pdfPageCount,
+      lastOpenedAt: Date.now()
+    }).catch(function (error) {
+      console.warn('FRAME Reader could not sync PDF metadata:', error);
+    });
+    setText('reader-status', 'PDF 已開啟。頁面會按需透過 HTTP Range 讀取，閱讀頁碼會同步保存至 D1。');
+    setText('engine-status', 'PDF.js · ' + activeDeliveryLabel);
+    await readingTrackerPromise.then(function (tracker) {
+      return tracker.start({
+        id: currentBookId,
+        title: libraryRecord.title || record.fileName || '未命名 PDF',
+        format: 'PDF'
+      });
+    });
+  }
+
   async function openEpub(source, name, bookId, initialRecord) {
+    if (pdfReader) {
+      try { await pdfReader.destroy(); } catch (error) {}
+      pdfReader = null;
+    }
+    delete document.documentElement.dataset.readerFormat;
+    var bookmarkButton = el('reader-bookmark-toggle');
+    if (bookmarkButton) {
+      bookmarkButton.disabled = false;
+      bookmarkButton.setAttribute('aria-label', '將目前閱讀位置加入書籤');
+      bookmarkButton.title = '將目前閱讀位置加入書籤';
+    }
+    var sidebarToggle = el('reader-sidebar-toggle');
+    if (sidebarToggle) {
+      sidebarToggle.disabled = false;
+      sidebarToggle.setAttribute('aria-label', '目錄、筆記與書籤');
+      sidebarToggle.title = '顯示或隱藏目錄與筆記';
+    }
     await flushLibraryProgress();
     await readingTrackerPromise.then(function (tracker) { return tracker.stop(); });
     currentLocation = null;
@@ -2319,7 +2478,7 @@
   }
 
   setText('engine-status', featureSummary());
-  import('/vendor/foliate-js/view.js?v=20261212-reader-recovery-r13').then(async function () {
+  Promise.resolve().then(async function () {
     setText('engine-status', featureSummary() + ' · Foliate ready');
     var params = new URLSearchParams(window.location.search);
     var bookId = params.get('book');
@@ -2347,6 +2506,11 @@
         : '正在透過伺服器端 Alist／OpenList 讀取書檔……'));
     setText('engine-status', '正在載入雲端書籍');
     var sourceModule = await cloudBookSourcePromise;
+    var recordFormat = String(record.format || (record.fileName || "").split(".").pop() || "EPUB").toUpperCase();
+    if (recordFormat === 'PDF') {
+      await openPdf(record, record.id, record);
+      return;
+    }
     var source = await sourceModule.fetchCloudBookFile(record);
     activeDeliveryLabel = deliveryLabelForSource(source);
     setText('engine-status', featureSummary() + ' · Foliate ready');
