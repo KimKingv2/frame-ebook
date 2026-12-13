@@ -31,9 +31,6 @@ function publish(type, detail = {}) {
       window.dispatchEvent(new CustomEvent(CACHE_EVENT, { detail: message }));
     }
     ensureChannel();
-if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", revokeAllObjectUrls, { once: true });
-}
     channel?.postMessage(message);
   } catch (_) {}
 }
@@ -365,3 +362,6 @@ export async function getCacheDiagnostics() {
 
 
 ensureChannel();
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", revokeAllObjectUrls, { once: true });
+}
