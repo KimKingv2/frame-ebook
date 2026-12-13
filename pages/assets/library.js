@@ -1,6 +1,13 @@
-import { listBooks, getBook, updateBook } from "/assets/library-store.js?v=20261118-preference-metadata-fix-r1";
+import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-cloud-idb-cache-r1";
 
 const $ = id => document.getElementById(id);
+function loadCachedCover(image, hash) {
+  getCoverObjectUrl(hash).then(url => {
+    if (image.isConnected) image.src = url;
+  }).catch(() => {
+    if (image.isConnected) image.dispatchEvent(new Event("error"));
+  });
+}
 const state = { books: [], query: "", sort: "title", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null };
 const readerUrl = book => {
   const source = book?.cloudSource || {};
@@ -66,7 +73,7 @@ function makeCover(book, compact) {
           ? member.cloudCoverHash : "";
         if (hash) {
           const image = document.createElement("img");
-          image.src = "/api/cloud/covers?hash=" + encodeURIComponent(hash);
+          loadCachedCover(image, hash);
           image.alt = member.fileName || member.title || "書籍封面";
           image.loading = "lazy";
           image.decoding = "async";
@@ -87,7 +94,7 @@ function makeCover(book, compact) {
         ? member.cloudCoverHash : "";
       if (hash) {
         const image = document.createElement("img");
-        image.src = "/api/cloud/covers?hash=" + encodeURIComponent(hash);
+        loadCachedCover(image, hash);
         image.alt = member.fileName || member.title || "書籍封面";
         image.loading = "lazy";
         image.decoding = "async";
@@ -107,7 +114,7 @@ function makeCover(book, compact) {
       : (book.cloudCoverHashes || []).find(value => /^[a-f0-9]{64}$/i.test(String(value))) || "";
     if (hash) {
       const image = document.createElement("img");
-      image.src = "/api/cloud/covers?hash=" + encodeURIComponent(hash);
+      loadCachedCover(image, hash);
       image.alt = (book.title || "作品") + " 封面";
       image.loading = "lazy";
       image.decoding = "async";
@@ -548,6 +555,7 @@ async function deleteCloudBook(book, button) {
       throw new Error(data.error || "刪除失敗，請稍後重試。");
     }
 
+    await removeCachedCloudBook(descriptor).catch(() => {});
     await refresh();
     const coverText = Number(data.deletedCoverObjects || 0)
       ? "，並清理 " + Number(data.deletedCoverObjects || 0) + " 個孤兒封面"
@@ -840,3 +848,9 @@ $("detail-open").addEventListener("click", () => {
 $("book-dialog").addEventListener("click", event => { if (event.target === $("book-dialog")) $("book-dialog").close(); });
 refresh();
 window.addEventListener("focus", refresh);
+window.addEventListener("frame-cloud-library-cache-updated", async () => {
+  const cached = await readCachedCatalog().catch(() => null);
+  if (!Array.isArray(cached)) return;
+  state.books = cached;
+  render();
+});
