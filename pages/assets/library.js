@@ -170,22 +170,26 @@ function createCard(book, compact) {
   continueLink.href = folderGroup ? "#folder-detail" : readerUrl(book); continueLink.className = "library-open-link";
   continueLink.textContent = folderGroup ? "開啟資料夾 ↗" : percent > 0 ? "繼續閱讀 ↗" : "開始閱讀 ↗";
   if (folderGroup) continueLink.addEventListener("click", event => { event.preventDefault(); openFolderDetails(book); });
+
+  const utilityActions = document.createElement("div");
+  utilityActions.className = "library-card-utility-actions" + (folderGroup ? " is-single" : "");
   const details = document.createElement("button");
-  details.type = "button"; details.className = "library-details-button";
+  details.type = "button"; details.className = "library-card-utility-button library-details-button";
   details.textContent = folderGroup ? "查看卷冊" : "作品資訊";
   details.addEventListener("click", () => folderGroup ? openFolderDetails(book) : showBookDetails(book.id));
-  actions.append(continueLink, details);
+  utilityActions.appendChild(details);
   if (!folderGroup) {
     const removeBook = document.createElement("button");
     removeBook.type = "button";
-    removeBook.className = "library-delete-button";
+    removeBook.className = "library-card-utility-button library-delete-button";
     removeBook.textContent = "刪除書籍";
     removeBook.setAttribute("aria-label", "刪除「" + (book.title || book.fileName || "未命名書籍") + "」");
     removeBook.addEventListener("click", () => {
       void deleteCloudBook(book, removeBook);
     });
-    actions.appendChild(removeBook);
+    utilityActions.appendChild(removeBook);
   }
+  actions.append(continueLink, utilityActions);
   article.append(open, meta, progress, actions);
   return article;
 }
@@ -381,7 +385,7 @@ function render() {
   $("epub-count").textContent = String(allBooks.length).padStart(2, "0");
   $("comic-count").textContent = String(allComics.length).padStart(2, "0");
   const recent = shelves.filter(book => Number(book.lastOpenedAt) > 0)
-    .sort((a,b) => b.lastOpenedAt - a.lastOpenedAt).slice(0,3);
+    .sort((a,b) => b.lastOpenedAt - a.lastOpenedAt).slice(0,6);
   $("recent-grid").replaceChildren();
   $("recent-section").hidden = recent.length === 0;
   recent.forEach(book => $("recent-grid").appendChild(createCard(book, true)));
