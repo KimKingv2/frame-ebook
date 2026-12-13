@@ -44,7 +44,7 @@
           <a class="primary-link library-import-button" id="open-cloud-manager-hero" href="/cloud/">連接與掃描 <span aria-hidden="true">↗</span></a>
           <a class="text-link" href="/epub-lab/">前往閱讀室 <span aria-hidden="true">↗</span></a>
         </div>
-        <div class="device-caption"><span>ALIST · OPENLIST</span><i></i><span>BOOKS · EPUB</span><i></i><span>COMICS · CBZ</span></div>
+        <div class="device-caption"><span>ALIST · OPENLIST</span><i></i><span>BOOKS · EPUB / PDF</span><i></i><span>COMICS · CBZ</span></div>
       </div>
       <div class="hero-art" aria-label="FRAME Reader 私人書庫示意">
         <div class="orbit orbit-a"></div>
@@ -62,7 +62,7 @@
     <section id="library-stats" class="library-stats" aria-label="書庫統計">
       <article><span>BOOKS IN LIBRARY</span><strong id="book-count">00</strong><small>已收藏書籍</small></article>
       <article><span>IN PROGRESS</span><strong id="started-count">00</strong><small>正在閱讀</small></article>
-      <article><span>EPUB</span><strong id="epub-count">00</strong><small>文字與固定版面</small></article>
+      <article><span>BOOKS</span><strong id="epub-count">00</strong><small>文字與固定版面</small></article>
       <article><span>COMICS</span><strong id="comic-count">00</strong><small>CBZ 圖像封存</small></article>
     </section>
 
@@ -115,7 +115,7 @@
       <div class="library-shelf-columns">
         <section class="library-category-shelf" aria-labelledby="bookshelf-title">
           <div class="category-shelf-heading">
-            <div><p class="section-kicker">READING EDITION · EPUB</p><h3 id="bookshelf-title">電子書</h3><p>小說、散文、非虛構與各類文字作品</p></div>
+            <div><p class="section-kicker">READING EDITION · EPUB</p><h3 id="bookshelf-title">電子書</h3><p>EPUB 與 PDF 文字作品、文件與非虛構內容</p></div>
             <div class="category-shelf-count"><strong id="books-shelf-count">00</strong><span>BOOKS</span></div>
           </div>
           <div class="category-shelf-toolbar">
@@ -148,7 +148,7 @@
 
     <section id="library-privacy" class="library-privacy">
       <span class="privacy-mark">⌂</span>
-      <div><strong>雲端保存書檔，Cloudflare 保存你的閱讀資料。</strong><p>原始 EPUB／CBZ 留在 Alist／OpenList；D1 保存索引、閱讀位置、閱讀統計、分類與外觀偏好，R2 保存索引封面。書籤、螢光標記與筆記也保存在 D1，依 Cloudflare Access 使用者身分隔離。瀏覽器只在閱讀時暫時載入書檔，不會建立本機書庫或持久化副本。</p></div>
+      <div><strong>雲端保存書檔，Cloudflare 保存你的閱讀資料。</strong><p>原始 EPUB／PDF／CBZ 留在 Alist／OpenList；D1 保存索引、閱讀位置、閱讀統計、分類與外觀偏好，R2 保存索引封面。書籤、螢光標記與筆記也保存在 D1，依 Cloudflare Access 使用者身分隔離。瀏覽器只在閱讀時暫時載入書檔，不會建立本機書庫或持久化副本。</p></div>
       <span class="privacy-tag">PRIVATE BY DESIGN</span>
     </section>
 
@@ -215,6 +215,6 @@
 
   <script src="/vendor/jszip/jszip.min.js"></script>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/library.js?v=20261213-cloud-idb-cache-r1"></script>
+  <script type="module" src="/assets/library.js?v=20261213-pdf-range-r1"></script>
 </body>
 </html>
