@@ -759,7 +759,7 @@ function normalizeDescriptor(book) {
 }
 
 function resolveCloudFolderContext(descriptor) {
-  const rootPath = String(descriptor?.rootPath || "").replace(/\\/g, "/").replace(/\\/+$/, "") || "/";
+  const rootPath = String(descriptor?.rootPath || "").replace(/\\/g, "/").replace(/\/+$/, "") || "/";
   const path = String(descriptor?.path || "").replace(/\\/g, "/");
   const prefix = rootPath === "/" ? "/" : rootPath + "/";
   const relative = path.startsWith(prefix) ? path.slice(prefix.length) : "";
