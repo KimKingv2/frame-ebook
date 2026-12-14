@@ -19,6 +19,7 @@ on:
       - ".github/scripts/test-reader-range.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
+      - ".github/scripts/test-library-noop-render.mjs"
       - "pages/assets/local-openlist.js"
       - "pages/assets/epub-compat.js"
       - "pages/assets/epub-lab-bootstrap.js"
@@ -98,6 +99,7 @@ on:
       - ".github/scripts/test-reader-range.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
+      - ".github/scripts/test-library-noop-render.mjs"
       - "pages/assets/local-openlist.js"
       - "pages/assets/epub-compat.js"
       - "pages/assets/epub-lab-bootstrap.js"
@@ -189,6 +191,7 @@ jobs:
           node --test .github/scripts/test-reader-range.mjs
           node --test .github/scripts/test-comic-direction.mjs
           node --test .github/scripts/test-reader-progress-restore.mjs
+          node --test .github/scripts/test-library-noop-render.mjs
           node --input-type=module --check < pages/assets/pdf-reader.js
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/library.js
@@ -321,7 +324,7 @@ jobs:
           assert.ok(cloudLibrary.includes("loadCachedCloudCover") && cloudLibrary.includes("refreshCloudCatalog()") && cloudLibrary.includes("invalidateCloudCatalogScope") && cloudLibrary.includes('cache:"no-store"'), "scan, reset, folder removal and cover rendering synchronize the persistent local catalog");
           assert.ok(scanCompleteApi.includes("FRAME_READER_COVERS") && scanCompleteApi.includes("bucket.delete") && scanCompleteApi.includes("deletedCoverObjects") && scanCompleteApi.includes("preservedSharedCoverObjects"), "completed scans also remove orphan R2 covers while retaining shared cover hashes");
           assert.ok(cloudFileApi.includes('"Cache-Control": "private, no-store"') && source.includes("function makeRangeFile") && source.includes('headers: { Range: "bytes=" + from + "-" + to }') && source.includes("response.status !== 206") && source.includes('cache: "no-store"') && source.includes("slice(start = 0, end = size)") && !source.includes("response.blob()") && !source.includes("new File(["), "EPUB/CBZ files use strict no-store Range-backed slices instead of full archive persistence");
-          assert.ok(libraryHtml.includes("20261213-shelf-cache-auth-fast-r2") && worker.includes('CACHE_VERSION = "20261214-comic-first-frame-r1"') && worker.includes("/assets/library.js?v=20261213-shelf-cache-auth-fast-r2"), "folder rescan UI and service worker asset refs are cache-busted together");
+          assert.ok(libraryHtml.includes("20261214-noop-catalog-render-r1") && worker.includes('CACHE_VERSION = "20261214-comic-first-frame-r1"') && worker.includes("/assets/library.js?v=20261214-noop-catalog-render-r1"), "homepage catalog render module is cache-busted with the Service Worker");
           assert.ok(libraryPage.includes("function createFolderScanActions(folder)") && libraryPage.includes("folder-detail-scan-actions") && libraryPage.includes("增量掃描") && libraryPage.includes("重新掃描") && !libraryPage.includes("清空重掃") && libraryHtml.includes('id="folder-detail-scan-actions"'), "opened folder detail exposes incremental and rescan actions");
           assert.ok(libraryPage.includes('target.searchParams.set("folder_scan", "1")') && libraryPage.includes("location.href = target.href"), "folder scan actions navigate directly to the scoped manager route");
           assert.ok(cloudLibrary.includes("readFolderScanRequestFromUrl") && cloudLibrary.includes("startPendingFolderScan()") && cloudLibrary.includes("options.incremental===true") && cloudLibrary.includes("/api/cloud/index/reset") && cloudLibrary.includes("cleared.deletedCoverObjects"), "direct manager route resumes scoped incremental or full D1/R2 rescans");
@@ -410,7 +413,7 @@ jobs:
           assert.ok(epubParser.includes("legacyMeta?.['fixed-layout']?.trim()") && epubParser.includes("rendition.layout = 'pre-paginated'"), "Legacy EPUB 2 fixed-layout metadata selects Foliate's fixed-layout renderer");
           assert.equal((foliateView.match(/import\('\.\/epub\.js\?v=20261213-reader-cache-resume-r1'\)/g) || []).length, 2, "Both EPUB loading paths use the cache-busted fixed-layout-compatible parser");
           assert.ok(worker.includes("CACHE_VERSION = \"20261214-comic-first-frame-r1\"") && worker.includes("/vendor/foliate-js/epub.js?v=20261213-reader-cache-resume-r1"), "Service Worker refreshes direct manager/rescan assets while retaining the legacy fixed-layout-compatible EPUB parser");
-          assert.ok(libraryHtml.includes("site.css?v=20261213-recent-cover-size-r1") && libraryHtml.includes("cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && libraryHtml.includes("library.js?v=20261213-shelf-cache-auth-fast-r2") && worker.includes("/assets/site.css?v=20261213-recent-cover-size-r1") && worker.includes("/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && worker.includes("/assets/library.js?v=20261213-shelf-cache-auth-fast-r2"), "Bookshelf assets and Service Worker cache refs stay synchronized");
+          assert.ok(libraryHtml.includes("site.css?v=20261213-recent-cover-size-r1") && libraryHtml.includes("cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && libraryHtml.includes("library.js?v=20261214-noop-catalog-render-r1") && worker.includes("/assets/site.css?v=20261213-recent-cover-size-r1") && worker.includes("/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && worker.includes("/assets/library.js?v=20261214-noop-catalog-render-r1"), "Bookshelf assets and Service Worker cache refs stay synchronized");
           assert.ok(libraryPage.includes('const state = { books: [], query: "", sort: "title", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null }') && libraryHtml.includes('<option value="title" selected>書名 A-Z</option>') && !libraryHtml.includes('id="view-grid"') && !libraryHtml.includes('id="view-list"') && !libraryPage.includes("state.view") && !libraryPage.includes('$("view-grid")') && !libraryPage.includes('$("view-list")'), "Bookshelf defaults to title A-Z and removes grid/list view controls");
           assert.ok(bookshelfCss.includes("html { width:100%; max-width:100%; overflow-x:hidden; overscroll-behavior-x:none;") && bookshelfCss.includes("body {\n  position: relative; width:100%; max-width:100%;") && bookshelfCss.includes("overscroll-behavior-x:none;"), "Bookshelf document and body stay inside the WebView width");
           assert.ok(managerCss.includes("overflow-x:hidden;") && !managerCss.includes("overflow-x:auto;") && managerCss.includes("main-nav a { flex:1 1 0;"), "Mobile navigation fits in the bar instead of scrolling sideways");
