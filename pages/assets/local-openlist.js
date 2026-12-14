@@ -169,12 +169,12 @@ export async function restoreLocalOpenListSession() {
     let normalized;
     try { normalized = normalizeLocalOpenListUrl(baseUrl); }
     catch (_) {
-      if (storage === "android") await clearStoredNativeCredentials();
+      if (storage === "android") await clearStoredNativeCredentials({ requireConfirmation: true });
       else await clearBrowserEncryptedSession();
       return false;
     }
     if (normalized !== baseUrl) {
-      if (storage === "android") await clearStoredNativeCredentials();
+      if (storage === "android") await clearStoredNativeCredentials({ requireConfirmation: true });
       else await clearBrowserEncryptedSession();
       return false;
     }
@@ -193,10 +193,23 @@ async function requireConnection() {
   if (await restoreLocalOpenListSession()) return connection;
   throw new Error("本地 OpenList 尚未登入，請先在「連接與掃描」登入一次。Android App 會自動恢復此裝置的加密登入憑證。");
 }
-async function clearStoredNativeCredentials() {
-  try { await nativeRequest("clear"); } catch (_) {}
+async function clearStoredNativeCredentials({ requireConfirmation = nativeSessionPersisted } = {}) {
+  let nativeError = null;
+  if (IS_ANDROID_NATIVE_SHELL) {
+    const bridge = getNativeBridge();
+    if (bridge) {
+      const result = await nativeRequest("clear");
+      if (!result?.ok || !result.cleared) {
+        nativeError = new Error("Android Keystore 憑證清除未獲確認。請保持 App 開啟後重試登出。");
+      }
+    } else if (requireConfirmation) {
+      nativeError = new Error("目前無法連接 Android Keystore 安全橋接，尚不能確認原生憑證已清除。請重開 App 後重試登出。");
+    }
+  }
   await clearBrowserEncryptedSession();
   browserSessionPersisted = false;
+  if (nativeError) throw nativeError;
+  nativeSessionPersisted = false;
 }
 
 function addressSpace(urlValue) {
@@ -241,10 +254,8 @@ async function parseOpenListResponse(response, operation) {
     const reason = String(payload?.message || payload?.error || "");
     if (response.status === 401 || Number(payload?.code) === 401) {
       connection.token = "";
-      nativeSessionPersisted = false;
-      browserSessionPersisted = false;
       fileInfoCache.clear();
-      await clearStoredNativeCredentials();
+      await clearStoredNativeCredentials({ requireConfirmation: nativeSessionPersisted });
       throw new Error("本地 OpenList 登入已失效，已清除此裝置保存的憑證，請重新登入。");
     }
     throw new Error("本地 OpenList " + operation + " 失敗（HTTP " + response.status + "）" + (reason ? "：" + reason : "。"));
@@ -336,10 +347,8 @@ export function getLocalOpenListStorageLabel() {
 }
 export async function logoutLocalOpenList() {
   connection = { baseUrl: "", token: "" };
-  nativeSessionPersisted = false;
-  browserSessionPersisted = false;
   fileInfoCache.clear();
-  await clearStoredNativeCredentials();
+  await clearStoredNativeCredentials({ requireConfirmation: nativeSessionPersisted });
 }
 export async function listLocalOpenListDirectory(path,page=1,perPage=100,refresh=false){
   const safePath=String(path||"/");
