@@ -348,13 +348,13 @@ jobs:
           assert.match(register, /window\.FRAME_LOCAL_APP/, "native Tauri runtime must skip registration");
           assert.ok(register.includes("FRAMEReaderAndroid/1"), "native Android shell must skip PWA registration");
           assert.ok(worker.includes("FRAMEReaderAndroid/1"), "PWA worker must bypass native Android shell");
-          assert.ok(readerHtml.includes("/assets/epub-lab-bootstrap.js?v=20261212-csp-r1") && readerHtml.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "Reader loads its same-origin CSP-safe external bootstraps");
+          assert.ok(readerHtml.includes("/assets/epub-lab-bootstrap.js?v=20261214-return-home-r1") && readerHtml.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "Reader loads its same-origin CSP-safe external bootstraps");
           assert.ok(!/<script\b(?![^>]*\bsrc\s*=)[^>]*>[\s\S]*?<\/script>/i.test(readerHtml), "Reading Room must not contain inline script blocks under strict CSP");
           assert.ok(readerBootstrap.includes("window.FRAME_LOCAL_APP = Boolean(") && readerBootstrap.includes("reader-sidebar-refresh"), "external Reader bootstrap preserves native detection and sidebar refresh");
           assert.ok(macSyncBootstrap.includes("startMacSync") && macSyncBootstrap.includes("FRAME_LOCAL_APP"), "macOS sync bootstrap remains a same-origin ES module");
           assert.ok(/script-src 'self' 'wasm-unsafe-eval'/.test(headers) && !/script-src[^;\r\n]*unsafe-inline/.test(headers), "strict script-src remains enabled without unsafe-inline");
           assert.ok(headers.includes("style-src 'self' 'unsafe-inline' blob:"), "Foliate Blob-backed EPUB stylesheets are allowed without relaxing script-src");
-          assert.ok(worker.includes("20261212-csp-r1") && worker.includes("/assets/epub-lab-bootstrap.js?v=20261212-csp-r1") && worker.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "PWA cache includes versioned CSP-safe bootstraps");
+          assert.ok(worker.includes("20261212-csp-r1") && worker.includes("/assets/epub-lab-bootstrap.js?v=20261214-return-home-r1") && worker.includes("/mac/sync-bootstrap.js?v=20261212-csp-r1"), "PWA cache includes versioned CSP-safe bootstraps");
           assert.ok(source.includes("FRAMEReaderAndroid/1"), "Reader source loader must detect Android shell");
           assert.ok(source.includes('"native-302-range"'), "native 302 delivery mode");
           assert.ok(source.includes('"cloudflare-range"') && source.includes('primaryDelivery === "redirect" ? "stream" : ""'), "Cloudflare proxy fallback mode");
