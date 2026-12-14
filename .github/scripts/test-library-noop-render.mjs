@@ -105,7 +105,7 @@ test("returning from Reader reuses the previous shelf history entry and flushes 
   assert.match(bootstrap, /\.finally\(\(\) => history\.back\(\)\)/);
   assert.match(reader, /window\.FRAME_READER_FLUSH_BEFORE_RETURN = flushLibraryProgress/);
   assert.match(readerHtml, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
-  assert.match(worker, /CACHE_VERSION = "20261214-folder-card-alignment-r1"/);
+  assert.match(worker, /CACHE_VERSION = "20261214-folder-volume-no-continue-r1"/);
   assert.match(worker, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
   assert.match(reader, /var progressFlushPromise = null/);
   assert.match(reader, /await progressFlushPromise/);
@@ -132,5 +132,25 @@ test("folder volume cards reserve two title lines and align actions across each 
   assert.ok(bookshelfCss.includes(".folder-books-grid .library-card-actions {\n  margin-top: auto;\n  padding-top: 8px;"), "card actions align at the bottom of the grid row");
   assert.ok(libraryHtml.includes("site.css?v=20261214-folder-card-alignment-r1"), "homepage links to the aligned bookshelf stylesheet");
   assert.ok(worker.includes("/assets/site.css?v=20261214-folder-card-alignment-r1"), "Service Worker precaches the aligned bookshelf stylesheet");
-  assert.match(worker, /CACHE_VERSION = "20261214-folder-card-alignment-r1"/);
+  assert.match(worker, /CACHE_VERSION = "20261214-folder-volume-no-continue-r1"/);
+});
+
+
+test("folder volume cards keep cover navigation but omit the redundant continue-reading action", () => {
+  const cardStart = source.indexOf("function createCard(");
+  const cardEnd = source.indexOf("function updateCardProgress(", cardStart);
+  assert.ok(cardStart >= 0 && cardEnd > cardStart, "createCard source is present");
+  const cardSource = source.slice(cardStart, cardEnd);
+
+  assert.ok(cardSource.includes("open.appendChild(makeCover(book, compact))"), "the cover remains the reader-opening surface");
+  assert.ok(cardSource.includes('if (book._isFolderVolume) {\n      actions.appendChild(utilityActions);\n    } else {\n      actions.append(continueLink, utilityActions);\n    }'), "folder volumes render only utility actions, while other standalone cards retain their continue button");
+  assert.ok(cardSource.includes('details.textContent = "作品資訊"'), "folder volumes retain the details action");
+  assert.ok(cardSource.includes('removeBook.textContent = "刪除書籍"'), "folder volumes retain the delete action");
+});
+test("folder-volume action change is delivered through the versioned homepage script and Service Worker", () => {
+  const libraryHtml = readFileSync(new URL("../../pages/index.html", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
+  assert.ok(libraryHtml.includes("library.js?v=20261214-folder-volume-no-continue-r1"), "homepage loads the updated library module");
+  assert.ok(worker.includes("/assets/library.js?v=20261214-folder-volume-no-continue-r1"), "Service Worker precaches the updated library module");
+  assert.match(worker, /CACHE_VERSION = "20261214-folder-volume-no-continue-r1"/);
 });

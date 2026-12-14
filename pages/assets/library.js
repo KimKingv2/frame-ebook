@@ -198,7 +198,11 @@ function createCard(book, compact) {
       void deleteCloudBook(book, removeBook);
     });
     utilityActions.appendChild(removeBook);
-    actions.append(continueLink, utilityActions);
+    if (book._isFolderVolume) {
+      actions.appendChild(utilityActions);
+    } else {
+      actions.append(continueLink, utilityActions);
+    }
   }
   article.append(open, meta, progress, actions);
   return article;
