@@ -241,7 +241,11 @@ function syncProgressCards(grid, books, compact, allowMembershipChanges = false)
   }
   if (existing.size && !allowMembershipChanges) return false;
   for (const card of existing.values()) card.remove();
-  for (const card of nextCards) grid.appendChild(card);
+  for (let index = 0; index < nextCards.length; index++) {
+    const card = nextCards[index];
+    const current = grid.children[index] || null;
+    if (current !== card) grid.insertBefore(card, current);
+  }
   return true;
 }
 function folderGroupKey(book) {
