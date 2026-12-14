@@ -126,10 +126,10 @@ test("folder volume cards reserve two title lines and align actions across each 
   const libraryHtml = readFileSync(new URL("../../pages/index.html", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
 
-  assert.match(bookshelfCss, /\\.folder-books-grid\\s*\\{[^}]*align-items:\\s*stretch;/s);
-  assert.match(bookshelfCss, /\\.folder-books-grid \\.library-book-meta\\s*\\{[^}]*min-height:\\s*70px;/s);
-  assert.match(bookshelfCss, /\\.folder-books-grid \\.library-book-meta h3\\s*\\{[^}]*min-height:\\s*2\\.9em;[^}]*-webkit-line-clamp:\\s*2;/s);
-  assert.match(bookshelfCss, /\\.folder-books-grid \\.library-card-actions\\s*\\{[^}]*margin-top:\\s*auto;[^}]*padding-top:\\s*8px;/s);
+  assert.ok(bookshelfCss.includes(".folder-books-grid {\\n  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));\\n  align-items: stretch;"), "folder-volume grid stretches cards to a shared row height");
+  assert.ok(bookshelfCss.includes(".folder-books-grid .library-book-meta {\\n  box-sizing: border-box;\\n  min-height: 70px;"), "volume metadata reserves a consistent title and metadata area");
+  assert.ok(bookshelfCss.includes(".folder-books-grid .library-book-meta h3 {\\n  display: -webkit-box;\\n  overflow: hidden;\\n  min-height: 2.9em;") && bookshelfCss.includes("-webkit-line-clamp: 2;"), "book titles keep a reserved two-line slot");
+  assert.ok(bookshelfCss.includes(".folder-books-grid .library-card-actions {\\n  margin-top: auto;\\n  padding-top: 8px;"), "card actions align at the bottom of the grid row");
   assert.ok(libraryHtml.includes("site.css?v=20261214-folder-card-alignment-r1"), "homepage links to the aligned bookshelf stylesheet");
   assert.ok(worker.includes("/assets/site.css?v=20261214-folder-card-alignment-r1"), "Service Worker precaches the aligned bookshelf stylesheet");
   assert.match(worker, /CACHE_VERSION = "20261214-folder-card-alignment-r1"/);
