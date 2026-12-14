@@ -21,6 +21,7 @@ for (const id of [
 assert.ok(html.includes('class="dialog-edit-section"') &&
   html.includes('class="dialog-overview-section"') &&
   html.includes('class="dialog-identity-section"'), "details are separated into clear content sections");
+assert.ok(css.includes(".book-details-dialog:not([open]) { display:none; }") && css.includes(".book-details-dialog[open] { display:flex; }"), "closed dialog remains hidden until opened");
 assert.ok(css.includes(".book-details-dialog {") &&
   css.includes(".dialog-eyebrow {") &&
   css.includes(".dialog-fields-grid {") &&
