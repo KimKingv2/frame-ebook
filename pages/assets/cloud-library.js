@@ -219,6 +219,11 @@ function renderProfileStatus() {
     localStatus.classList.toggle("is-ready",state.localConnectionReady);
     localStatus.classList.toggle("is-missing",!state.localConnectionReady);
   }
+  const localLogoutButton=$("cloud-local-logout");
+  if(localLogoutButton) {
+    localLogoutButton.hidden=!state.localConnectionReady;
+    localLogoutButton.disabled=!state.localConnectionReady;
+  }
 }
 function clearListing(message="尚未連線") {
   state.items=[];
@@ -264,7 +269,7 @@ async function saveSourceSettings() {
   const provider = state.editProvider || $("cloud-provider").value;
   if (!Object.prototype.hasOwnProperty.call(PROVIDER_LABELS, provider)) throw new Error("請選擇有效的 Alist／OpenList 來源。");
   if(provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
+    const local = await import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1");
     const baseUrl = String($("cloud-local-base-url").value || "").trim();
     const username = String($("cloud-local-username").value || "").trim();
     const password = String($("cloud-local-password").value || "");
@@ -294,18 +299,38 @@ async function saveSourceSettings() {
   if (!state.serverProfiles[provider]?.configured) {
     throw new Error(PROVIDER_LABELS[provider] + " 尚未在 Cloudflare Pages Variables／Secrets 完成伺服器端設定。");
   }
-  if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
-    await local.logoutLocalOpenList();
-  }
-  state.localConnectionReady = false;
-  state.localConnectionPersistent = false;
+  // Keep the Local OpenList credential until the user explicitly logs it out.
+  // Switching the active source does not silently delete this device's saved login.
   await persistActiveProvider(provider);
   state.editProvider = provider;
   readRootSelections(provider);
   renderProfileStatus();
   setSourceStatus("已保存並切換雲端來源：" + PROVIDER_LABELS[provider] + "。帳號密碼只由 Pages Functions 使用。");
   return provider;
+}
+async function logoutLocalOpenListFromManager() {
+  const button=$("cloud-local-logout");
+  if(button)button.disabled=true;
+  try {
+    const local=await import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1");
+    await local.logoutLocalOpenList();
+    state.localConnectionReady=false;
+    state.localConnectionPersistent=false;
+    state.localStorageLabel="";
+    renderProfileStatus();
+    if(state.activeProvider==="local") {
+      state.connected=false;
+      clearListing("本地 OpenList 已退出登入");
+      state.currentPath=getActiveRoot();
+      setSourceStatus("已退出本地 OpenList。此裝置保存的加密 Token 與金鑰已清除；Cloudflare Access 和雲端書庫資料保持登入。下次使用時可手動重新登入。");
+    } else {
+      setSourceStatus("已退出本地 OpenList。此裝置保存的加密 Token 與金鑰已清除；目前活動來源與 Cloudflare Access 不受影響。");
+    }
+  } catch(error) {
+    setSourceStatus("退出本地 OpenList 失敗：" + (error?.message || error),true);
+  } finally {
+    if(button)button.disabled=!state.localConnectionReady;
+  }
 }
 function isActiveSourceReady() {
   if(state.activeProvider==="local") return !!state.localConnectionReady;
@@ -516,7 +541,7 @@ function indexScanProgressText(scanState,batch,finished=false) {
 async function fetchScanDirectory(path, page, perPage) {
   const scope = indexScope();
   if(scope.provider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
+    const local = await import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1");
     const result = await local.listLocalOpenListDirectory(path,page,perPage);
     return {ok:true,...result};
   }
@@ -649,7 +674,7 @@ async function makeCoverRangeReader(item,onEvent=()=>{}) {
     path:item.path
   });
   if(state.activeProvider==="local") {
-    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
+    const local = await import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1");
     return new HttpRangeReader(size,async(start,end)=>{
       const response=await local.fetchLocalFileRange(item.path,start,end);
       return readRangeResponse(response,start,end,size);
@@ -1565,7 +1590,7 @@ async function checkSession() {
       state.activeLibrary = selectedLibrary;
       $("cloud-provider").value = selectedProvider;
       $("cloud-library-type").value = selectedLibrary;
-      const localModule = await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
+      const localModule = await import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1");
       const restoredLocalSession = await localModule.restoreLocalOpenListSession();
       state.localConnectionReady = localModule.isLocalOpenListReady();
       state.localConnectionPersistent = localModule.isLocalOpenListSecurelyPersisted();
@@ -1633,7 +1658,7 @@ async function checkSession() {
 }
 async function logout() {
   try {
-    const local = await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
+    const local = await import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1");
     await local.logoutLocalOpenList();
   } catch (_) {}
   location.href=new URL("/cdn-cgi/access/logout",location.origin).href;
@@ -1661,7 +1686,7 @@ async function loadDirectory(path=getActiveRoot(),page=1) {
     const scope=indexScope(state.activeLibrary,state.activeProvider);
     let data;
     if(scope.provider==="local") {
-      const local=await import("/assets/local-openlist.js?v=20261213-range-reader-r1");
+      const local=await import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1");
       const result=await local.listLocalOpenListDirectory(safePath,state.page,state.perPage,true);
       const items=(Array.isArray(result.items)?result.items:[]).map(item=>({
         ...item,format:item.isDir?"":fileKind(item)
@@ -1997,6 +2022,7 @@ $("cloud-up").addEventListener("click",()=>{
   loadDirectory(parent=== "/" && root!=="/"?root:parent,1);
 });
 $("cloud-logout").addEventListener("click",logout);
+$("cloud-local-logout").addEventListener("click",logoutLocalOpenListFromManager);
 $("cloud-search").addEventListener("input",event=>{state.query=event.target.value||"";renderItems();});
 $("cloud-provider").addEventListener("change", event => {
   const provider = event.target.value;
@@ -2004,7 +2030,7 @@ $("cloud-provider").addEventListener("change", event => {
   state.editProvider = provider;
   $("cloud-local-connection").hidden = provider !== "local";
   if(provider==="local") {
-    void import("/assets/local-openlist.js?v=20261213-range-reader-r1").then(local=>{
+    void import("/assets/local-openlist.js?v=20261214-local-openlist-logout-r1").then(local=>{
       if(!$("cloud-local-base-url").value)$("cloud-local-base-url").value=local.getSavedLocalOpenListBaseUrl();
     });
   }
