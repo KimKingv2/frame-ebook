@@ -105,7 +105,7 @@ test("returning from Reader reuses the previous shelf history entry and flushes 
   assert.match(bootstrap, /\.finally\(\(\) => history\.back\(\)\)/);
   assert.match(reader, /window\.FRAME_READER_FLUSH_BEFORE_RETURN = flushLibraryProgress/);
   assert.match(readerHtml, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
-  assert.match(worker, /CACHE_VERSION = "20261214-return-home-r1"/);
+  assert.match(worker, /CACHE_VERSION = "20261214-folder-card-alignment-r1"/);
   assert.match(worker, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
   assert.match(reader, /var progressFlushPromise = null/);
   assert.match(reader, /await progressFlushPromise/);
@@ -118,4 +118,19 @@ test("progress-only shelf updates retain existing card nodes and avoid redundant
   assert.doesNotMatch(syncCards, /replaceChildren|grid\.appendChild/);
   assert.match(source, /function patchCatalogProgress\(\)/);
   assert.match(source, /catalogStructureSignature\(state\.books\)/);
+});
+
+
+test("folder volume cards reserve two title lines and align actions across each grid row", () => {
+  const bookshelfCss = readFileSync(new URL("../../pages/assets/site.css", import.meta.url), "utf8");
+  const libraryHtml = readFileSync(new URL("../../pages/index.html", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
+
+  assert.match(bookshelfCss, /\\.folder-books-grid\\s*\\{[^}]*align-items:\\s*stretch;/s);
+  assert.match(bookshelfCss, /\\.folder-books-grid \\.library-book-meta\\s*\\{[^}]*min-height:\\s*70px;/s);
+  assert.match(bookshelfCss, /\\.folder-books-grid \\.library-book-meta h3\\s*\\{[^}]*min-height:\\s*2\\.9em;[^}]*-webkit-line-clamp:\\s*2;/s);
+  assert.match(bookshelfCss, /\\.folder-books-grid \\.library-card-actions\\s*\\{[^}]*margin-top:\\s*auto;[^}]*padding-top:\\s*8px;/s);
+  assert.ok(libraryHtml.includes("site.css?v=20261214-folder-card-alignment-r1"), "homepage links to the aligned bookshelf stylesheet");
+  assert.ok(worker.includes("/assets/site.css?v=20261214-folder-card-alignment-r1"), "Service Worker precaches the aligned bookshelf stylesheet");
+  assert.match(worker, /CACHE_VERSION = "20261214-folder-card-alignment-r1"/);
 });
