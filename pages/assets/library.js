@@ -1,4 +1,4 @@
-import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261213-shelf-cache-auth-fast-r2";
+import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261214-folder-context-r1";
 
 const $ = id => document.getElementById(id);
 function loadCachedCover(image, hash) {
