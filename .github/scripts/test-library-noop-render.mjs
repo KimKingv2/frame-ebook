@@ -12,17 +12,24 @@ function extractFunction(name, nextMarker) {
 }
 
 const signatureSource = extractFunction("catalogRenderSignature", "\nfunction applyCatalogUpdate(");
+const structureSource = extractFunction("catalogStructureSignature", "\nfunction applyCatalogUpdate(");
 const updateSource = extractFunction("applyCatalogUpdate", "\nfunction bookshelfCountSummary(");
 
 function createUpdater(initialBooks = []) {
   const state = { books: initialBooks };
   let renderCount = 0;
-  const updater = new Function("state", "render", "let hasRenderedCatalog = false;\n" + signatureSource + "\n" + updateSource +
-    "\nreturn applyCatalogUpdate;")(state, () => { renderCount++; });
+  let progressPatchCount = 0;
+  const updater = new Function("state", "render", "patchProgress",
+    "let hasRenderedCatalog = false;\n" + signatureSource + "\n" + structureSource +
+    "\nfunction patchCatalogProgress() { patchProgress(); return true; }\n" + updateSource +
+    "\nreturn applyCatalogUpdate;")(
+      state, () => { renderCount++; }, () => { progressPatchCount++; }
+    );
   return {
     state,
     apply: books => updater(books),
-    renderCount: () => renderCount
+    renderCount: () => renderCount,
+    progressPatchCount: () => progressPatchCount
   };
 }
 
@@ -50,25 +57,32 @@ test("an identical catalog does not rebuild the shelf when object keys or book o
   assert.strictEqual(harness.state.books, second, "the freshest data reference is retained even when rendering is skipped");
 });
 
-test("a real catalog or reading-progress change still refreshes the visible shelf", () => {
+test("reading progress and last-opened time update existing cards without rebuilding the whole shelf", () => {
   const harness = createUpdater();
-  assert.equal(harness.apply([{ id: "book-a", progress: { percent: 10 }, cloudCoverHash: "cover-a" }]), true);
-  assert.equal(harness.apply([{ id: "book-a", progress: { percent: 30 }, cloudCoverHash: "cover-a" }]), true);
-  assert.equal(harness.renderCount(), 2, "a changed reading position is rendered");
+  const initial = [{ id: "book-a", progress: { percent: 10 }, lastOpenedAt: 100, cloudCoverHash: "cover-a" }];
+  assert.equal(harness.apply(initial), true);
+  const progressed = [{ id: "book-a", progress: { percent: 30, label: "閱讀中" }, lastOpenedAt: 200, cloudCoverHash: "cover-a" }];
+  assert.equal(harness.apply(progressed), true);
+  assert.equal(harness.renderCount(), 1, "progress-only changes preserve the existing shelf DOM");
+  assert.equal(harness.progressPatchCount(), 1, "visible progress and recent-order updates are patched in place");
+  assert.strictEqual(harness.state.books, progressed, "the freshest progress data is retained");
+
   assert.equal(harness.apply([
-    { id: "book-a", progress: { percent: 30 }, cloudCoverHash: "cover-a" },
+    ...progressed,
     { id: "book-b", progress: { percent: 0 } }
   ]), true);
-  assert.equal(harness.renderCount(), 3, "a newly indexed book is rendered");
-  assert.equal(harness.apply([{ id: "book-a", progress: { percent: 30 }, cloudCoverHash: "cover-b" }]), true);
-  assert.equal(harness.renderCount(), 4, "a changed cover is rendered");
+  assert.equal(harness.renderCount(), 2, "a newly indexed book still triggers a structural render");
+  assert.equal(harness.apply([{ ...progressed[0], cloudCoverHash: "cover-b" }]), true);
+  assert.equal(harness.renderCount(), 3, "a changed cover still triggers a structural render");
 });
 
 test("both direct refresh and background cache events use the no-op render guard", () => {
-  const refreshStart = source.indexOf("async function refresh()");
+  const refreshStart = source.indexOf("function refresh()");
   const refreshEnd = source.indexOf("\nasync function showBookDetails(", refreshStart);
   assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, "refresh function exists");
   assert.match(source.slice(refreshStart, refreshEnd), /applyCatalogUpdate\(books\)/);
+  assert.match(source, /window\.addEventListener\("pageshow", event =>\s*\{\s*if \(event\.persisted\) void refresh\(\);/);
+  assert.match(source, /catalogRefreshPromise/, "focus and pageshow refreshes are deduplicated");
 
   const eventStart = source.indexOf('window.addEventListener("frame-cloud-library-cache-updated"');
   const eventEnd = source.indexOf('window.addEventListener("frame-cloud-library-cache-refresh-error"', eventStart);
@@ -77,4 +91,20 @@ test("both direct refresh and background cache events use the no-op render guard
   assert.match(handler, /applyCatalogUpdate\(\[\]\)/);
   assert.match(handler, /applyCatalogUpdate\(cached\)/);
   assert.doesNotMatch(handler, /\brender\(/, "event handler must not bypass the render guard");
+});
+
+
+test("returning from Reader reuses the previous shelf history entry and flushes final progress first", async () => {
+  const bootstrap = readFileSync(new URL("../../pages/assets/epub-lab-bootstrap.js", import.meta.url), "utf8");
+  const reader = readFileSync(new URL("../../pages/assets/epub-lab-comics-20261112.js", import.meta.url), "utf8");
+  const readerHtml = readFileSync(new URL("../../pages/epub-lab/index.html", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
+  assert.match(bootstrap, /new URL\(document\.referrer\)/);
+  assert.match(bootstrap, /referrer\.pathname === "\/"/);
+  assert.match(bootstrap, /window\.FRAME_READER_FLUSH_BEFORE_RETURN/);
+  assert.match(bootstrap, /\.finally\(\(\) => history\.back\(\)\)/);
+  assert.match(reader, /window\.FRAME_READER_FLUSH_BEFORE_RETURN = flushLibraryProgress/);
+  assert.match(readerHtml, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
+  assert.match(worker, /CACHE_VERSION = "20261214-return-home-r1"/);
+  assert.match(worker, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
 });
