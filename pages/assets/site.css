@@ -769,17 +769,19 @@ a { color: inherit; }
 }
 .folder-books-grid {
   grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 21px 13px;
 }
 .folder-books-grid .library-cover { aspect-ratio: 2 / 3; }
 .folder-books-grid .library-book-meta {
-  min-height: 45px;
+  box-sizing: border-box;
+  min-height: 70px;
   padding: 9px 1px 0;
 }
 .folder-books-grid .library-book-meta h3 {
   display: -webkit-box;
   overflow: hidden;
+  min-height: 2.9em;
   white-space: normal;
   line-height: 1.45;
   font-size: 11px;
@@ -795,7 +797,10 @@ a { color: inherit; }
   margin: 8px 1px 0;
 }
 .folder-books-grid .library-progress small { font-size: 8px; }
-.folder-books-grid .library-card-actions { margin-top: 8px; }
+.folder-books-grid .library-card-actions {
+  margin-top: auto;
+  padding-top: 8px;
+}
 .folder-books-grid .library-open-link { font-size: 8px; }
 .folder-books-grid .library-details-button {
   min-height: 27px;
