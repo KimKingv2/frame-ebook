@@ -435,7 +435,7 @@ jobs:
           assert.ok(readerHtml.includes("20261213-pdf-range-r1") && worker.includes("20261213-pdf-range-r1"), "Reader appearance default changes are cache-busted in HTML and Service Worker");
           assert.ok(reader.includes(".toLowerCase().endsWith('.cbz')") && !reader.includes("/\\\\.cbz$/i"), "CBZ detection uses a literal .cbz suffix and cannot fall through to the EPUB status branch");
           assert.ok(foliateView.includes("[Foliate] Navigation failed") && foliateView.includes("throw error"), "Foliate navigation failures propagate to the Reader instead of leaving a silent white page");
-          assert.ok(reader.includes("正在載入漫畫第一組頁面並恢復閱讀位置"), "Comic first-page loading has its own visible stage");
+          assert.ok(reader.includes("正在定位並載入漫畫閱讀頁面"), "Comic first-page loading has its own visible stage");
           assert.ok(comicBook.includes("parseComicInfoMangaDirection") && comicBook.includes("yesandrighttoleft") && comicBook.includes("book.dir = direction") && foliateView.includes("book = await makeComicBook(loader, file)"), "CBZ reads ComicInfo.xml Manga direction without changing the natural image order");
           assert.ok(reader.includes("comicReadingDirection") && reader.includes("setReadingDirection(appearance.comicReadingDirection") && readerHtml.includes('id="comic-reading-direction"'), "Each fixed-layout book can auto-detect or override its reading direction, with the preference saved per book");
           assert.ok(fs.readFileSync("functions/api/reading/state.js", "utf8").includes('"comicReadingDirection"'), "D1 state API whitelist preserves each book comic reading-direction preference");
