@@ -1,3 +1,4 @@
+import { matchesSearch } from "/assets/search-normalization.js?v=20261214-bilingual-search-r1";
 import { ZipReader, BlobWriter, TextWriter } from "/vendor/foliate-js/vendor/zip.js";
 import { getCoverObjectUrl, refreshCloudCatalog, invalidateCloudCatalogScope } from "/assets/library-store.js?v=20261213-pdf-range-r1";
 
@@ -1894,8 +1895,8 @@ function makeItem(item) {
 }
 function renderItems() {
   const root=$("cloud-items");root.replaceChildren();
-  const query=state.query.trim().toLocaleLowerCase();
-  const items=state.items.filter(item=>!query||String(item.name).toLocaleLowerCase().includes(query));
+  const query=state.query.trim();
+  const items=state.items.filter(item=>matchesSearch(query, item.name));
   items.sort((a,b)=>Number(b.isDir)-Number(a.isDir)||String(a.name).localeCompare(String(b.name),"zh-Hant",{numeric:true,sensitivity:"base"}));
   items.forEach(item=>root.appendChild(makeItem(item)));
   $("cloud-empty").hidden=items.length>0;

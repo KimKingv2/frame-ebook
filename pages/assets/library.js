@@ -1,3 +1,4 @@
+import { matchesSearch } from "/assets/search-normalization.js?v=20261214-bilingual-search-r1";
 import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261214-folder-context-r1";
 
 const $ = id => document.getElementById(id);
@@ -316,14 +317,13 @@ function groupedShelfBooks() {
   return output;
 }
 function filteredBooks() {
-  const query = state.query.trim().toLocaleLowerCase();
+  const query = state.query.trim();
   let books = groupedShelfBooks().filter(book => {
-    if (!query) return true;
     const memberText = Array.isArray(book._groupMembers)
       ? book._groupMembers.map(item => [item.fileName,item.title,item.format].join(" ")).join(" ") : "";
     const bangumiText = book.comicMetadata ? [book.comicMetadata.name,book.comicMetadata.nameCn,book.comicMetadata.author,
       ...(book.comicMetadata.tags || []).map(tag => tag?.name || tag)].join(" ") : "";
-    return [book.title,book.author,book.fileName,book.format,memberText,bangumiText].join(" ").toLocaleLowerCase().includes(query);
+    return matchesSearch(query, book.title, book.author, book.fileName, book.format, memberText, bangumiText);
   }).slice();
   if (state.sort === "title") books.sort((a,b) => (a.title || "").localeCompare(b.title || "", "zh-Hant"));
   else if (state.sort === "added") books.sort((a,b) => (b.addedAt || 0) - (a.addedAt || 0));

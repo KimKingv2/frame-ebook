@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261214-local-openlist-logout-r2";
+const CACHE_VERSION = "20261214-bilingual-search-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -33,8 +33,9 @@ const CORE_ASSETS = [
   "/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll",
   "/assets/reading-stats.css",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
-  "/assets/library.js?v=20261214-folder-volume-no-continue-r1",
-  "/assets/cloud-library.js?v=20261214-local-openlist-logout-r2",
+  "/assets/library.js?v=20261214-bilingual-search-r1",
+  "/assets/cloud-library.js?v=20261214-bilingual-search-r1",
+  "/assets/search-normalization.js?v=20261214-bilingual-search-r1",
   "/assets/reading-stats.js?v=20261213-pdf-range-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",

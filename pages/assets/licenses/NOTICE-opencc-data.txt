@@ -1,0 +1,17 @@
+OpenCC dictionary data attribution
+====================================
+
+FRAME Reader includes Simplified/Traditional search-normalization dictionary
+data derived from nk2028/opencc-data v1.4.2:
+
+- data/TSCharacters.txt
+- data/TSPhrases.txt
+
+Source: https://github.com/nk2028/opencc-data/tree/1.4.2/data
+License: Apache License 2.0
+A copy of the license is shipped in this directory as
+opencc-data-1.4.2-Apache-2.0.txt.
+
+The dictionaries are used only to normalize search comparisons. Original
+catalogue titles, artist names, album names, podcast metadata and queue records
+are displayed and stored without conversion.
