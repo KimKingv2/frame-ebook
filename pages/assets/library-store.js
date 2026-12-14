@@ -758,6 +758,19 @@ function normalizeDescriptor(book) {
   return descriptor;
 }
 
+function resolveCloudFolderContext(descriptor) {
+  const rootPath = String(descriptor?.rootPath || "").replace(/\\/g, "/").replace(/\\/+$/, "") || "/";
+  const path = String(descriptor?.path || "").replace(/\\/g, "/");
+  const prefix = rootPath === "/" ? "/" : rootPath + "/";
+  const relative = path.startsWith(prefix) ? path.slice(prefix.length) : "";
+  const parts = relative.split("/").filter(Boolean);
+  const folderPath = parts.length > 1 ? prefix + parts[0] : "";
+  return {
+    folderPath,
+    folderTitle: folderPath ? folderPath.slice(prefix.length) : ""
+  };
+}
+
 function descriptorQuery(book) {
   const d = normalizeDescriptor(book);
   return new URLSearchParams({
@@ -1030,9 +1043,11 @@ async function getBook(bookOrId) {
     };
     const remote = data.state || {};
     const metadata = remote.metadata || {};
+    const folderContext = resolveCloudFolderContext(descriptor);
     return remember({
       ...base,
       ...metadata,
+      folderTitle: folderContext.folderTitle,
       title: metadata.manualTitle && metadata.title ? metadata.title :
         (base.title || metadata.title || "未命名書籍"),
       author: metadata.manualAuthor && metadata.author ? metadata.author :
@@ -1049,6 +1064,7 @@ async function getBook(bookOrId) {
         library: descriptor.library,
         rootPath: descriptor.rootPath,
         path: descriptor.path,
+        folderPath: folderContext.folderPath,
         profileId: descriptor.profileId,
         sourceId: descriptor.sourceId || base.cloudSource?.sourceId || ""
       }
