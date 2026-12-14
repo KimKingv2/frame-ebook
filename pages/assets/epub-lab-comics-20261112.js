@@ -19,7 +19,7 @@
   var editingAnnotation = null;
   var Overlayer = null;
   var annotationBusy = false;
-  var libraryStorePromise = import('/assets/library-store.js?v=20261213-pdf-range-r2');
+  var libraryStorePromise = import('/assets/library-store.js?v=20261214-folder-context-r1');
   var readerProgressPromise = import('/assets/reader-progress.js?v=20261214-comic-progress-index-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r4');
