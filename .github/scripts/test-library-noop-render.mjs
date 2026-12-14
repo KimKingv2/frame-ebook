@@ -17,7 +17,7 @@ const updateSource = extractFunction("applyCatalogUpdate", "\nfunction bookshelf
 function createUpdater(initialBooks = []) {
   const state = { books: initialBooks };
   let renderCount = 0;
-  const updater = new Function("state", "render", signatureSource + "\n" + updateSource +
+  const updater = new Function("state", "render", "let hasRenderedCatalog = false;\n" + signatureSource + "\n" + updateSource +
     "\nreturn applyCatalogUpdate;")(state, () => { renderCount++; });
   return {
     state,
