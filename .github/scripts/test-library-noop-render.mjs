@@ -154,3 +154,20 @@ test("folder-volume action change is delivered through the versioned homepage sc
   assert.ok(worker.includes("/assets/library.js?v=20261214-bilingual-search-r1"), "Service Worker precaches the updated library module");
   assert.match(worker, /CACHE_VERSION = "20261214-bilingual-search-r1"/);
 });
+
+test("作品資訊 action uses the premium violet utility-button treatment", () => {
+  const stylesheet = readFileSync(new URL("../../pages/assets/site.css", import.meta.url), "utf8");
+  const buttonStart = stylesheet.indexOf(".library-details-button {");
+  const buttonEnd = stylesheet.indexOf(".library-delete-button {", buttonStart);
+  assert.ok(buttonStart >= 0 && buttonEnd > buttonStart, "the details button has a dedicated style block");
+  const buttonStyle = stylesheet.slice(buttonStart, buttonEnd);
+  assert.match(buttonStyle, /border-color:\\s*rgba\\(173,145,225/);
+  assert.match(buttonStyle, /linear-gradient\\(135deg/);
+  assert.match(buttonStyle, /box-shadow:inset/);
+  assert.match(buttonStyle, /::before/);
+  assert.match(buttonStyle, /:hover/);
+  const homepage = readFileSync(new URL("../../pages/index.html", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
+  assert.ok(homepage.includes("site.css?v=20261214-details-button-r1"), "homepage loads the polished button stylesheet");
+  assert.ok(worker.includes("/assets/site.css?v=20261214-details-button-r1") && worker.includes('CACHE_VERSION = "20261214-details-button-r1"'), "Service Worker precaches the new stylesheet version");
+});
