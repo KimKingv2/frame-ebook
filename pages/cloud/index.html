@@ -77,7 +77,7 @@
           <article class="cloud-provider-card"><div><strong>VPS Alist</strong><span>SERVER PROXY</span></div><p id="cloud-vps-status">讀取設定中…</p><small>Pages Variable：<code>ALIST_VPS_API_BASE_URL</code><br>Pages Variable：<code>ALIST_VPS_USERNAME</code><br>Pages Secret：<code>ALIST_VPS_PASSWORD</code></small></article>
           <article class="cloud-provider-card"><div><strong>OpenList Worker</strong><span>SERVER PROXY</span></div><p id="cloud-worker-status">讀取設定中…</p><small>Pages Variable：<code>ALIST_WORKER_API_BASE_URL</code><br>Pages Variable：<code>ALIST_WORKER_USERNAME</code><br>Pages Secret：<code>ALIST_WORKER_PASSWORD</code></small></article>
           <article class="cloud-provider-card"><div><strong>Mobile Device Alist</strong><span>SERVER PROXY</span></div><p id="cloud-mobile-status">讀取設定中…</p><small>Pages Variable：<code>ALIST_MOBILE_DEVICE_API_BASE_URL</code><br>Pages Variable：<code>ALIST_MOBILE_DEVICE_USERNAME</code><br>Pages Secret：<code>ALIST_MOBILE_DEVICE_PASSWORD</code></small></article>
-          <article class="cloud-provider-card"><div><strong>本地 OpenList</strong><span>BROWSER DIRECT</span></div><p id="cloud-local-status">選用後登入</p><small>由目前瀏覽器直接連接 LAN／VPN；不經 Pages Functions。</small></article>
+          <article class="cloud-provider-card"><div><strong>本地 OpenList</strong><span>BROWSER DIRECT</span></div><p id="cloud-local-status">選用後登入</p><button id="cloud-local-logout" class="quiet-button" type="button" hidden>退出本地登入</button><small>由目前瀏覽器直接連接 LAN／VPN；不經 Pages Functions。登入 Token 會在此裝置加密保存；退出時只清除本地 OpenList 憑證，不會登出 Cloudflare Access。</small></article>
         </div>
         <div id="cloud-local-connection" class="cloud-root-settings" hidden>
           <div class="cloud-root-settings-heading"><strong>本地 OpenList 登入</strong><span>LOCAL / VPN</span></div>
@@ -206,6 +206,6 @@
     <footer class="footer"><a class="footer-brand" href="/">FRAME READER</a><span>OPENLIST · CLOUDFLARE FUNCTIONS</span><span>PRIVATE BY DESIGN</span></footer>
   </main>
   <script src="/assets/legacy-cleanup.js?v=20261116-cleanup-r1"></script>
-  <script type="module" src="/assets/cloud-library.js?v=20261213-pdf-range-r1"></script>
+  <script type="module" src="/assets/cloud-library.js?v=20261214-local-openlist-logout-r1"></script>
 </body>
 </html>
