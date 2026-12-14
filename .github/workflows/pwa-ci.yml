@@ -22,6 +22,7 @@ on:
       - ".github/scripts/test-library-noop-render.mjs"
       - ".github/scripts/test-library-folder-context.mjs"
       - ".github/scripts/test-local-openlist-logout.mjs"
+      - ".github/scripts/test-book-details-dialog.mjs"
       - ".github/scripts/test-bilingual-search.mjs"
       - "pages/assets/search-normalization.js"
       - "pages/assets/local-openlist.js"
@@ -106,6 +107,7 @@ on:
       - ".github/scripts/test-library-noop-render.mjs"
       - ".github/scripts/test-library-folder-context.mjs"
       - ".github/scripts/test-local-openlist-logout.mjs"
+      - ".github/scripts/test-book-details-dialog.mjs"
       - ".github/scripts/test-bilingual-search.mjs"
       - "pages/assets/search-normalization.js"
       - "pages/assets/local-openlist.js"
@@ -202,6 +204,7 @@ jobs:
           node --test .github/scripts/test-library-noop-render.mjs
           node --test .github/scripts/test-library-folder-context.mjs
           node .github/scripts/test-local-openlist-logout.mjs
+          node .github/scripts/test-book-details-dialog.mjs
           node .github/scripts/test-bilingual-search.mjs
           node --input-type=module --check < pages/assets/pdf-reader.js
           node --input-type=module --check < pages/assets/cloud-library.js
@@ -353,7 +356,7 @@ jobs:
           const cloudPage = fs.readFileSync("pages/cloud/index.html", "utf8");
           const cloudManagerCss = fs.readFileSync("pages/assets/cloud-library.css", "utf8");
 
-          assert.ok(libraryHtml.includes('<img class="brand-mark" src="/assets/brand/frame-reader-icon.svg" alt="" aria-hidden="true">') && bookshelfCss.includes(".brand-mark { display: block; flex: 0 0 36px; width: 36px; height: 36px;") && libraryHtml.includes("site.css?v=20261214-folder-card-alignment-r1") && worker.includes("/assets/site.css?v=20261214-folder-card-alignment-r1"), "Homepage top-left logo uses the shared FRAME Reader SVG and synchronized CSS cache-bust");
+          assert.ok(libraryHtml.includes('<img class="brand-mark" src="/assets/brand/frame-reader-icon.svg" alt="" aria-hidden="true">') && bookshelfCss.includes(".brand-mark { display: block; flex: 0 0 36px; width: 36px; height: 36px;") && libraryHtml.includes("site.css?v=20261214-book-details-dialog-r1") && worker.includes("/assets/site.css?v=20261214-book-details-dialog-r1"), "Homepage top-left logo uses the shared FRAME Reader SVG and synchronized CSS cache-bust");
           assert.ok(readerHtml.includes('<img class="reader-sidebar-mark" src="/assets/brand/frame-reader-icon.svg" alt="" aria-hidden="true">') && readerCss.includes(".reader-sidebar-mark {") && readerCss.includes("flex:0 0 31px;") && readerCss.includes("object-fit:cover;") && readerHtml.includes("epub-lab.css?v=20261213-pdf-range-r1") && worker.includes("/assets/epub-lab.css?v=20261213-pdf-range-r1"), "Reading guide logo beside refresh uses the shared FRAME Reader SVG and synchronized CSS cache-bust");
 
           assert.ok(libraryPage.includes('removeBook.textContent = "刪除書籍"') && libraryPage.includes('fetch("/api/reading/delete-book"') && libraryPage.includes("library-card-utility-actions") && libraryPage.includes("library-card-utility-button library-details-button") && libraryPage.includes("library-card-utility-button library-delete-button") && libraryPage.includes('continueLink.textContent = folderGroup ? "查看卷冊 ↗"') && libraryPage.includes("if (book._isFolderVolume) {") && libraryPage.includes("actions.appendChild(utilityActions)") && libraryPage.includes("actions.append(continueLink, utilityActions)") && libraryPage.includes("if (folderGroup) {") && !libraryPage.includes('details.textContent = folderGroup ? "查看卷冊" : "作品資訊"'), "book details and delete actions share a dedicated aligned utility-button row");
@@ -461,7 +464,9 @@ jobs:
           assert.ok(epubParser.includes("legacyMeta?.['fixed-layout']?.trim()") && epubParser.includes("rendition.layout = 'pre-paginated'"), "Legacy EPUB 2 fixed-layout metadata selects Foliate's fixed-layout renderer");
           assert.equal((foliateView.match(/import\('\.\/epub\.js\?v=20261213-reader-cache-resume-r1'\)/g) || []).length, 2, "Both EPUB loading paths use the cache-busted fixed-layout-compatible parser");
           assert.ok(worker.includes("CACHE_VERSION = \"20261214-bilingual-search-r1\"") && worker.includes("/vendor/foliate-js/epub.js?v=20261213-reader-cache-resume-r1"), "Service Worker refreshes direct manager/rescan assets while retaining the legacy fixed-layout-compatible EPUB parser");
-          assert.ok(libraryHtml.includes("site.css?v=20261214-folder-card-alignment-r1") && libraryHtml.includes("cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && libraryHtml.includes("library.js?v=20261214-bilingual-search-r1") && worker.includes("/assets/site.css?v=20261214-folder-card-alignment-r1") && worker.includes("/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && worker.includes("/assets/library.js?v=20261214-bilingual-search-r1"), "Bookshelf assets and Service Worker cache refs stay synchronized");
+          assert.ok(libraryHtml.includes("site.css?v=20261214-book-details-dialog-r1") && libraryHtml.includes("cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && libraryHtml.includes("library.js?v=20261214-bilingual-search-r1") && worker.includes("/assets/site.css?v=20261214-book-details-dialog-r1") && worker.includes("/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1") && worker.includes("/assets/library.js?v=20261214-bilingual-search-r1"), "Bookshelf assets and Service Worker cache refs stay synchronized");
+          assert.ok(libraryHtml.includes('class="book-dialog book-details-dialog"') && libraryHtml.includes('class="book-details-form"') && libraryHtml.includes('class="dialog-overview-section"') && libraryHtml.includes('class="dialog-identity-section"'), "book details dialog uses the redesigned structured information layout");
+          assert.ok(bookshelfCss.includes(".book-details-dialog {") && bookshelfCss.includes(".dialog-eyebrow {") && bookshelfCss.includes(".dialog-metadata div:nth-child(4)") && bookshelfCss.includes(".book-details-dialog .dialog-actions .primary-link"), "book details dialog has the violet surface, metadata tiles and sticky action treatment");
           assert.ok(libraryPage.includes('const state = { books: [], query: "", sort: "title", dialogBookId: null, linkTargetBookId: null, activeFolderKey: null }') && libraryHtml.includes('<option value="title" selected>書名 A-Z</option>') && !libraryHtml.includes('id="view-grid"') && !libraryHtml.includes('id="view-list"') && !libraryPage.includes("state.view") && !libraryPage.includes('$("view-grid")') && !libraryPage.includes('$("view-list")'), "Bookshelf defaults to title A-Z and removes grid/list view controls");
           assert.ok(bookshelfCss.includes("html { width:100%; max-width:100%; overflow-x:hidden; overscroll-behavior-x:none;") && bookshelfCss.includes("body {\n  position: relative; width:100%; max-width:100%;") && bookshelfCss.includes("overscroll-behavior-x:none;"), "Bookshelf document and body stay inside the WebView width");
           assert.ok(managerCss.includes("overflow-x:hidden;") && !managerCss.includes("overflow-x:auto;") && managerCss.includes("main-nav a { flex:1 1 0;"), "Mobile navigation fits in the bar instead of scrolling sideways");

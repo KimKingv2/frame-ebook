@@ -858,3 +858,554 @@ a { color: inherit; }
 
 
 /* Recent reading shares bookshelf cover sizing at every responsive breakpoint. */
+
+
+/* FRAME Reader · Premium book-details dialog */
+.book-details-dialog {
+  display:flex;
+  flex-direction:column;
+  width:min(620px,calc(100% - 30px));
+  max-width:620px;
+  max-height:min(88dvh,850px);
+  overflow:hidden;
+  padding:0;
+  border:1px solid rgba(190,164,229,.24);
+  border-radius:18px;
+  color:#eee8f7;
+  background:
+    radial-gradient(ellipse at 88% 0%,rgba(126,91,177,.18),transparent 38%),
+    linear-gradient(155deg,#221b30 0%,#1b1725 48%,#17141f 100%);
+  box-shadow:0 34px 110px rgba(0,0,0,.62),inset 0 1px 0 rgba(246,235,255,.055);
+}
+.book-details-dialog::backdrop {
+  background:rgba(6,5,11,.78);
+  backdrop-filter:blur(8px) saturate(.8);
+}
+.book-details-form {
+  display:flex;
+  min-height:0;
+  max-height:min(88dvh,850px);
+  flex-direction:column;
+  overflow-x:hidden;
+  overflow-y:auto;
+  padding:0;
+  overscroll-behavior:contain;
+  scrollbar-color:rgba(149,120,191,.42) transparent;
+  scrollbar-width:thin;
+}
+.book-details-form::-webkit-scrollbar { width:7px; }
+.book-details-form::-webkit-scrollbar-track { background:transparent; }
+.book-details-form::-webkit-scrollbar-thumb {
+  border:2px solid transparent;
+  border-radius:8px;
+  background:rgba(149,120,191,.36);
+  background-clip:padding-box;
+}
+.book-details-dialog .dialog-heading {
+  position:relative;
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:18px;
+  margin:0;
+  padding:25px 27px 22px;
+  border-bottom:1px solid rgba(207,186,235,.11);
+  background:linear-gradient(110deg,rgba(101,76,143,.22),rgba(38,30,53,.12) 62%,transparent);
+}
+.book-details-dialog .dialog-heading::after {
+  position:absolute;
+  right:26px;
+  bottom:-1px;
+  left:27px;
+  height:1px;
+  background:linear-gradient(90deg,rgba(185,150,232,.58),rgba(185,150,232,0));
+  content:"";
+}
+.dialog-heading-copy { min-width:0; }
+.dialog-eyebrow {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0 0 9px;
+  color:#a99abf;
+  font-size:8px;
+  font-weight:600;
+  letter-spacing:1.7px;
+}
+.dialog-eyebrow > span {
+  display:grid;
+  width:19px;
+  height:19px;
+  place-items:center;
+  border:1px solid rgba(190,161,232,.32);
+  border-radius:6px;
+  color:#d7c1f7;
+  background:rgba(129,95,177,.2);
+  font-size:10px;
+}
+.dialog-eyebrow i { color:#6e617f; font-style:normal; }
+.book-details-dialog .dialog-heading h2 {
+  margin:0;
+  color:#f5effc;
+  font-size:25px;
+  font-weight:570;
+  letter-spacing:-.5px;
+}
+.dialog-heading-note {
+  margin:7px 0 0;
+  color:#91869f;
+  font-size:9px;
+  line-height:1.6;
+}
+.book-details-dialog .dialog-close {
+  display:grid;
+  width:34px;
+  min-width:34px;
+  min-height:34px;
+  place-items:center;
+  padding:0;
+  border:1px solid rgba(208,191,231,.13);
+  border-radius:10px;
+  color:#b7a9c8;
+  background:rgba(255,255,255,.035);
+  font-size:21px;
+  line-height:1;
+  transition:color .18s ease,border-color .18s ease,background .18s ease,transform .18s ease;
+}
+.book-details-dialog .dialog-close:hover {
+  transform:rotate(90deg);
+  border-color:rgba(202,174,240,.4);
+  color:#fff;
+  background:rgba(129,95,177,.2);
+}
+.dialog-edit-section,
+.dialog-overview-section {
+  padding:20px 27px 0;
+}
+.dialog-section-heading {
+  display:flex;
+  align-items:center;
+  gap:11px;
+  min-width:0;
+  margin:0 0 13px;
+}
+.dialog-section-number {
+  display:grid;
+  width:27px;
+  height:27px;
+  flex:0 0 27px;
+  place-items:center;
+  border:1px solid rgba(174,145,219,.23);
+  border-radius:8px;
+  color:#c9b0ed;
+  background:linear-gradient(145deg,rgba(112,82,158,.24),rgba(48,39,65,.5));
+  font:500 9px/1 Georgia,serif;
+  letter-spacing:.4px;
+}
+.dialog-section-heading > div { min-width:0; flex:1; }
+.dialog-section-heading h3 {
+  margin:0;
+  color:#e9e0f3;
+  font-size:11px;
+  font-weight:620;
+  letter-spacing:.2px;
+}
+.dialog-section-heading p {
+  margin:4px 0 0;
+  color:#82788f;
+  font-size:8px;
+  line-height:1.55;
+}
+.dialog-fields-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0 13px;
+}
+.dialog-fields-grid .dialog-field:first-child { grid-column:1 / -1; }
+.book-details-dialog .dialog-field {
+  min-width:0;
+  gap:7px;
+  margin:0 0 12px;
+  color:#a89bb8;
+  font-size:9px;
+  font-weight:550;
+}
+.book-details-dialog .dialog-field input,
+.book-details-dialog .dialog-field select {
+  box-sizing:border-box;
+  width:100%;
+  min-height:42px;
+  padding:0 12px;
+  border:1px solid rgba(195,174,222,.16);
+  border-radius:8px;
+  outline:none;
+  color:#f0eaf7;
+  background:linear-gradient(145deg,rgba(43,35,57,.9),rgba(32,27,43,.96));
+  font:inherit;
+  font-size:10px;
+  transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
+}
+.book-details-dialog .dialog-field input:hover,
+.book-details-dialog .dialog-field select:hover {
+  border-color:rgba(182,151,224,.32);
+}
+.book-details-dialog .dialog-field input:focus,
+.book-details-dialog .dialog-field select:focus {
+  border-color:rgba(181,148,228,.72);
+  background:#2a2238;
+  box-shadow:0 0 0 3px rgba(143,105,192,.14);
+}
+.book-details-dialog .dialog-field select:disabled { opacity:.55; cursor:not-allowed; }
+.book-details-dialog .dialog-field small {
+  color:#776d86;
+  font-size:8px;
+  font-weight:400;
+  line-height:1.6;
+}
+.dialog-overview-section { padding-bottom:0; }
+.book-details-dialog .dialog-metadata {
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:8px;
+  margin:0;
+  padding:0;
+  border:0;
+  background:none;
+}
+.book-details-dialog .dialog-metadata div {
+  display:flex;
+  min-width:0;
+  min-height:66px;
+  grid-column:span 2;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:9px;
+  padding:11px 12px;
+  border:1px solid rgba(191,169,221,.13);
+  border-radius:9px;
+  background:linear-gradient(145deg,rgba(54,43,70,.57),rgba(31,27,41,.58));
+}
+.book-details-dialog .dialog-metadata div:nth-child(4),
+.book-details-dialog .dialog-metadata div:nth-child(5) { grid-column:span 3; }
+.book-details-dialog .dialog-metadata span {
+  color:#8d829d;
+  font-size:8px;
+  letter-spacing:.35px;
+}
+.book-details-dialog .dialog-metadata strong {
+  overflow-wrap:anywhere;
+  color:#e8def3;
+  font-size:10px;
+  font-weight:580;
+  line-height:1.45;
+}
+.book-details-dialog .dialog-file-name {
+  position:relative;
+  overflow-wrap:anywhere;
+  margin:14px 27px 0;
+  padding:10px 12px 10px 34px;
+  border:1px solid rgba(175,151,205,.11);
+  border-radius:8px;
+  color:#a69ab4;
+  background:rgba(12,10,18,.24);
+  font-size:8px;
+  line-height:1.55;
+}
+.book-details-dialog .dialog-file-name::before {
+  position:absolute;
+  top:50%;
+  left:12px;
+  color:#a990ce;
+  font-size:11px;
+  content:"▤";
+  transform:translateY(-50%);
+}
+.book-details-dialog .dialog-file-name::after {
+  display:block;
+  margin-top:3px;
+  color:#6f657b;
+  font-size:7px;
+  letter-spacing:1.2px;
+  content:"SOURCE FILE";
+}
+.book-details-dialog .dialog-extra-metadata {
+  margin:12px 27px 0;
+  padding:13px 14px;
+  border:1px solid rgba(190,164,224,.14);
+  border-radius:9px;
+  color:#b8adc5;
+  background:rgba(13,11,19,.25);
+  font-size:9px;
+  line-height:1.85;
+}
+.book-details-dialog .dialog-reset-metadata {
+  align-self:flex-start;
+  margin:11px 27px 0;
+  min-height:31px;
+  padding:0 11px;
+  border:1px solid rgba(177,148,220,.22);
+  border-radius:7px;
+  color:#c5b0e2;
+  background:rgba(112,82,158,.12);
+  font-size:8px;
+}
+.book-details-dialog .dialog-reset-metadata:hover {
+  border-color:rgba(195,166,239,.44);
+  background:rgba(112,82,158,.22);
+}
+.book-details-dialog .dialog-link-section,
+.book-details-dialog .dialog-volumes {
+  margin:16px 27px 0;
+  padding:14px;
+  border:1px solid rgba(190,168,219,.13);
+  border-radius:11px;
+  background:linear-gradient(145deg,rgba(45,36,59,.62),rgba(25,22,34,.55));
+}
+.book-details-dialog .dialog-bangumi-section {
+  border-color:rgba(151,137,200,.21);
+  background:linear-gradient(145deg,rgba(69,57,94,.34),rgba(28,25,42,.72));
+}
+.book-details-dialog .dialog-link-section .dialog-section-heading,
+.book-details-dialog .dialog-volumes .dialog-section-heading { margin-bottom:11px; }
+.book-details-dialog .dialog-link-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.book-details-dialog .dialog-link-heading > div { min-width:0; }
+.book-details-dialog .dialog-link-heading h3 {
+  margin:0;
+  color:#e3d9ef;
+  font-size:10px;
+  font-weight:620;
+}
+.book-details-dialog .dialog-link-heading p {
+  margin:5px 0 0;
+  color:#897f97;
+  font-size:8px;
+  line-height:1.65;
+}
+.book-details-dialog .dialog-link-heading button,
+.book-details-dialog .dialog-bangumi-search button {
+  flex:0 0 auto;
+  min-height:33px;
+  padding:0 11px;
+  border:1px solid rgba(184,154,226,.27);
+  border-radius:7px;
+  color:#d8c6f1;
+  background:rgba(116,83,164,.18);
+  font-size:8px;
+  transition:border-color .18s ease,background .18s ease,color .18s ease;
+}
+.book-details-dialog .dialog-link-heading button:hover,
+.book-details-dialog .dialog-bangumi-search button:hover {
+  border-color:rgba(204,178,243,.52);
+  color:#fff;
+  background:rgba(126,91,177,.3);
+}
+.book-details-dialog .dialog-link-target-wrap {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  margin-top:12px;
+  color:#a99db8;
+  font-size:8px;
+}
+.book-details-dialog .dialog-link-target-wrap select {
+  width:100%;
+  min-height:36px;
+  padding:0 10px;
+  border:1px solid rgba(195,174,222,.16);
+  border-radius:7px;
+  color:#ece5f4;
+  background:#282134;
+  font:inherit;
+  font-size:9px;
+}
+.book-details-dialog .dialog-link-status {
+  margin:10px 0 0;
+  color:#c5b3dd;
+  font-size:8px;
+  line-height:1.7;
+}
+.book-details-dialog .dialog-link-candidates {
+  display:grid;
+  gap:8px;
+  max-height:230px;
+  margin-top:10px;
+  overflow:auto;
+}
+.book-details-dialog .dialog-link-candidate {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:10px;
+  border:1px solid rgba(194,172,222,.12);
+  border-radius:8px;
+  background:rgba(17,14,24,.34);
+}
+.book-details-dialog .dialog-link-candidate-copy strong {
+  color:#e7ddf2;
+  font-size:9px;
+}
+.book-details-dialog .dialog-link-candidate-copy small {
+  color:#8b8099;
+  font-size:8px;
+  line-height:1.5;
+}
+.book-details-dialog .dialog-bangumi-search {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:12px;
+}
+.book-details-dialog .dialog-bangumi-search input {
+  box-sizing:border-box;
+  flex:1;
+  min-width:0;
+  min-height:37px;
+  padding:0 11px;
+  border:1px solid rgba(195,174,222,.16);
+  border-radius:7px;
+  outline:none;
+  color:#f0eaf7;
+  background:rgba(20,17,28,.66);
+  font:inherit;
+  font-size:9px;
+}
+.book-details-dialog .dialog-bangumi-search input:focus {
+  border-color:rgba(181,148,228,.68);
+  box-shadow:0 0 0 3px rgba(143,105,192,.12);
+}
+.book-details-dialog .dialog-bangumi-current {
+  white-space:pre-wrap;
+  margin:11px 0 0;
+  padding:11px 12px;
+  border:1px solid rgba(174,151,218,.18);
+  border-radius:8px;
+  color:#cfc1df;
+  background:rgba(15,13,22,.38);
+  font-size:8px;
+  line-height:1.8;
+}
+.book-details-dialog .dialog-volumes h3 {
+  margin:0;
+  color:#e6dcf1;
+  font-size:10px;
+  font-weight:620;
+}
+.book-details-dialog .dialog-volume-list { display:grid; gap:7px; }
+.book-details-dialog .dialog-volume-link {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:10px 11px;
+  border:1px solid rgba(195,174,222,.12);
+  border-radius:8px;
+  color:#e8e0f1;
+  background:rgba(18,15,26,.35);
+  text-decoration:none;
+  transition:border-color .18s ease,background .18s ease;
+}
+.book-details-dialog .dialog-volume-link:hover,
+.book-details-dialog .dialog-volume-link.is-current {
+  border-color:rgba(183,151,226,.4);
+  background:rgba(105,77,151,.17);
+}
+.book-details-dialog .dialog-volume-link span {
+  min-width:0;
+  overflow-wrap:anywhere;
+  font-size:9px;
+  line-height:1.5;
+}
+.book-details-dialog .dialog-volume-link small {
+  flex:0 0 auto;
+  color:#a99bb9;
+  font-size:8px;
+}
+.book-details-dialog .dialog-actions {
+  position:sticky;
+  z-index:2;
+  bottom:0;
+  display:flex;
+  align-items:center;
+  gap:9px;
+  margin-top:20px;
+  padding:13px 27px 17px;
+  border-top:1px solid rgba(207,186,235,.12);
+  background:linear-gradient(180deg,rgba(30,25,41,.93),rgba(24,20,33,.99));
+  backdrop-filter:blur(14px);
+}
+.book-details-dialog .dialog-actions-spacer { flex:1; }
+.book-details-dialog .dialog-actions button {
+  min-height:38px;
+  padding:0 15px;
+  border-radius:8px;
+  font-size:9px;
+  font-weight:580;
+}
+.book-details-dialog .dialog-actions .dialog-secondary {
+  border:1px solid rgba(195,174,222,.19);
+  color:#cfc2dc;
+  background:rgba(58,47,73,.48);
+}
+.book-details-dialog .dialog-actions .dialog-secondary:hover {
+  border-color:rgba(199,172,236,.42);
+  color:#fff;
+  background:rgba(94,70,130,.3);
+}
+.book-details-dialog .dialog-actions .primary-link {
+  border:1px solid rgba(204,179,245,.45);
+  color:#fff;
+  background:linear-gradient(135deg,#8060b2,#59417f);
+  box-shadow:0 5px 16px rgba(70,48,104,.27),inset 0 1px 0 rgba(255,255,255,.16);
+}
+.book-details-dialog .dialog-actions .primary-link:hover {
+  border-color:rgba(224,205,250,.68);
+  background:linear-gradient(135deg,#9270c5,#684c93);
+}
+.book-details-dialog button:focus-visible,
+.book-details-dialog input:focus-visible,
+.book-details-dialog select:focus-visible {
+  outline:2px solid rgba(191,164,237,.72);
+  outline-offset:2px;
+}
+@media(max-width:600px) {
+  .book-details-dialog {
+    width:calc(100% - 18px);
+    max-height:calc(100dvh - 18px);
+    border-radius:15px;
+  }
+  .book-details-form { max-height:calc(100dvh - 18px); }
+  .book-details-dialog .dialog-heading { padding:20px 18px 17px; }
+  .book-details-dialog .dialog-heading::after { right:18px; left:18px; }
+  .book-details-dialog .dialog-heading h2 { font-size:22px; }
+  .dialog-edit-section,
+  .dialog-overview-section { padding:17px 18px 0; }
+  .dialog-fields-grid { grid-template-columns:1fr; gap:0; }
+  .dialog-fields-grid .dialog-field:first-child { grid-column:auto; }
+  .book-details-dialog .dialog-metadata { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .book-details-dialog .dialog-metadata div:nth-child(4),
+  .book-details-dialog .dialog-metadata div:nth-child(5) { grid-column:auto; }
+  .book-details-dialog .dialog-metadata div:last-child { grid-column:1 / -1; }
+  .book-details-dialog .dialog-file-name { margin-right:18px; margin-left:18px; }
+  .book-details-dialog .dialog-extra-metadata,
+  .book-details-dialog .dialog-reset-metadata { margin-right:18px; margin-left:18px; }
+  .book-details-dialog .dialog-link-section,
+  .book-details-dialog .dialog-volumes { margin-right:18px; margin-left:18px; padding:12px; }
+  .book-details-dialog .dialog-actions { gap:8px; padding:12px 18px 15px; }
+  .book-details-dialog .dialog-actions-spacer { display:none; }
+  .book-details-dialog .dialog-actions button { flex:1 1 0; min-width:0; padding:0 8px; }
+}
+@media(max-width:380px) {
+  .book-details-dialog .dialog-section-heading { gap:8px; }
+  .book-details-dialog .dialog-section-number { width:24px; height:24px; flex-basis:24px; }
+  .book-details-dialog .dialog-metadata { gap:6px; }
+  .book-details-dialog .dialog-metadata div { min-height:59px; padding:9px; }
+  .book-details-dialog .dialog-link-section,
+  .book-details-dialog .dialog-volumes { padding:10px; }
+  .book-details-dialog .dialog-actions button { font-size:8px; }
+}
