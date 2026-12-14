@@ -11,6 +11,7 @@
   var restoring = false;
   var currentBookId = null;
   var progressSaveTimer = null;
+  var progressFlushPromise = null;
   var pendingProgress = null;
   var pendingProgressBookId = null;
   var activeAnnotations = [];
@@ -1187,29 +1188,44 @@
       clearTimeout(progressSaveTimer);
       progressSaveTimer = null;
     }
+    if (progressFlushPromise) {
+      await progressFlushPromise;
+      if (pendingProgress && pendingProgressBookId) return flushLibraryProgress();
+      return;
+    }
     if (!pendingProgress || !pendingProgressBookId) return;
     var bookId = pendingProgressBookId;
     var patch = pendingProgress;
     pendingProgress = null;
     pendingProgressBookId = null;
-    try {
-      var store = await libraryStorePromise;
-      var book = await store.getBook(bookId);
-      if (book) {
-        var updated = await store.updateBook(bookId, {
-          progress: Object.assign({}, book.progress || {}, patch),
-          lastOpenedAt: Date.now()
-        });
-        console.info('[FRAME Reader] Cloud reading position saved:', {
-          index: Number.isInteger(updated.progress?.index) ? updated.progress.index : null,
-          percent: Number(updated.progress?.percent) || 0
-        });
+    var task = (async function () {
+      try {
+        var store = await libraryStorePromise;
+        var book = await store.getBook(bookId);
+        if (book) {
+          var updated = await store.updateBook(bookId, {
+            progress: Object.assign({}, book.progress || {}, patch),
+            lastOpenedAt: Date.now()
+          });
+          console.info('[FRAME Reader] Cloud reading position saved:', {
+            index: Number.isInteger(updated.progress?.index) ? updated.progress.index : null,
+            percent: Number(updated.progress?.percent) || 0
+          });
+        }
+      } catch (error) {
+        console.warn('FRAME Reader could not save cloud progress:', error);
+        setText('reader-status', '雲端閱讀位置保存失敗，請檢查連線後重新載入。');
       }
-    } catch (error) {
-      console.warn('FRAME Reader could not save cloud progress:', error);
-      setText('reader-status', '雲端閱讀位置保存失敗，請檢查連線後重新載入。');
+    })();
+    progressFlushPromise = task;
+    try {
+      await task;
+    } finally {
+      if (progressFlushPromise === task) progressFlushPromise = null;
     }
+    if (pendingProgress && pendingProgressBookId) return flushLibraryProgress();
   }
+  window.FRAME_READER_FLUSH_BEFORE_RETURN = flushLibraryProgress;
   function queueLibraryProgress(patch) {
     if (!currentBookId) return;
     pendingProgressBookId = currentBookId;
