@@ -1413,3 +1413,21 @@ a { color: inherit; }
 /* Preserve the native closed-dialog behavior after assigning the open layout. */
 .book-details-dialog:not([open]) { display:none; }
 .book-details-dialog[open] { display:flex; }
+
+.book-details-dialog .dialog-identity-section .dialog-section-heading > button {
+  flex:0 0 auto;
+  min-height:32px;
+  padding:0 11px;
+  border:1px solid rgba(184,154,226,.27);
+  border-radius:7px;
+  color:#d8c6f1;
+  background:rgba(116,83,164,.18);
+  font:inherit;
+  font-size:8px;
+  transition:border-color .18s ease,background .18s ease,color .18s ease;
+}
+.book-details-dialog .dialog-identity-section .dialog-section-heading > button:hover {
+  border-color:rgba(204,178,243,.52);
+  color:#fff;
+  background:rgba(126,91,177,.3);
+}
