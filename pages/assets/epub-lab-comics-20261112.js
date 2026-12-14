@@ -1210,6 +1210,7 @@
       setText('reader-status', '雲端閱讀位置保存失敗，請檢查連線後重新載入。');
     }
   }
+  window.FRAME_READER_FLUSH_BEFORE_RETURN = flushLibraryProgress;
   function queueLibraryProgress(patch) {
     if (!currentBookId) return;
     pendingProgressBookId = currentBookId;
