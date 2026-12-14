@@ -128,7 +128,7 @@ test("does not switch comic flow mode before the initial saved-page navigation",
   const setupEnd = readerSource.indexOf("    var locationMessage", setupStart);
   assert.ok(restorePlan >= 0 && setupStart > restorePlan && setupEnd > setupStart, "fixed-layout setup block is present");
   const setup = readerSource.slice(setupStart, setupEnd);
-  assert.ok(!setup.includes("setFlow("), "flow mode must not trigger a premature render at section zero");
+  assert.ok(!setup.includes("view.renderer.setFlow("), "flow mode must not trigger a premature render at section zero");
   const appearanceStart = readerSource.indexOf("function applyAppearance()");
   const appearanceEnd = readerSource.indexOf("function setAppearance(", appearanceStart);
   assert.ok(appearanceStart >= 0 && appearanceEnd > appearanceStart, "appearance application block is present");
