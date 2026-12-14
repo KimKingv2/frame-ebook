@@ -11,6 +11,10 @@ const viewSource = readFileSync(
   new URL("../../pages/vendor/foliate-js/view.js", import.meta.url),
   "utf8"
 );
+const readerSource = readFileSync(
+  new URL("../../pages/assets/epub-lab-comics-20261112.js", import.meta.url),
+  "utf8"
+);
 
 test("uses saved section index for fixed-layout comic EPUBs", () => {
   const plan = createReaderRestorePlan(
@@ -97,4 +101,37 @@ test("keeps the section index in the normalized relocation event", () => {
     method.includes("this.lastLocation = { ...progress, index, sectionFraction: fraction,"),
     "the section index survives normalization so the reader can persist it to D1"
   );
+});
+
+
+test("opens a saved section as the first navigation instead of showing the start page first", () => {
+  const navigationLog = readerSource.indexOf("[FRAME Reader] First layout navigation started:");
+  const start = readerSource.indexOf("      if (restoreCfi) {", navigationLog);
+  const end = readerSource.indexOf("    } catch (navigationError)", start);
+  assert.ok(navigationLog >= 0 && start > navigationLog && end > start, "initial navigation block is present");
+  const navigation = readerSource.slice(start, end);
+  const savedIndexStart = navigation.indexOf("} else if (restorePageIndex !== null && parsedBook.sections?.length) {");
+  const startFallback = navigation.indexOf("} else {", savedIndexStart);
+  assert.ok(savedIndexStart >= 0 && startFallback > savedIndexStart, "saved section index has its own initial-navigation branch");
+  const savedIndexBranch = navigation.slice(savedIndexStart, startFallback);
+  assert.ok(savedIndexBranch.includes("await view.goTo(Math.min(restorePageIndex, parsedBook.sections.length - 1))"),
+    "the saved section is the first rendered destination");
+  assert.ok(!savedIndexBranch.includes("view.init({ showTextStart: true })"),
+    "the start page is not opened before the saved section");
+  assert.ok(navigation.slice(startFallback).includes("await view.init({ showTextStart: true })"),
+    "books without a saved position still open at the normal start page");
+});
+
+test("does not switch comic flow mode before the initial saved-page navigation", () => {
+  const restorePlan = readerSource.indexOf("Saved reading position restore plan:");
+  const setupStart = readerSource.indexOf("    if (view.isFixedLayout) {", restorePlan);
+  const setupEnd = readerSource.indexOf("    var locationMessage", setupStart);
+  assert.ok(restorePlan >= 0 && setupStart > restorePlan && setupEnd > setupStart, "fixed-layout setup block is present");
+  const setup = readerSource.slice(setupStart, setupEnd);
+  assert.ok(!setup.includes("setFlow("), "flow mode must not trigger a premature render at section zero");
+  const appearanceStart = readerSource.indexOf("function applyAppearance()");
+  const appearanceEnd = readerSource.indexOf("function setAppearance(", appearanceStart);
+  assert.ok(appearanceStart >= 0 && appearanceEnd > appearanceStart, "appearance application block is present");
+  assert.ok(readerSource.slice(appearanceStart, appearanceEnd).includes("activeRenderer.setFlow(appearance.comicReadingMode)"),
+    "the saved flow mode is applied after the initial location has been opened");
 });
