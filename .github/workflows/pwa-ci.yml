@@ -282,10 +282,16 @@ jobs:
             const html = fs.readFileSync(path, "utf8");
             assert.equal((html.match(/rel="manifest"/g) || []).length, 1, path + " manifest link");
             assert.match(html, /<link\b(?=[^>]*\brel="manifest")(?=[^>]*\bcrossorigin="use-credentials")[^>]*>/i, path + " manifest must send same-origin Cloudflare Access credentials");
+            assert.ok(html.includes('href="/manifest.webmanifest?v=20261214-pwa-icon-cache-bust-r1"'), path + " must load the versioned PWA manifest after icon changes");
             assert.equal((html.match(/pwa-register\.js/g) || []).length, 1, path + " registration script");
           }
 
           const worker = fs.readFileSync("pages/service-worker.js", "utf8");
+          assert.ok(worker.includes('CACHE_VERSION = "20261214-pwa-icon-cache-bust-r1"'), "Service Worker cache namespace is renewed for the repaired manifest icons");
+          for (const iconName of ["Icon-192.png", "Icon-512.png", "Icon-maskable-192.png", "Icon-maskable-512.png"]) {
+            assert.ok(worker.includes('/flutter-preview/icons/' + iconName + '?v=20261214-pwa-icon-cache-bust-r1'), "Service Worker precaches the versioned PWA icon: " + iconName);
+          }
+          assert.ok(appManifest.icons.every(icon => icon.src.includes('?v=20261214-pwa-icon-cache-bust-r1')), "PWA manifest icon URLs are versioned after icon regeneration");
           const register = fs.readFileSync("pages/assets/pwa-register.js", "utf8");
           const source = fs.readFileSync("pages/assets/cloud-book-source.js", "utf8");
           const pdfReaderModule = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");

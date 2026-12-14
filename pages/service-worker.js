@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261214-folder-volume-no-continue-r1";
+const CACHE_VERSION = "20261214-pwa-icon-cache-bust-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -61,10 +61,10 @@ const CORE_ASSETS = [
   "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r12",
   "/mac/runtime.js",
   "/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf",
-  "/flutter-preview/icons/Icon-192.png",
-  "/flutter-preview/icons/Icon-512.png",
-  "/flutter-preview/icons/Icon-maskable-192.png",
-  "/flutter-preview/icons/Icon-maskable-512.png",
+  "/flutter-preview/icons/Icon-192.png?v=20261214-pwa-icon-cache-bust-r1",
+  "/flutter-preview/icons/Icon-512.png?v=20261214-pwa-icon-cache-bust-r1",
+  "/flutter-preview/icons/Icon-maskable-192.png?v=20261214-pwa-icon-cache-bust-r1",
+  "/flutter-preview/icons/Icon-maskable-512.png?v=20261214-pwa-icon-cache-bust-r1",
   "/assets/covers/essay-preview.svg",
   "/assets/covers/fiction-preview.svg",
   "/assets/covers/frame-sample.svg",
