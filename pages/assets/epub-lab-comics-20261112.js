@@ -2111,7 +2111,10 @@
     });
 
     if (view.isFixedLayout) {
-      setText('reader-status', isCbz ? '漫畫目錄已精簡，正在準備首組頁面……' : '正在準備固定版面首頁……');
+      var hasSavedOpeningPosition = !!restoreCfi || restorePageIndex !== null;
+      setText('reader-status', isCbz
+        ? (hasSavedOpeningPosition ? '正在準備上次閱讀的漫畫頁面……' : '正在準備漫畫首頁……')
+        : (hasSavedOpeningPosition ? '正在恢復上次固定版面位置……' : '正在準備固定版面首頁……'));
       setText('engine-status', isCbz ? '漫畫頁面索引已建立，正在套用顯示設定' : '正在套用固定版面設定');
       if (typeof view.renderer.setReadingDirection === 'function') {
         await view.renderer.setReadingDirection(appearance.comicReadingDirection, { deferNavigation: true });
