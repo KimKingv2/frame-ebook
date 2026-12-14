@@ -50,9 +50,11 @@
   };
   var el = function (id) { return document.getElementById(id); };
   var activeDeliveryLabel = '';
+  var engineStatusMessage = '';
   var setText = function (id, value) {
     var node = el(id);
     if (!node) return;
+    if (id === 'engine-status') engineStatusMessage = String(value);
     var text = id === 'engine-status' && activeDeliveryLabel
       ? activeDeliveryLabel + ' · ' + value : value;
     node.textContent = text;
@@ -62,6 +64,8 @@
     if (mode === 'native-302') return '302 網盤直連';
     if (mode === 'native-302-range') return '302 網盤 Range 直連';
     if (mode === 'cloudflare-range') return 'Cloudflare Range 代理';
+    if (mode === 'mixed-range') return '302／Cloudflare 混合 Range';
+    if (mode === 'delivery-checking') return '正在確認傳輸方式';
     if (mode === 'local-openlist-range') return '本地 OpenList Range';
     if (mode.indexOf('webdav-native-range-') === 0) return 'Mac 原生 WebDAV Range';
     if (mode === 'redirect') return '302 瀏覽器直連';
@@ -69,6 +73,10 @@
     if (mode === 'local-direct') return '本地 OpenList 直連';
     if (mode.indexOf('webdav-native-') === 0) return 'Mac 原生 WebDAV';
     return '連線方式待識別';
+  }
+  function updateDeliveryLabel(source) {
+    activeDeliveryLabel = deliveryLabelForSource(source);
+    if (engineStatusMessage) setText('engine-status', engineStatusMessage);
   }
   var pageTapBoundDocuments = new WeakSet();
 
@@ -1815,8 +1823,12 @@
     }
 
     var sourceModule = await cloudBookSourcePromise;
-    var source = await sourceModule.fetchCloudBookFile(libraryRecord);
-    activeDeliveryLabel = deliveryLabelForSource(source);
+    var source = await sourceModule.fetchCloudBookFile(libraryRecord, {
+      onDeliveryModeChange: function (mode) {
+        updateDeliveryLabel({ frameDeliveryMode: mode });
+      }
+    });
+    updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
     var pdfModule = await import('/assets/pdf-reader.js?v=20261213-pdf-range-r2');
@@ -2589,8 +2601,12 @@
       await openPdf(record, record.id, record);
       return;
     }
-    var source = await sourceModule.fetchCloudBookFile(record);
-    activeDeliveryLabel = deliveryLabelForSource(source);
+    var source = await sourceModule.fetchCloudBookFile(record, {
+      onDeliveryModeChange: function (mode) {
+        updateDeliveryLabel({ frameDeliveryMode: mode });
+      }
+    });
+    updateDeliveryLabel(source);
     setText('engine-status', featureSummary() + ' · Foliate ready');
     await openEpub(source, record.fileName, record.id, record);
   }).catch(function (error) {
