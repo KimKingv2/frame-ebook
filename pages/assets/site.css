@@ -1409,3 +1409,7 @@ a { color: inherit; }
   .book-details-dialog .dialog-volumes { padding:10px; }
   .book-details-dialog .dialog-actions button { font-size:8px; }
 }
+
+/* Preserve the native closed-dialog behavior after assigning the open layout. */
+.book-details-dialog:not([open]) { display:none; }
+.book-details-dialog[open] { display:flex; }
