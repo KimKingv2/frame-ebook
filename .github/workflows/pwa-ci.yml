@@ -252,7 +252,8 @@ jobs:
           }
           for (const [label, manifestData, base] of [["PWA", appManifest, "pages"], ["Flutter preview", flutterManifest, "pages/flutter-preview"]]) {
             for (const icon of manifestData.icons) {
-              const iconPath = path.join(base, icon.src.startsWith("/") ? icon.src.slice(1) : icon.src);
+              const iconSourcePath = icon.src.split(/[?#]/, 1)[0];
+              const iconPath = path.join(base, iconSourcePath.startsWith("/") ? iconSourcePath.slice(1) : iconSourcePath);
               const png = fs.readFileSync(iconPath);
               assertPngIntegrity(png, label, iconPath);
               assert.equal(png.readUInt32BE(16), Number(icon.sizes.split("x")[0]), label + " icon width: " + iconPath);
