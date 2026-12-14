@@ -21,6 +21,7 @@ on:
       - ".github/scripts/test-reader-progress-restore.mjs"
       - ".github/scripts/test-library-noop-render.mjs"
       - ".github/scripts/test-library-folder-context.mjs"
+      - ".github/scripts/test-local-openlist-logout.mjs"
       - "pages/assets/local-openlist.js"
       - "pages/assets/epub-compat.js"
       - "pages/assets/epub-lab-bootstrap.js"
@@ -102,6 +103,7 @@ on:
       - ".github/scripts/test-reader-progress-restore.mjs"
       - ".github/scripts/test-library-noop-render.mjs"
       - ".github/scripts/test-library-folder-context.mjs"
+      - ".github/scripts/test-local-openlist-logout.mjs"
       - "pages/assets/local-openlist.js"
       - "pages/assets/epub-compat.js"
       - "pages/assets/epub-lab-bootstrap.js"
@@ -195,6 +197,7 @@ jobs:
           node --test .github/scripts/test-reader-progress-restore.mjs
           node --test .github/scripts/test-library-noop-render.mjs
           node --test .github/scripts/test-library-folder-context.mjs
+          node .github/scripts/test-local-openlist-logout.mjs
           node --input-type=module --check < pages/assets/pdf-reader.js
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/library.js
