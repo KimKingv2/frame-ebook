@@ -138,6 +138,7 @@ function createCard(book, compact) {
   const article = document.createElement("article");
   const folderGroup = Array.isArray(book._groupMembers) && book._groupMembers.length > 0;
   article.className = "book-card library-card" + (compact ? " library-card-compact" : "") + (folderGroup ? " library-folder-card" : "");
+  article.dataset.cardKey = String(book?._folderKey || book?.id || "");
   const open = document.createElement("a");
   open.className = "library-card-open";
   open.href = folderGroup ? "#folder-detail" : readerUrl(book);
@@ -201,6 +202,47 @@ function createCard(book, compact) {
   }
   article.append(open, meta, progress, actions);
   return article;
+}
+function updateCardProgress(article, book) {
+  if (!article || !book) return;
+  const folderGroup = Array.isArray(book._groupMembers) && book._groupMembers.length > 0;
+  const percent = Math.max(0, Math.min(100, Number(book.progress?.percent) || 0));
+  const track = article.querySelector(".library-progress-track");
+  const fill = article.querySelector(".library-progress-fill");
+  const label = article.querySelector(".library-progress small");
+  if (fill) fill.style.width = percent + "%";
+  if (track) track.hidden = folderGroup;
+  if (label) {
+    label.textContent = folderGroup
+      ? (Number(book.volumeCount) || book._groupMembers.length) + " 本作品，點擊查看資料夾"
+      : percent > 0 ? Math.round(percent) + "% · " + (book.progress?.label || "閱讀中") : "尚未開始";
+  }
+  const continueLink = article.querySelector(".library-open-link");
+  if (continueLink && !folderGroup) continueLink.textContent = percent > 0 ? "繼續閱讀 ↗" : "開始閱讀 ↗";
+}
+function syncProgressCards(grid, books, compact, allowMembershipChanges = false) {
+  if (!grid) return false;
+  const existing = new Map([...grid.children].map(card => [String(card.dataset.cardKey || ""), card]));
+  const seen = new Set();
+  const nextCards = [];
+  for (const book of books) {
+    const key = String(book?._folderKey || book?.id || "");
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    let card = existing.get(key);
+    if (!card) {
+      if (!allowMembershipChanges) return false;
+      card = createCard(book, compact);
+    } else {
+      existing.delete(key);
+      updateCardProgress(card, book);
+    }
+    nextCards.push(card);
+  }
+  if (existing.size && !allowMembershipChanges) return false;
+  for (const card of existing.values()) card.remove();
+  for (const card of nextCards) grid.appendChild(card);
+  return true;
 }
 function folderGroupKey(book) {
   const source = book?.cloudSource || {};
@@ -405,6 +447,52 @@ function render() {
     " 本電子書 · " + visible.filter(book => getBookShelf(book) === "comics").length + " 部漫畫";
   renderFolderDetail();
 }
+function patchCatalogProgress() {
+  const shelves = groupedShelfBooks();
+  const total = shelves.length;
+  const started = shelves.filter(book => Number(book.progress?.percent) > 0).length;
+  const allBooks = shelves.filter(book => getBookShelf(book) === "books");
+  const allComics = shelves.filter(book => getBookShelf(book) === "comics");
+  $("book-count").textContent = String(total).padStart(2, "0");
+  $("started-count").textContent = String(started).padStart(2, "0");
+  $("epub-count").textContent = String(allBooks.length).padStart(2, "0");
+  $("comic-count").textContent = String(allComics.length).padStart(2, "0");
+
+  const recent = shelves.filter(book => Number(book.lastOpenedAt) > 0)
+    .sort((a,b) => b.lastOpenedAt - a.lastOpenedAt).slice(0,6);
+  if (!syncProgressCards($("recent-grid"), recent, true, true)) return false;
+  $("recent-section").hidden = recent.length === 0;
+
+  const visible = filteredBooks();
+  const visibleBooks = visible.filter(book => getBookShelf(book) === "books");
+  const visibleComics = visible.filter(book => getBookShelf(book) === "comics");
+  if (!syncProgressCards($("books-grid"), visibleBooks, false)) return false;
+  if (!syncProgressCards($("comics-grid"), visibleComics, false)) return false;
+  $("books-shelf-count").textContent = String(allBooks.length).padStart(2, "0");
+  $("comics-shelf-count").textContent = String(allComics.length).padStart(2, "0");
+  $("books-empty").hidden = allBooks.length > 0;
+  $("comics-empty").hidden = allComics.length > 0;
+  $("books-search-empty").hidden = allBooks.length === 0 || visibleBooks.length > 0;
+  $("comics-search-empty").hidden = allComics.length === 0 || visibleComics.length > 0;
+  $("books-grid").hidden = visibleBooks.length === 0;
+  $("comics-grid").hidden = visibleComics.length === 0;
+  $("shelf-count-label").textContent = total + " ITEM" + (total === 1 ? "" : "S");
+  $("result-count").textContent = visibleBooks.length + " 本電子書 · " + visibleComics.length + " 部漫畫";
+
+  if (state.activeFolderKey) {
+    const folder = shelves.find(item => item._folderKey === state.activeFolderKey);
+    if (folder) {
+      const volumes = [...folder._groupMembers].sort((a, b) =>
+        String(a.fileName || "").localeCompare(String(b.fileName || ""), "zh-Hant", { numeric: true, sensitivity: "base" }) ||
+        String(a.cloudSource?.path || "").localeCompare(String(b.cloudSource?.path || ""), "zh-Hant", { numeric: true, sensitivity: "base" }));
+      const folderBooks = volumes.map(volume => ({
+        ...volume, title: folderVolumeTitle(volume), author: folderVolumeAuthor(volume), _isFolderVolume: true
+      }));
+      if (!syncProgressCards($("folder-books-grid"), folderBooks, false)) return false;
+    }
+  }
+  return true;
+}
 let catalogSyncSequence = 0;
 let hasRenderedCatalog = false;
 
@@ -429,14 +517,30 @@ function catalogRenderSignature(books) {
   return JSON.stringify(records);
 }
 
+function catalogStructureSignature(books) {
+  const structural = (Array.isArray(books) ? books : []).map(book => {
+    if (!book || typeof book !== "object") return book;
+    const { progress, lastOpenedAt, ...stable } = book;
+    return stable;
+  });
+  return catalogRenderSignature(structural);
+}
+
 function applyCatalogUpdate(nextBooks) {
   const next = Array.isArray(nextBooks) ? nextBooks : [];
-  const changed = !hasRenderedCatalog ||
+  const firstRender = !hasRenderedCatalog;
+  const changed = firstRender ||
     catalogRenderSignature(state.books) !== catalogRenderSignature(next);
+  const structureChanged = firstRender ||
+    catalogStructureSignature(state.books) !== catalogStructureSignature(next);
   state.books = next;
-  if (changed) {
+  if (structureChanged) {
     render();
     hasRenderedCatalog = true;
+  } else if (changed && !patchCatalogProgress()) {
+    // Fall back to a full render only if the existing visible card structure
+    // cannot be reconciled safely.
+    render();
   }
   return changed;
 }
@@ -446,24 +550,30 @@ function bookshelfCountSummary() {
   const comics = groupedShelfBooks().filter(book => getBookShelf(book) === "comics").length;
   return "電子書 " + books + " 本、漫畫 " + comics + " 部。";
 }
-async function refresh() {
-  $("library-status").textContent = "正在恢復本機書架快取……";
-  const syncSequenceAtStart = catalogSyncSequence;
-  try {
-    const books = await listBooks();
-    const fromCache = books.fromPersistentCache === true;
-    applyCatalogUpdate(books);
-    if (fromCache && catalogSyncSequence === syncSequenceAtStart) {
-      $("library-status").textContent = "已從本機 IndexedDB 快取立即顯示：" +
-        bookshelfCountSummary() + " 正在背景同步 D1 最新資料。";
-    } else {
-      $("library-status").textContent = "雲端書架已載入：" +
-        bookshelfCountSummary() + " 書目及閱讀記憶由 D1 同步保存。";
+let catalogRefreshPromise = null;
+function refresh() {
+  if (catalogRefreshPromise) return catalogRefreshPromise;
+  const task = (async () => {
+    $("library-status").textContent = "正在恢復本機書架快取……";
+    const syncSequenceAtStart = catalogSyncSequence;
+    try {
+      const books = await listBooks();
+      const fromCache = books.fromPersistentCache === true;
+      applyCatalogUpdate(books);
+      if (fromCache && catalogSyncSequence === syncSequenceAtStart) {
+        $("library-status").textContent = "已從本機 IndexedDB 快取立即顯示：" +
+          bookshelfCountSummary() + " 正在背景同步 D1 最新資料。";
+      } else {
+        $("library-status").textContent = "雲端書架已載入：" +
+          bookshelfCountSummary() + " 書目及閱讀記憶由 D1 同步保存。";
+      }
+    } catch (error) {
+      $("library-status").textContent = "雲端書架載入失敗：" + (error.message || String(error));
+      $("books-grid").hidden = true; $("comics-grid").hidden = true;
     }
-  } catch (error) {
-    $("library-status").textContent = "雲端書架載入失敗：" + (error.message || String(error));
-    $("books-grid").hidden = true; $("comics-grid").hidden = true;
-  }
+  })();
+  catalogRefreshPromise = task.finally(() => { catalogRefreshPromise = null; });
+  return catalogRefreshPromise;
 }
 async function showBookDetails(id) {
   const book = await getBook(id);
@@ -896,6 +1006,9 @@ $("book-dialog").addEventListener("click", event => { if (event.target === $("bo
 refresh();
 window.addEventListener("focus", refresh);
 window.addEventListener("online", refresh);
+window.addEventListener("pageshow", event => {
+  if (event.persisted) void refresh();
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refresh();
 });
