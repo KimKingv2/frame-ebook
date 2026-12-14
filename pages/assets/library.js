@@ -406,6 +406,41 @@ function render() {
   renderFolderDetail();
 }
 let catalogSyncSequence = 0;
+let hasRenderedCatalog = false;
+
+// IndexedDB and D1 often contain the exact same catalog. Canonicalize object
+// keys and top-level book order so a no-op background sync never rebuilds the
+// visible shelf cards. Nested array order is preserved because some arrays
+// (for example, cover fallback order) can affect what the user sees.
+function catalogRenderSignature(books) {
+  const normalize = value => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (value && typeof value === "object") {
+      return Object.keys(value).sort().reduce((result, key) => {
+        result[key] = normalize(value[key]);
+        return result;
+      }, {});
+    }
+    return value;
+  };
+  const records = (Array.isArray(books) ? books : [])
+    .map(normalize)
+    .sort((a, b) => String(a?.id || "").localeCompare(String(b?.id || ""), "en"));
+  return JSON.stringify(records);
+}
+
+function applyCatalogUpdate(nextBooks) {
+  const next = Array.isArray(nextBooks) ? nextBooks : [];
+  const changed = !hasRenderedCatalog ||
+    catalogRenderSignature(state.books) !== catalogRenderSignature(next);
+  state.books = next;
+  if (changed) {
+    render();
+    hasRenderedCatalog = true;
+  }
+  return changed;
+}
+
 function bookshelfCountSummary() {
   const books = groupedShelfBooks().filter(book => getBookShelf(book) === "books").length;
   const comics = groupedShelfBooks().filter(book => getBookShelf(book) === "comics").length;
@@ -415,9 +450,9 @@ async function refresh() {
   $("library-status").textContent = "正在恢復本機書架快取……";
   const syncSequenceAtStart = catalogSyncSequence;
   try {
-    state.books = await listBooks();
-    const fromCache = state.books.fromPersistentCache === true;
-    render();
+    const books = await listBooks();
+    const fromCache = books.fromPersistentCache === true;
+    applyCatalogUpdate(books);
     if (fromCache && catalogSyncSequence === syncSequenceAtStart) {
       $("library-status").textContent = "已從本機 IndexedDB 快取立即顯示：" +
         bookshelfCountSummary() + " 正在背景同步 D1 最新資料。";
@@ -867,12 +902,10 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("frame-cloud-library-cache-updated", async event => {
   const cached = await readCachedCatalog().catch(() => null);
   if (!Array.isArray(cached)) {
-    state.books = [];
-    render();
+    applyCatalogUpdate([]);
     return;
   }
-  state.books = cached;
-  render();
+  applyCatalogUpdate(cached);
   if (event.detail?.type === "catalog-replaced") {
     catalogSyncSequence++;
     $("library-status").textContent = "雲端書架已在背景同步完成：" +
