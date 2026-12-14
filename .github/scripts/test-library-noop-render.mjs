@@ -11,7 +11,7 @@ function extractFunction(name, nextMarker) {
   return source.slice(start, end).trim();
 }
 
-const signatureSource = extractFunction("catalogRenderSignature", "\nfunction applyCatalogUpdate(");
+const signatureSource = extractFunction("catalogRenderSignature", "\nfunction catalogStructureSignature(");
 const structureSource = extractFunction("catalogStructureSignature", "\nfunction applyCatalogUpdate(");
 const updateSource = extractFunction("applyCatalogUpdate", "\nfunction bookshelfCountSummary(");
 
@@ -107,4 +107,15 @@ test("returning from Reader reuses the previous shelf history entry and flushes 
   assert.match(readerHtml, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
   assert.match(worker, /CACHE_VERSION = "20261214-return-home-r1"/);
   assert.match(worker, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
+  assert.match(reader, /var progressFlushPromise = null/);
+  assert.match(reader, /await progressFlushPromise/);
+  assert.match(reader, /return flushLibraryProgress\(\)/);
+});
+
+test("progress-only shelf updates retain existing card nodes and avoid redundant DOM moves", () => {
+  const syncCards = extractFunction("syncProgressCards", "\nfunction folderGroupKey(");
+  assert.match(syncCards, /grid\.insertBefore\(card, current\)/);
+  assert.doesNotMatch(syncCards, /replaceChildren|grid\.appendChild/);
+  assert.match(source, /function patchCatalogProgress\(\)/);
+  assert.match(source, /catalogStructureSignature\(state\.books\)/);
 });
