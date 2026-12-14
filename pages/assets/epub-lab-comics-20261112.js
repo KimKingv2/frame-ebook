@@ -2120,7 +2120,9 @@
         await view.renderer.setPageLayout(appearance.comicPageLayout, { deferNavigation: true });
       }
       view.renderer.setAttribute('zoom', appearance.comicImageFit);
-      if (typeof view.renderer.setFlow === 'function') view.renderer.setFlow(appearance.comicReadingMode);
+      // Keep the renderer in its default paginated mode until the saved page has
+      // been opened. setFlow() immediately renders the current index, which is
+      // still zero before the initial navigation and would flash the cover.
     }
 
     var locationMessage = (isCbz
@@ -2130,8 +2132,8 @@
         source.frameDeliveryMode === 'stream-fallback' ? ' 漫畫來源不支援瀏覽器跨來源讀取，已自動回退串流。' : '');
     try {
       setText('reader-status', isCbz
-        ? '正在載入漫畫第一組頁面並恢復閱讀位置……'
-        : '正在排版首章並恢復閱讀位置……');
+        ? '正在定位並載入漫畫閱讀頁面……'
+        : '正在準備 EPUB 閱讀畫面……');
       setText('engine-status', isCbz
         ? '正在載入漫畫第一組圖片'
         : '正在初始化 EPUB 首章排版');
@@ -2139,7 +2141,8 @@
         format: isCbz ? 'CBZ' : 'EPUB',
         fixedLayout: !!view.isFixedLayout,
         sections: parsedBook.sections ? parsedBook.sections.length : 0,
-        restoring: !!restoreCfi || restorePageIndex !== null
+        restoring: !!restoreCfi || restorePageIndex !== null,
+        initialTarget: restoreCfi ? 'cfi' : restorePageIndex !== null ? 'section-index' : 'start'
       });
       var firstLayoutStartedAt = window.performance && performance.now ? performance.now() : Date.now();
       if (view.renderer && typeof view.renderer.addEventListener === 'function') {
@@ -2173,14 +2176,15 @@
             locationMessage = '舊閱讀位置無法恢復，已從正文開頭開始。';
           }
         }
+      } else if (restorePageIndex !== null && parsedBook.sections?.length) {
+        // Navigate straight to the saved section. Calling init(showTextStart)
+        // first exposes the cover/start page and then visibly jumps to this page.
+        await view.goTo(Math.min(restorePageIndex, parsedBook.sections.length - 1));
+        locationMessage = view.isFixedLayout
+          ? '已從雲端恢復漫畫上次的閱讀頁面。'
+          : '已使用雲端保存的章節位置恢復閱讀。';
       } else {
         await view.init({ showTextStart: true });
-        if (restorePageIndex !== null && parsedBook.sections?.length) {
-          await view.goTo(Math.min(restorePageIndex, parsedBook.sections.length - 1));
-          locationMessage = view.isFixedLayout
-            ? '已從雲端恢復漫畫上次的閱讀頁面。'
-            : '已使用雲端保存的章節位置恢復閱讀。';
-        }
       }
     } catch (navigationError) {
       console.warn('[FRAME Reader] Primary reading position restore failed:', navigationError);
