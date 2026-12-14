@@ -12,7 +12,31 @@ function getMimeType(format) {
   return "application/epub+zip";
 }
 
-function makeRangeFile(record, readRange, deliveryMode) {
+export function createDeliveryModeTracker(onChange = () => {}) {
+  const successfulModes = new Set();
+  let currentMode = "delivery-checking";
+  return {
+    get currentMode() {
+      return currentMode;
+    },
+    markSuccessful(mode) {
+      if (mode !== "native-302-range" && mode !== "cloudflare-range") {
+        return currentMode;
+      }
+      successfulModes.add(mode);
+      const nextMode = successfulModes.size > 1 ? "mixed-range" : mode;
+      if (nextMode !== currentMode) {
+        currentMode = nextMode;
+        try { onChange(currentMode); } catch (error) {
+          console.warn("[FRAME Reader] Could not update delivery status:", error);
+        }
+      }
+      return currentMode;
+    }
+  };
+}
+
+function makeRangeFile(record, readRange, deliveryMode, onDeliveryModeChange) {
   const format = getRecordFormat(record);
   const fileName = String(record.fileName || "book." + format.toLowerCase());
   const size = Number(record.size);
@@ -28,12 +52,23 @@ function makeRangeFile(record, readRange, deliveryMode) {
     return integer < 0 ? Math.max(size + integer, 0) : Math.min(integer, size);
   };
 
+  let currentDeliveryMode = String(deliveryMode || "range");
   return {
     name: fileName,
     type: getMimeType(format),
     size,
     lastModified: Number(record.lastModified) || Date.now(),
-    frameDeliveryMode: String(deliveryMode || "range"),
+    get frameDeliveryMode() {
+      return currentDeliveryMode;
+    },
+    setFrameDeliveryMode(mode) {
+      const nextMode = String(mode || "");
+      if (!nextMode || nextMode === currentDeliveryMode) return;
+      currentDeliveryMode = nextMode;
+      if (typeof onDeliveryModeChange === "function") {
+        onDeliveryModeChange(currentDeliveryMode);
+      }
+    },
     async arrayBuffer() {
       return readRange(0, size);
     },
@@ -229,7 +264,7 @@ async function responseError(response) {
   return error;
 }
 
-export async function fetchCloudBookFile(record) {
+export async function fetchCloudBookFile(record, options = {}) {
   if (!record || !record.cloudSource) {
     throw new Error("這筆書籍沒有 Alist／OpenList 雲端來源資訊。");
   }
@@ -280,19 +315,31 @@ export async function fetchCloudBookFile(record) {
   const isAndroidNativeShell = String(navigator.userAgent || "").indexOf("FRAMEReaderAndroid/1") >= 0;
   const primaryDelivery = isAndroidNativeShell ? "redirect" : "stream";
   const fallbackDelivery = primaryDelivery === "redirect" ? "stream" : "";
+  let rangeFile = null;
+  const deliveryTracker = createDeliveryModeTracker(mode => {
+    if (rangeFile && typeof rangeFile.setFrameDeliveryMode === "function") {
+      rangeFile.setFrameDeliveryMode(mode);
+    }
+  });
   const readRange = async (start, end) => {
     try {
-      return await readServerRange(record, start, end, primaryDelivery);
+      const result = await readServerRange(record, start, end, primaryDelivery);
+      deliveryTracker.markSuccessful(isAndroidNativeShell ? "native-302-range" : "cloudflare-range");
+      return result;
     } catch (error) {
       if (!fallbackDelivery || error && error.status === 401) throw error;
       console.warn("[FRAME Reader] Native 302 Range failed; retrying through Cloudflare Pages.", error);
-      return readServerRange(record, start, end, fallbackDelivery);
+      const result = await readServerRange(record, start, end, fallbackDelivery);
+      deliveryTracker.markSuccessful("cloudflare-range");
+      return result;
     }
   };
 
-  return makeRangeFile(
+  rangeFile = makeRangeFile(
     record,
     readRange,
-    isAndroidNativeShell ? "native-302-range" : "cloudflare-range"
+    "delivery-checking",
+    options.onDeliveryModeChange
   );
+  return rangeFile;
 }
