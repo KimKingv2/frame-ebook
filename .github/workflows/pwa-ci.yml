@@ -222,11 +222,39 @@ jobs:
           const flutterManifest = JSON.parse(fs.readFileSync("pages/flutter-preview/manifest.json", "utf8"));
           const brandIcon = fs.readFileSync("pages/assets/brand/frame-reader-icon.svg", "utf8");
           assert.ok(brandIcon.includes('viewBox="0 0 512 512"') && brandIcon.includes('aria-label="FRAME Reader"'), "FRAME Reader SVG brand icon exists");
+          function assertPngIntegrity(png, label, iconPath) {
+            assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", label + " icon PNG signature: " + iconPath);
+            let offset = 8;
+            let sawIend = false;
+            while (offset + 12 <= png.length) {
+              const length = png.readUInt32BE(offset);
+              const type = png.toString("ascii", offset + 4, offset + 8);
+              const dataEnd = offset + 8 + length;
+              assert.ok(dataEnd + 4 <= png.length, label + " icon PNG chunk is truncated: " + iconPath + " " + type);
+              let crc = 0xffffffff;
+              for (const byte of png.subarray(offset + 4, dataEnd)) {
+                crc ^= byte;
+                for (let bit = 0; bit < 8; bit++) {
+                  crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+                }
+              }
+              crc = (crc ^ 0xffffffff) >>> 0;
+              assert.equal(crc, png.readUInt32BE(dataEnd), label + " icon PNG CRC: " + iconPath + " " + type);
+              offset = dataEnd + 4;
+              if (type === "IEND") {
+                assert.equal(length, 0, label + " icon PNG IEND length: " + iconPath);
+                sawIend = true;
+                break;
+              }
+            }
+            assert.ok(sawIend, label + " icon PNG must contain IEND: " + iconPath);
+            assert.equal(offset, png.length, label + " icon PNG must not contain trailing bytes: " + iconPath);
+          }
           for (const [label, manifestData, base] of [["PWA", appManifest, "pages"], ["Flutter preview", flutterManifest, "pages/flutter-preview"]]) {
             for (const icon of manifestData.icons) {
               const iconPath = path.join(base, icon.src.startsWith("/") ? icon.src.slice(1) : icon.src);
               const png = fs.readFileSync(iconPath);
-              assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", label + " icon PNG signature: " + iconPath);
+              assertPngIntegrity(png, label, iconPath);
               assert.equal(png.readUInt32BE(16), Number(icon.sizes.split("x")[0]), label + " icon width: " + iconPath);
               assert.equal(png.readUInt32BE(20), Number(icon.sizes.split("x")[1]), label + " icon height: " + iconPath);
             }
