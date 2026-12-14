@@ -138,16 +138,15 @@ test("folder volume cards reserve two title lines and align actions across each 
 
 test("folder volume cards keep cover navigation but omit the redundant continue-reading action", () => {
   const cardStart = source.indexOf("function createCard(");
-  const cardEnd = source.indexOf("\\nfunction updateCardProgress(", cardStart);
+  const cardEnd = source.indexOf("function updateCardProgress(", cardStart);
   assert.ok(cardStart >= 0 && cardEnd > cardStart, "createCard source is present");
   const cardSource = source.slice(cardStart, cardEnd);
 
-  assert.match(cardSource, /open\\.appendChild\\(makeCover\\(book, compact\\)\\)/, "the cover remains the reader-opening surface");
-  assert.match(cardSource, /if \\(book\\._isFolderVolume\\) \\{\\s*actions\\.appendChild\\(utilityActions\\);\\s*\\} else \\{\\s*actions\\.append\\(continueLink, utilityActions\\);\\s*\\}/, "folder volumes render only utility actions, while other standalone cards retain their continue button");
-  assert.match(cardSource, /details\\.textContent = "作品資訊"/, "folder volumes retain the details action");
-  assert.match(cardSource, /removeBook\\.textContent = "刪除書籍"/, "folder volumes retain the delete action");
+  assert.ok(cardSource.includes("open.appendChild(makeCover(book, compact))"), "the cover remains the reader-opening surface");
+  assert.ok(cardSource.includes('if (book._isFolderVolume) {\n      actions.appendChild(utilityActions);\n    } else {\n      actions.append(continueLink, utilityActions);\n    }'), "folder volumes render only utility actions, while other standalone cards retain their continue button");
+  assert.ok(cardSource.includes('details.textContent = "作品資訊"'), "folder volumes retain the details action");
+  assert.ok(cardSource.includes('removeBook.textContent = "刪除書籍"'), "folder volumes retain the delete action");
 });
-
 test("folder-volume action change is delivered through the versioned homepage script and Service Worker", () => {
   const libraryHtml = readFileSync(new URL("../../pages/index.html", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
