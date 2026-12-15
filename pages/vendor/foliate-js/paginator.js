@@ -266,7 +266,7 @@ class View {
                 cleanup()
                 reject(error)
             }
-            const onLoad = () => {
+            const onLoad = async () => {
                 if (settled) return
                 try {
                     const doc = this.document
@@ -285,12 +285,19 @@ class View {
                     this.#contentRange.selectNodeContents(doc.body)
                     const layout = beforeRender?.({ vertical, rtl, background })
                     this.#iframe.style.display = 'block'
+
+                    // Wait for the chapter's active web fonts before laying out
+                    // its first visible page. This avoids a fallback-font paint
+                    // followed by a visible reflow when an EPUB font finishes.
+                    try {
+                        if (doc.fonts?.ready) await doc.fonts.ready
+                    } catch (fontError) {
+                        console.warn('EPUB font readiness check failed; continuing with the available fallback:', fontError)
+                    }
+                    if (settled) return
+
                     this.render(layout)
                     this.#observer.observe(doc.body)
-
-                    // Font readiness is optional and must not delay first paint.
-                    doc.fonts?.ready?.then(() => this.expand()).catch(error =>
-                        console.warn('EPUB font readiness check failed:', error))
 
                     settled = true
                     cleanup()

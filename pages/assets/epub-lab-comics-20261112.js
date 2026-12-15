@@ -1948,7 +1948,7 @@
     setText('engine-status', isAndroidNativeShell
       ? 'Android · 原生 302 Range ZIP 讀取'
       : 'Foliate · HTTP Range ZIP 讀取');
-    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261215-reader-theme-r1');
+    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261216-font-first-render-r1');
     var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
     // Foliate's BlobReader uses file.slice() to fetch only the ZIP directory
     // and the resources needed for the current chapter/page. No full archive

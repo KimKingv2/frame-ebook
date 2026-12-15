@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261216-book-details-footer-r1";
+const CACHE_VERSION = "20261216-font-first-render-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -30,7 +30,7 @@ const CORE_ASSETS = [
   "/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1",
   "/assets/cloud-library.css?v=20261213-live-folder-shelf-r1",
   "/assets/epub-lab.css?v=20261213-pdf-range-r1",
-  "/assets/flutter-reader-parity.css?v=20261212-r33-appearance-scroll",
+  "/assets/flutter-reader-parity.css?v=20261216-font-first-render-r1",
   "/assets/reading-stats.css",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
   "/assets/library.js?v=20261214-bilingual-search-r1",
@@ -39,7 +39,7 @@ const CORE_ASSETS = [
   "/assets/reading-stats.js?v=20261213-pdf-range-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",
-  "/assets/epub-lab-comics-20261112.js?v=20261215-toc-warm-paper-r1",
+  "/assets/epub-lab-comics-20261112.js?v=20261216-font-first-render-r1",
   "/assets/cloud-library-cache.js?v=20261213-pdf-range-r1",
   "/assets/cloud-library-cache.js?v=20261213-cloud-idb-cache-r1",
   "/assets/reader-progress.js?v=20261215-toc-warm-paper-r1",
@@ -50,8 +50,8 @@ const CORE_ASSETS = [
   "/assets/local-openlist.js?v=20261215-range-recovery-r1",
   "/assets/local-openlist-range.js?v=20261215-range-recovery-r1",
   "/vendor/jszip/jszip.min.js",
-  "/vendor/foliate-js/view.js?v=20261215-reader-theme-r1",
-  "/vendor/foliate-js/paginator.js?v=20261215-reader-theme-r1",
+  "/vendor/foliate-js/view.js?v=20261216-font-first-render-r1",
+  "/vendor/foliate-js/paginator.js?v=20261216-font-first-render-r1",
   "/vendor/foliate-js/overlayer.js",
   "/vendor/foliate-js/epub.js?v=20261213-reader-cache-resume-r1",
   "/vendor/foliate-js/epubcfi.js",
@@ -60,7 +60,7 @@ const CORE_ASSETS = [
   "/vendor/foliate-js/vendor/zip.js",
   "/vendor/foliate-js/comic-book.js?v=20261213-reader-cache-resume-r1",
   "/vendor/foliate-js/fixed-layout.js?v=20261215-range-recovery-r1",
-  "/vendor/foliate-js/paginator.js?v=20261215-reader-theme-r1",
+  "/vendor/foliate-js/paginator.js?v=20261216-font-first-render-r1",
   "/mac/runtime.js",
   "/assets/fonts/NotoSansTC-VF.ttf",
   "/assets/icons/Icon-192.png?v=20261215-pwa-assets-r1",
