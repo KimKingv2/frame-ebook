@@ -3,10 +3,9 @@ package com.kimkingv2.frameebook;
 import android.app.Activity;
 import android.net.Uri;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Build;
+import android.util.Log;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.view.View;
@@ -24,10 +23,7 @@ import android.webkit.ServiceWorkerController;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
-import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.TextView;
 
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebMessageCompat;
@@ -50,19 +46,14 @@ public final class MainActivity extends Activity {
     private static final String SECURE_BRIDGE_ORIGIN = "https://frame-ebook.pages.dev";
     private static final String SECURE_BRIDGE_NAME = "FrameLocalOpenListSecure";
     private static final int COLOR_BACKGROUND = Color.rgb(16, 14, 21);
-    private static final int COLOR_SURFACE = Color.rgb(28, 24, 36);
     private static final int COLOR_ACCENT = Color.rgb(155, 123, 222);
 
     private FrameLayout root;
     private WebView webView;
-    private View toolbarView;
-    private FrameLayout.LayoutParams webViewLayoutParams;
-    private boolean accessAuthMode;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private int savedSystemUiVisibility;
     private boolean hadFullscreenWindowFlag;
-    private TextView statusView;
     private ProgressBar progressBar;
     private FrameEbookDirectTransport directTransport;
 
@@ -81,7 +72,7 @@ public final class MainActivity extends Activity {
         } else {
             // Before Android 15, decor fitting already excludes system bars.
             // Do not apply the same insets again or the Access form loses height.
-            getWindow().setStatusBarColor(COLOR_SURFACE);
+            getWindow().setStatusBarColor(COLOR_BACKGROUND);
             getWindow().setNavigationBarColor(COLOR_BACKGROUND);
         }
 
@@ -99,54 +90,6 @@ public final class MainActivity extends Activity {
             }
             return insets;
         });
-
-        LinearLayout chrome = new LinearLayout(this);
-        toolbarView = chrome;
-        chrome.setOrientation(LinearLayout.VERTICAL);
-        chrome.setBackgroundColor(COLOR_BACKGROUND);
-
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(12), dp(6), dp(12), dp(6));
-        toolbar.setBackgroundColor(COLOR_SURFACE);
-
-        TextView brand = new TextView(this);
-        brand.setText("FRAME  EBOOK");
-        brand.setTextColor(Color.WHITE);
-        brand.setTextSize(15);
-        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        brand.setLetterSpacing(0.06f);
-        toolbar.addView(brand, new LinearLayout.LayoutParams(0, dp(44), 1f));
-
-        Button backButton = makeToolbarButton("‹");
-        backButton.setContentDescription("返回上一頁");
-        toolbar.addView(backButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        Button reloadButton = makeToolbarButton("↻");
-        reloadButton.setContentDescription("重新載入");
-        toolbar.addView(reloadButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        chrome.addView(toolbar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
-
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progressBar.setMax(100);
-        progressBar.setProgress(0);
-        progressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(COLOR_ACCENT));
-        progressBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(COLOR_ACCENT));
-        chrome.addView(progressBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
-
-        statusView = new TextView(this);
-        statusView.setText("正在連線至 FRAME Ebook…");
-        statusView.setTextColor(Color.rgb(188, 178, 205));
-        statusView.setTextSize(11);
-        statusView.setSingleLine(true);
-        statusView.setPadding(dp(14), dp(5), dp(14), dp(5));
-        statusView.setBackgroundColor(Color.rgb(21, 18, 28));
-        chrome.addView(statusView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
 
         webView = new WebView(this);
         // Remove any legacy WebView HTTP resource cache at startup. This does
@@ -231,17 +174,17 @@ public final class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 progressBar.setProgress(0);
-                updatePageChromeMode(url);
-                setStatus("正在載入 FRAME Ebook…");
+                progressBar.setVisibility(View.VISIBLE);
+                setStatus("正在載入 FRAME Reader…");
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                updatePageChromeMode(url);
-                if (accessAuthMode) {
+                progressBar.setProgress(100);
+                progressBar.setVisibility(View.GONE);
+                if (isCloudflareAccessUrl(url)) {
                     revealAccessSubmitControl(view);
                 } else {
-                    if (progressBar.getProgress() >= 100) progressBar.setVisibility(View.GONE);
                     setStatus("已連線 · " + getWebViewVersionLabel() + " · Android 原生 302 通道已啟用");
                 }
                 CookieManager.getInstance().flush();
@@ -274,8 +217,6 @@ public final class MainActivity extends Activity {
                         & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0;
 
                 if (webView != null) webView.setVisibility(View.GONE);
-                if (toolbarView != null) toolbarView.setVisibility(View.GONE);
-                if (statusView != null) statusView.setVisibility(View.GONE);
 
                 if (root != null) {
                     root.addView(view, new FrameLayout.LayoutParams(
@@ -331,70 +272,38 @@ public final class MainActivity extends Activity {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 progressBar.setProgress(newProgress);
-                if (accessAuthMode) {
-                    progressBar.setVisibility(View.GONE);
-                } else if (newProgress >= 100) {
-                    progressBar.setVisibility(View.GONE);
-                } else {
-                    progressBar.setVisibility(View.VISIBLE);
-                }
+                progressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
             }
         });
 
-        webViewLayoutParams = new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams webViewParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         );
-        webViewLayoutParams.topMargin = dp(84);
-        root.addView(webView, webViewLayoutParams);
-        root.addView(chrome, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
-        ));
+        root.addView(webView, webViewParams);
+
+        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setProgress(0);
+        progressBar.setIndeterminate(false);
+        progressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(COLOR_ACCENT));
+        progressBar.setProgressBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+        );
+        FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2), Gravity.TOP
+        );
+        root.addView(progressBar, progressParams);
+        progressBar.setVisibility(View.GONE);
+
         setContentView(root);
         root.requestApplyInsets();
-
-        backButton.setOnClickListener(v -> {
-            if (webView.canGoBack()) webView.goBack();
-            else webView.loadUrl(HOME_URL);
-        });
-        reloadButton.setOnClickListener(v -> webView.reload());
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         }
         if (webView.getUrl() == null) {
             webView.loadUrl(HOME_URL);
-        } else {
-            updatePageChromeMode(webView.getUrl());
-        }
-    }
-
-    /**
-     * Cloudflare Access verification runs inside this WebView so its session
-     * cookie is shared with FRAME Reader. Hide the app's fixed chrome while the
-     * hosted login form is active, giving the form the full available viewport.
-     */
-    private void updatePageChromeMode(String rawUrl) {
-        accessAuthMode = isCloudflareAccessUrl(rawUrl);
-        int visibility = accessAuthMode ? View.GONE : View.VISIBLE;
-
-        if (toolbarView != null) toolbarView.setVisibility(visibility);
-        if (statusView != null) statusView.setVisibility(visibility);
-        if (webView != null && webViewLayoutParams != null) {
-            int topInset = accessAuthMode ? 0 : dp(84);
-            if (webViewLayoutParams.topMargin != topInset) {
-                webViewLayoutParams.topMargin = topInset;
-                webView.setLayoutParams(webViewLayoutParams);
-            }
-        }
-        if (progressBar != null) {
-            if (accessAuthMode || progressBar.getProgress() >= 100) {
-                progressBar.setVisibility(View.GONE);
-            } else {
-                progressBar.setVisibility(View.VISIBLE);
-            }
         }
     }
 
@@ -764,32 +673,12 @@ public final class MainActivity extends Activity {
                 || (a == 100 && b >= 64 && b <= 127);
     }
 
-    private Button makeToolbarButton(String label) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(23);
-        button.setAllCaps(false);
-        button.setPadding(0, 0, 0, 0);
-        button.setBackground(makeRoundedBackground(Color.rgb(43, 36, 54), dp(12)));
-        return button;
-    }
-
-    private GradientDrawable makeRoundedBackground(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(radius);
-        return drawable;
-    }
-
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private void setStatus(String message) {
-        runOnUiThread(() -> {
-            if (statusView != null) statusView.setText(message);
-        });
+        Log.d("FrameReader", message);
     }
 
     @Override
@@ -817,7 +706,6 @@ public final class MainActivity extends Activity {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         }
         getWindow().getDecorView().setSystemUiVisibility(savedSystemUiVisibility);
-        if (webView != null) updatePageChromeMode(webView.getUrl());
         if (root != null) root.requestApplyInsets();
 
         if (notifyWebView && callback != null) callback.onCustomViewHidden();

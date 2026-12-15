@@ -2,6 +2,13 @@
 
 This is the native Android WebView shell for the existing FRAME Reader Cloudflare Pages application. The bookshelf, Cloudflare Access session, D1 reading state and Foliate interface remain the same web product; Android supplies a native file-delivery transport.
 
+## Current native shell layout (0.2.10 Preview 7)
+
+- The Android WebView fills the complete app content area below the Android system status bar. The native `FRAME EBOOK` title row, back button, reload button and text status strip have been removed; there is no reserved 84dp header area.
+- Only a thin 2dp purple loading indicator briefly appears at the top while a page navigates. It disappears after loading. Normal navigation and refresh are handled by the Reader web interface; Android's system Back action still navigates WebView history and exits at the root.
+- Android system status and navigation bars remain enabled. Android 15+ edge-to-edge safe insets and the pre-Android 15 decor-fitting behavior are retained; Cloudflare Access uses the same full available WebView area.
+- The Reader's in-page navigation, bookshelf, Reading Room engine status, Access sign-in, secure Local OpenList bridge, HTTP allowlist, native 302／Range transport and fullscreen playback remain unchanged. Native diagnostic messages are now written to Logcat rather than displayed in a separate app status strip.
+
 ## Local OpenList over Tailscale
 
 The Android WebView can connect to a user-configured local OpenList over HTTP, including Tailscale IPv4 addresses in `100.64.0.0/10`. Android permits cleartext at the platform network layer so this local endpoint can work from the HTTPS reader page, but `MainActivity` blocks HTTP destinations outside loopback, RFC1918, link-local, and Tailscale IPv4 ranges for WebView and Service Worker requests. Public-site traffic should remain HTTPS. The web source also recognizes Tailscale's CGNAT range as a local target for its fetch address-space hint.
@@ -67,7 +74,7 @@ Open the android/ folder in Android Studio, or build from a machine with JDK 17,
 
 The GitHub Actions workflow builds the debug APK and uploads it as the artifact frame-ebook-android-debug-apk.
 
-The 0.2.3 Preview APK application ID is com.kimkingv2.frameebook.preview; version 0.2.3-preview. It installs alongside the existing com.kimkingv2.frameebook.debug app, preserving the older app and its local data.
+The current 0.2.10 Preview 7 APK uses application ID `com.kimkingv2.frameebook.preview7`, versionCode 12 / versionName `0.2.10-preview7`. It installs alongside the existing Preview 6 app (`com.kimkingv2.frameebook.preview6`) and preserves the older app and its local data. Because Android app storage is isolated by application ID, Preview 7 needs its own Cloudflare Access and Local OpenList sign-in; Preview 6 remains installed and unchanged.
 
 ## First-use checklist
 
