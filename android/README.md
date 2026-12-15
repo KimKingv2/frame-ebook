@@ -2,6 +2,13 @@
 
 This is the native Android WebView shell for the existing FRAME Reader Cloudflare Pages application. The bookshelf, Cloudflare Access session, D1 reading state and Foliate interface remain the same web product; Android supplies a native file-delivery transport.
 
+
+## Android launcher icon spacing (0.2.11 Preview 8)
+
+- The adaptive foreground keeps the existing purple open-book artwork and colors, but scales the entire vector group to `0.72` around the 54/54 viewport center. This matches FRAME Audio's launcher foreground scale and creates more breathing room on all four sides.
+- The adaptive background and launcher shape remain unchanged. No web favicon, in-app Reader mark, or UI branding is modified.
+- Preview 8 uses application ID `com.kimkingv2.frameebook.preview8`, versionCode 13 / versionName `0.2.11-preview8`; it installs alongside Preview 7 without replacing that app or its app-private WebView / Keystore data. Preview 8 needs its own Access and Local OpenList sign-in.
+
 ## Current native shell layout (0.2.10 Preview 7)
 
 - The Android WebView fills the complete app content area below the Android system status bar. The native `FRAME EBOOK` title row, back button, reload button and text status strip have been removed; there is no reserved 84dp header area.
