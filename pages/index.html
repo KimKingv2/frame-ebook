@@ -14,7 +14,7 @@
   <meta name="description" content="FRAME Reader，透過 Alist／OpenList 掃描索引的雲端電子書與漫畫書架。">
   <title>FRAME Reader · My Library</title>
   <link rel="preload" as="image" href="/assets/covers/frame-sample.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=20261214-book-details-dialog-r1">
+  <link rel="stylesheet" href="/assets/site.css?v=20261216-book-details-footer-r1">
   <link rel="stylesheet" href="/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1">
 </head>
 <body>
@@ -171,6 +171,7 @@
         <button id="detail-cancel" class="dialog-close" type="button" aria-label="關閉"><span aria-hidden="true">×</span></button>
       </header>
 
+      <div class="book-details-body">
       <section class="dialog-edit-section" aria-label="書籍基本資料">
         <div class="dialog-section-heading">
           <span class="dialog-section-number">01</span>
@@ -236,6 +237,8 @@
         <p id="detail-link-status" class="dialog-link-status" role="status" hidden></p>
         <div id="detail-link-candidates" class="dialog-link-candidates" hidden></div>
       </section>
+
+      </div>
 
       <footer class="dialog-actions">
         <span class="dialog-actions-spacer" aria-hidden="true"></span>
