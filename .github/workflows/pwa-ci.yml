@@ -345,7 +345,7 @@ jobs:
           const fixedLayout = fs.readFileSync("pages/vendor/foliate-js/fixed-layout.js", "utf8");
           assert.ok(fixedLayout.includes("this.#side = side ?? this.#side") && fixedLayout.includes("this.#render(this.#side)") && fixedLayout.includes("this.#reportLocation(reason)"), "same-spread comic restoration selects the requested side and emits the current saved page location");
           const comicBook = fs.readFileSync("pages/vendor/foliate-js/comic-book.js", "utf8");
-          assert.ok(reader.includes("reader-progress.js?v=20261214-comic-progress-index-r1") && worker.includes("/assets/reader-progress.js?v=20261214-comic-progress-index-r1") && readerProgress.includes("createReaderRestorePlan"), "EPUB reader restores by validated CFI and falls back to its saved section index");
+          assert.ok(reader.includes("reader-progress.js?v=20261215-toc-warm-paper-r1") && worker.includes("/assets/reader-progress.js?v=20261215-toc-warm-paper-r1") && readerProgress.includes("createReaderRestorePlan"), "EPUB reader restores by validated CFI and falls back to its saved section index");
           assert.ok(fixedLayout.includes("#prefetchAdjacentSpreads") && fixedLayout.includes("#maxCacheBytes = 64 * 1024 * 1024") && fixedLayout.includes("Promise.all([") && epubParser.includes("getLoadedResourceBytes") && comicBook.includes("getLoadedResourceBytes"), "Fixed-layout comics prefetch adjacent spreads in parallel with a bounded 64 MiB resource cache");
           const paginator = fs.readFileSync("pages/vendor/foliate-js/paginator.js", "utf8");
           const foliateView = fs.readFileSync("pages/vendor/foliate-js/view.js", "utf8");
