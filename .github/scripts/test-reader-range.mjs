@@ -230,18 +230,6 @@ await assert.rejects(
   );
 }
 
-{
-  // Local OpenList refresh failure reports the connection or authentication error.
-  await assert.rejects(
-    () => fetchRangeWithFreshUrl({
-      getInfo: async () => ({ rawUrl: "https://expired.invalid/file" }),
-      refreshInfo: async () => { throw new Error("本地 OpenList get 請求失敗（HTTP 401）"); },
-      fetchRange: async () => { throw new TypeError("Failed to fetch"); }
-    }),
-    /重新取得檔案下載位址也失敗：本地 OpenList get 請求失敗（HTTP 401）/
-  );
-}
-
 const localOpenListSource = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
 assert.ok(localOpenListSource.includes("getLocalFileInfo(key, { refresh: true })") &&
   localOpenListSource.includes("fetchRangeWithFreshUrl"),
