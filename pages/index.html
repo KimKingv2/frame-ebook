@@ -172,71 +172,71 @@
       </header>
 
       <div class="book-details-body">
-      <section class="dialog-edit-section" aria-label="書籍基本資料">
-        <div class="dialog-section-heading">
-          <span class="dialog-section-number">01</span>
-          <div><h3>基本資料</h3><p>作品名稱、作者與收藏位置</p></div>
-        </div>
-        <div class="dialog-fields-grid">
-          <label class="dialog-field">書名<input id="detail-title" required maxlength="240"></label>
-          <label class="dialog-field">作者<input id="detail-author" maxlength="240" placeholder="作者未提供"></label>
-          <label class="dialog-field">收藏分類<select id="detail-shelf"><option value="books">電子書</option><option value="comics">漫畫</option></select><small id="detail-shelf-note">EPUB 可依內容自由分類。</small></label>
-        </div>
-      </section>
+        <section class="dialog-edit-section" aria-label="書籍基本資料">
+          <div class="dialog-section-heading">
+            <span class="dialog-section-number">01</span>
+            <div><h3>基本資料</h3><p>作品名稱、作者與收藏位置</p></div>
+          </div>
+          <div class="dialog-fields-grid">
+            <label class="dialog-field">書名<input id="detail-title" required maxlength="240"></label>
+            <label class="dialog-field">作者<input id="detail-author" maxlength="240" placeholder="作者未提供"></label>
+            <label class="dialog-field">收藏分類<select id="detail-shelf"><option value="books">電子書</option><option value="comics">漫畫</option></select><small id="detail-shelf-note">EPUB 可依內容自由分類。</small></label>
+          </div>
+        </section>
 
-      <section class="dialog-overview-section" aria-label="閱讀概覽">
-        <div class="dialog-section-heading">
-          <span class="dialog-section-number">02</span>
-          <div><h3>閱讀概覽</h3><p>格式、檔案與個人閱讀狀態</p></div>
-        </div>
-        <div class="dialog-metadata">
-          <div><span>格式</span><strong id="detail-format"></strong></div>
-          <div><span>內容</span><strong id="detail-pages"></strong></div>
-          <div><span>檔案大小</span><strong id="detail-size"></strong></div>
-          <div><span>加入日期</span><strong id="detail-added"></strong></div>
-          <div><span>閱讀進度</span><strong id="detail-progress"></strong></div>
-        </div>
-      </section>
+        <section class="dialog-overview-section" aria-label="閱讀概覽">
+          <div class="dialog-section-heading">
+            <span class="dialog-section-number">02</span>
+            <div><h3>閱讀概覽</h3><p>格式、檔案與個人閱讀狀態</p></div>
+          </div>
+          <div class="dialog-metadata">
+            <div><span>格式</span><strong id="detail-format"></strong></div>
+            <div><span>內容</span><strong id="detail-pages"></strong></div>
+            <div><span>檔案大小</span><strong id="detail-size"></strong></div>
+            <div><span>加入日期</span><strong id="detail-added"></strong></div>
+            <div><span>閱讀進度</span><strong id="detail-progress"></strong></div>
+          </div>
+        </section>
 
-      <div class="dialog-file-name" id="detail-file"></div>
-      <div id="detail-extra-metadata" class="dialog-extra-metadata" hidden></div>
-      <button id="detail-reset-opf" type="button" class="dialog-secondary dialog-reset-metadata" hidden>恢復 EPUB 內部資訊</button>
+        <div class="dialog-file-name" id="detail-file"></div>
+        <div id="detail-extra-metadata" class="dialog-extra-metadata" hidden></div>
+        <button id="detail-reset-opf" type="button" class="dialog-secondary dialog-reset-metadata" hidden>恢復 EPUB 內部資訊</button>
 
-      <section id="detail-bangumi-section" class="dialog-link-section dialog-bangumi-section" hidden>
-        <div class="dialog-section-heading">
-          <span class="dialog-section-number">03</span>
-          <div><h3>Bangumi 漫畫資料</h3><p>搜尋作品原名、別名，並將確認後的資料套用至同資料夾卷冊。</p></div>
-        </div>
-        <div class="dialog-bangumi-search">
-          <input id="detail-bangumi-query" type="search" maxlength="100" placeholder="輸入漫畫名稱、日文原名或別名">
-          <button id="detail-bangumi-search" type="button" class="dialog-secondary">搜尋 Bangumi</button>
-        </div>
-        <p id="detail-bangumi-status" class="dialog-link-status" role="status"></p>
-        <p id="detail-bangumi-current" class="dialog-bangumi-current" hidden></p>
-        <div id="detail-bangumi-results" class="dialog-link-candidates" hidden></div>
-      </section>
+        <section id="detail-bangumi-section" class="dialog-link-section dialog-bangumi-section" hidden>
+          <div class="dialog-section-heading">
+            <span class="dialog-section-number">03</span>
+            <div><h3>Bangumi 漫畫資料</h3><p>搜尋作品原名、別名，並將確認後的資料套用至同資料夾卷冊。</p></div>
+          </div>
+          <div class="dialog-bangumi-search">
+            <input id="detail-bangumi-query" type="search" maxlength="100" placeholder="輸入漫畫名稱、日文原名或別名">
+            <button id="detail-bangumi-search" type="button" class="dialog-secondary">搜尋 Bangumi</button>
+          </div>
+          <p id="detail-bangumi-status" class="dialog-link-status" role="status"></p>
+          <p id="detail-bangumi-current" class="dialog-bangumi-current" hidden></p>
+          <div id="detail-bangumi-results" class="dialog-link-candidates" hidden></div>
+        </section>
 
-      <section id="detail-volumes-section" class="dialog-volumes" hidden>
-        <div class="dialog-section-heading">
-          <span class="dialog-section-number">04</span>
-          <div><h3 id="detail-volumes-heading">資料夾內冊數</h3><p>同一資料夾中的作品清單</p></div>
-        </div>
-        <div id="detail-volume-list" class="dialog-volume-list"></div>
-      </section>
+        <section id="detail-volumes-section" class="dialog-volumes" hidden>
+          <div class="dialog-section-heading">
+            <span class="dialog-section-number">04</span>
+            <div><h3 id="detail-volumes-heading">資料夾內冊數</h3><p>同一資料夾中的作品清單</p></div>
+          </div>
+          <div id="detail-volume-list" class="dialog-volume-list"></div>
+        </section>
 
-      <section class="dialog-link-section dialog-identity-section">
-        <div class="dialog-section-heading">
-          <span class="dialog-section-number">05</span>
-          <div><h3>書籍身份管理</h3><p>作品曾經改名時，可在這裡接回舊閱讀記憶。</p></div>
-          <button id="detail-link-open" type="button" class="dialog-secondary">關聯舊資料</button>
-        </div>
-        <label id="detail-link-target-wrap" class="dialog-link-target-wrap" hidden>
-          <span>關聯目標檔案</span>
-          <select id="detail-link-target"></select>
-        </label>
-        <p id="detail-link-status" class="dialog-link-status" role="status" hidden></p>
-        <div id="detail-link-candidates" class="dialog-link-candidates" hidden></div>
-      </section>
+        <section class="dialog-link-section dialog-identity-section">
+          <div class="dialog-section-heading">
+            <span class="dialog-section-number">05</span>
+            <div><h3>書籍身份管理</h3><p>作品曾經改名時，可在這裡接回舊閱讀記憶。</p></div>
+            <button id="detail-link-open" type="button" class="dialog-secondary">關聯舊資料</button>
+          </div>
+          <label id="detail-link-target-wrap" class="dialog-link-target-wrap" hidden>
+            <span>關聯目標檔案</span>
+            <select id="detail-link-target"></select>
+          </label>
+          <p id="detail-link-status" class="dialog-link-status" role="status" hidden></p>
+          <div id="detail-link-candidates" class="dialog-link-candidates" hidden></div>
+        </section>
 
       </div>
 
