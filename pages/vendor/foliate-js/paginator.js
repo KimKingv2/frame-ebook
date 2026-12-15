@@ -286,6 +286,10 @@ class View {
                     const layout = beforeRender?.({ vertical, rtl, background })
                     this.#iframe.style.display = 'block'
 
+                    // Force style/layout calculation so fonts actually used by
+                    // this chapter begin loading before we await FontFaceSet.ready.
+                    void doc.body.getBoundingClientRect()
+
                     // Wait for the chapter's active web fonts before laying out
                     // its first visible page. This avoids a fallback-font paint
                     // followed by a visible reflow when an EPUB font finishes.

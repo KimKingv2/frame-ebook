@@ -210,10 +210,11 @@ const serviceWorkerSource = readFileSync(
 test("waits for EPUB document fonts before the chapter's first visible layout", () => {
   const loadStart = paginatorSource.indexOf("async load(src, afterLoad, beforeRender)");
   const handlerStart = paginatorSource.indexOf("const onLoad = async () =>", loadStart);
+  const layoutTriggerAt = paginatorSource.indexOf("doc.body.getBoundingClientRect()", handlerStart);
   const readyAt = paginatorSource.indexOf("await doc.fonts.ready", handlerStart);
   const renderAt = paginatorSource.indexOf("this.render(layout)", handlerStart);
   assert.ok(loadStart >= 0 && handlerStart > loadStart, "the EPUB section loader uses an async load event handler");
-  assert.ok(readyAt > handlerStart && renderAt > readyAt, "the active document fonts settle before the first page is rendered");
+  assert.ok(layoutTriggerAt > handlerStart && readyAt > layoutTriggerAt && renderAt > readyAt, "chapter layout triggers font loading, then fonts settle before the first page is rendered");
   assert.ok(paginatorSource.includes("if (settled) return"), "a timed-out or superseded load cannot render after settlement");
 });
 
