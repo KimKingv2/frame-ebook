@@ -127,7 +127,8 @@ await assert.rejects(
 );
 
 
-test("Local OpenList keeps a healthy cached download URL without extra requests", async () => {
+{
+  // Local OpenList keeps a healthy cached download URL without extra requests.
   let infoReads = 0;
   let refreshReads = 0;
   let rangeReads = 0;
@@ -146,9 +147,10 @@ test("Local OpenList keeps a healthy cached download URL without extra requests"
   });
   assert.equal(result.status, 206);
   assert.deepEqual([infoReads, refreshReads, rangeReads], [1, 0, 1]);
-});
+}
 
-test("Local OpenList refreshes a signed URL once after HTTP 403", async () => {
+{
+  // Local OpenList refreshes a signed URL once after HTTP 403.
   let attempts = 0;
   let refreshes = 0;
   let cancelled = 0;
@@ -171,9 +173,10 @@ test("Local OpenList refreshes a signed URL once after HTTP 403", async () => {
   });
   assert.equal(result.status, 206);
   assert.deepEqual([attempts, refreshes, cancelled], [2, 1, 1]);
-});
+}
 
-test("Local OpenList refreshes once after a transient Failed to fetch", async () => {
+{
+  // Local OpenList refreshes once after a transient Failed to fetch.
   let attempts = 0;
   let refreshes = 0;
   const result = await fetchRangeWithFreshUrl({
@@ -190,9 +193,10 @@ test("Local OpenList refreshes once after a transient Failed to fetch", async ()
   });
   assert.equal(result.status, 206);
   assert.deepEqual([attempts, refreshes], [2, 1]);
-});
+}
 
-test("Local OpenList does not loop when a refreshed URL also fails", async () => {
+{
+  // Local OpenList does not loop when a refreshed URL also fails.
   let attempts = 0;
   let refreshes = 0;
   await assert.rejects(
@@ -208,9 +212,10 @@ test("Local OpenList does not loop when a refreshed URL also fails", async () =>
     "a second HTTP 403 is reported without another retry"
   );
   assert.deepEqual([attempts, refreshes], [2, 1]);
-});
+}
 
-test("HTTP 200 is not retried or accepted as a whole-file fallback", async () => {
+{
+  // HTTP 200 is not retried or accepted as a whole-file fallback.
   let refreshes = 0;
   const response = await fetchRangeWithFreshUrl({
     getInfo: async () => ({ rawUrl: "https://origin.invalid/file" }),
@@ -223,9 +228,10 @@ test("HTTP 200 is not retried or accepted as a whole-file fallback", async () =>
     () => readVerifiedRange(async () => response.clone(), 0, 8, totalSize),
     /忽略了 HTTP Range/
   );
-});
+}
 
-test("Local OpenList refresh failure reports the connection or authentication error", async () => {
+{
+  // Local OpenList refresh failure reports the connection or authentication error.
   await assert.rejects(
     () => fetchRangeWithFreshUrl({
       getInfo: async () => ({ rawUrl: "https://expired.invalid/file" }),
@@ -234,7 +240,7 @@ test("Local OpenList refresh failure reports the connection or authentication er
     }),
     /重新取得檔案下載位址也失敗：本地 OpenList get 請求失敗（HTTP 401）/
   );
-});
+}
 
 const localOpenListSource = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
 assert.ok(localOpenListSource.includes("getLocalFileInfo(key, { refresh: true })") &&
