@@ -747,7 +747,10 @@ export class Paginator extends HTMLElement {
 
         // set background to `doc` background
         // this is needed because the iframe does not fill the whole element
-        this.#background.style.background = background
+        // Keep the outer page surface in sync with the Reader palette.
+        // The original EPUB background remains the fallback when no theme is set.
+        this.#background.style.background =
+            'var(--frame-reader-page-background, ' + background + ')'
 
         const { width, height } = this.#container.getBoundingClientRect()
         const size = vertical ? height : width

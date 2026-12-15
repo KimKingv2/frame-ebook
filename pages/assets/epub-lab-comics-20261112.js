@@ -20,8 +20,9 @@
   var editingAnnotation = null;
   var Overlayer = null;
   var annotationBusy = false;
+  var readerProgressHelpers = null;
   var libraryStorePromise = import('/assets/library-store.js?v=20261214-folder-context-r1');
-  var readerProgressPromise = import('/assets/reader-progress.js?v=20261214-comic-progress-index-r1');
+  var readerProgressPromise = import('/assets/reader-progress.js?v=20261215-toc-warm-paper-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261215-range-recovery-r1');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
@@ -1290,7 +1291,8 @@
 
     var doc = range.startContainer && range.startContainer.ownerDocument;
     if (!doc) return null;
-    var items = flattenTOC(book.toc || []);
+    if (!readerProgressHelpers || typeof readerProgressHelpers.flattenTOC !== 'function') return null;
+    var items = readerProgressHelpers.flattenTOC(book.toc || []);
     var href = String(item.href);
     var itemIndex = items.findIndex(function (entry) { return entry.href === href; });
     if (itemIndex < 0) return null;
@@ -1595,8 +1597,17 @@
     el('comic-image-fit').disabled = !fixed || appearance.comicReadingMode === 'scrolled';
     updateReadingModeNote();
   }
+  function applyFoliatePageTheme(theme) {
+    if (!view || !theme) return;
+    [view, view.renderer].forEach(function (target) {
+      if (!target || !target.style || typeof target.style.setProperty !== 'function') return;
+      target.style.setProperty('--frame-reader-page-background', theme.background);
+      target.style.setProperty('--frame-reader-page-foreground', theme.foreground);
+    });
+  }
+
   function applyAppearance() {
-    var theme = THEMES[appearance.theme];
+    var theme = THEMES[appearance.theme] || THEMES.sepia;
     var viewport = el('reader-viewport');
     viewport.dataset.theme = appearance.theme;
     viewport.dataset.backdrop = appearance.backdrop;
@@ -1604,10 +1615,9 @@
     viewport.style.backgroundColor = theme.background;
     viewport.style.color = theme.foreground;
 
-    if (view) {
-      view.style.setProperty('--frame-reader-page-background', theme.background);
-      view.style.setProperty('--frame-reader-page-foreground', theme.foreground);
-    }
+    // The paginator's outer page surface lives in its own shadow tree.
+    // Set the palette on both Foliate hosts so its background follows the theme.
+    applyFoliatePageTheme(theme);
 
     if (view && view.renderer && !view.isFixedLayout) {
       // Keep the axes independent: vertical margin stays in pixels,
@@ -1938,7 +1948,7 @@
     setText('engine-status', isAndroidNativeShell
       ? 'Android · 原生 302 Range ZIP 讀取'
       : 'Foliate · HTTP Range ZIP 讀取');
-    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261215-range-recovery-r1');
+    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261215-reader-theme-r1');
     var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
     // Foliate's BlobReader uses file.slice() to fetch only the ZIP directory
     // and the resources needed for the current chapter/page. No full archive
@@ -1971,6 +1981,8 @@
     setText('engine-status', '正在初始化 Foliate 排版器');
     await view.open(parsedBook);
     parsedBook = view.book;
+    // Apply the selected palette before Foliate's first chapter/page render.
+    applyFoliatePageTheme(THEMES[appearance.theme] || THEMES.sepia);
     var firstLayoutStageWatchdog = 0;
     var firstLayoutStageSeen = false;
     if (view.renderer && typeof view.renderer.addEventListener === 'function') {
@@ -2107,6 +2119,7 @@
       sectionCount: parsedBook.sections && parsedBook.sections.length || 0
     });
     var restoreHelper = await readerProgressPromise;
+    readerProgressHelpers = restoreHelper;
     var restorePlan = restoreHelper.createReaderRestorePlan(savedProgress, {
       isFixedLayout: !!view.isFixedLayout,
       sectionCount: parsedBook.sections && parsedBook.sections.length || 0,
