@@ -9,8 +9,6 @@ This is the native Android WebView shell for the existing FRAME Reader Cloudflar
 - Android system status and navigation bars remain enabled. Android 15+ edge-to-edge safe insets and the pre-Android 15 decor-fitting behavior are retained; Cloudflare Access uses the same full available WebView area.
 - The Reader's in-page navigation, bookshelf, Reading Room engine status, Access sign-in, secure Local OpenList bridge, HTTP allowlist, native 302／Range transport and fullscreen playback remain unchanged. Native diagnostic messages are now written to Logcat rather than displayed in a separate app status strip.
 
-
-
 ## Local OpenList over Tailscale
 
 The Android WebView can connect to a user-configured local OpenList over HTTP, including Tailscale IPv4 addresses in `100.64.0.0/10`. Android permits cleartext at the platform network layer so this local endpoint can work from the HTTPS reader page, but `MainActivity` blocks HTTP destinations outside loopback, RFC1918, link-local, and Tailscale IPv4 ranges for WebView and Service Worker requests. Public-site traffic should remain HTTPS. The web source also recognizes Tailscale's CGNAT range as a local target for its fetch address-space hint.
