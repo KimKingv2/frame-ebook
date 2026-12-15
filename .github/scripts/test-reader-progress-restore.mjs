@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createReaderRestorePlan } from "../../pages/assets/reader-progress.js";
+import { createReaderRestorePlan, flattenTOC } from "../../pages/assets/reader-progress.js";
 
 const fixedLayoutSource = readFileSync(
   new URL("../../pages/vendor/foliate-js/fixed-layout.js", import.meta.url),
@@ -15,6 +15,59 @@ const readerSource = readFileSync(
   new URL("../../pages/assets/epub-lab-comics-20261112.js", import.meta.url),
   "utf8"
 );
+
+test("flattens nested Foliate TOC entries in parent-first document order", () => {
+  const nested = [
+    { label: "Part 1", subitems: [
+      { label: "Chapter 1" },
+      { label: "Chapter 2", subitems: [{ label: "Section 2.1" }] }
+    ] },
+    { label: "Part 2" }
+  ];
+  assert.deepEqual(
+    flattenTOC(nested).map(item => item.label),
+    ["Part 1", "Chapter 1", "Chapter 2", "Section 2.1", "Part 2"]
+  );
+});
+
+test("accepts compatible children arrays and safely ignores invalid or cyclic TOC entries", () => {
+  const cyclic = { label: "Cycle" };
+  cyclic.children = [cyclic, null, "invalid", { label: "Child" }];
+  assert.deepEqual(
+    flattenTOC([null, "invalid", cyclic, { label: "Other", children: [{ label: "Nested" }] }])
+      .map(item => item.label),
+    ["Cycle", "Child", "Other", "Nested"]
+  );
+});
+
+test("Reader chapter progress uses the shared TOC helper without making it a load-time failure", () => {
+  assert.ok(
+    readerSource.includes("readerProgressHelpers = restoreHelper;"),
+    "the imported progress helper is assigned before initial navigation"
+  );
+  assert.ok(
+    readerSource.includes("readerProgressHelpers.flattenTOC(book.toc || [])"),
+    "chapter progress uses the exported flatten helper"
+  );
+  assert.ok(
+    readerSource.includes("if (!readerProgressHelpers || typeof readerProgressHelpers.flattenTOC !== 'function') return null;"),
+    "missing optional TOC support safely skips chapter progress"
+  );
+});
+
+test("Foliate outer page background follows the current Reader theme", () => {
+  assert.ok(readerSource.includes("function applyFoliatePageTheme(theme)"));
+  assert.ok(readerSource.includes("applyFoliatePageTheme(THEMES[appearance.theme] || THEMES.sepia);"),
+    "the palette is applied before first navigation");
+  const paginatorSource = readFileSync(
+    new URL("../../pages/vendor/foliate-js/paginator.js", import.meta.url),
+    "utf8"
+  );
+  assert.ok(
+    paginatorSource.includes("'var(--frame-reader-page-background, ' + background + ')'"),
+    "the outer paginator surface inherits the theme and retains the EPUB background as fallback"
+  );
+});
 
 test("uses saved section index for fixed-layout comic EPUBs", () => {
   const plan = createReaderRestorePlan(
