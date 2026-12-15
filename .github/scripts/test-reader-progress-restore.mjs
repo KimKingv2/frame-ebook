@@ -188,3 +188,41 @@ test("does not switch comic flow mode before the initial saved-page navigation",
   assert.ok(readerSource.slice(appearanceStart, appearanceEnd).includes("activeRenderer.setFlow(appearance.comicReadingMode)"),
     "the saved flow mode is applied after the initial location has been opened");
 });
+
+
+const paginatorSource = readFileSync(
+  new URL("../../pages/vendor/foliate-js/paginator.js", import.meta.url),
+  "utf8"
+);
+const readerHtmlSource = readFileSync(
+  new URL("../../pages/epub-lab/index.html", import.meta.url),
+  "utf8"
+);
+const readerTypographyCss = readFileSync(
+  new URL("../../pages/assets/flutter-reader-parity.css", import.meta.url),
+  "utf8"
+);
+const serviceWorkerSource = readFileSync(
+  new URL("../../pages/service-worker.js", import.meta.url),
+  "utf8"
+);
+
+test("waits for EPUB document fonts before the chapter's first visible layout", () => {
+  const loadStart = paginatorSource.indexOf("async load(src, afterLoad, beforeRender)");
+  const handlerStart = paginatorSource.indexOf("const onLoad = async () =>", loadStart);
+  const layoutTriggerAt = paginatorSource.indexOf("doc.body.getBoundingClientRect()", handlerStart);
+  const readyAt = paginatorSource.indexOf("await doc.fonts.ready", handlerStart);
+  const renderAt = paginatorSource.indexOf("this.render(layout)", handlerStart);
+  assert.ok(loadStart >= 0 && handlerStart > loadStart, "the EPUB section loader uses an async load event handler");
+  assert.ok(layoutTriggerAt > handlerStart && readyAt > layoutTriggerAt && renderAt > readyAt, "chapter layout triggers font loading, then fonts settle before the first page is rendered");
+  assert.ok(paginatorSource.includes("if (settled) return"), "a timed-out or superseded load cannot render after settlement");
+});
+
+test("preloads the bundled Reader font and avoids a visible swap", () => {
+  const preloadAt = readerHtmlSource.indexOf('rel="preload" href="/assets/fonts/NotoSansTC-VF.ttf"');
+  const typographyAt = readerHtmlSource.indexOf("flutter-reader-parity.css?v=20261216-font-first-render-r1");
+  assert.ok(preloadAt >= 0 && typographyAt > preloadAt, "the bundled font is preloaded before its stylesheet is applied");
+  assert.ok(readerTypographyCss.includes("font-display: block;") && !readerTypographyCss.includes("font-display: swap;"), "the Reader chrome does not immediately paint a fallback face and swap later");
+  assert.ok(readerHtmlSource.includes("epub-lab-comics-20261112.js?v=20261216-font-first-render-r1"), "the Reader entry module is cache-busted");
+  assert.ok(serviceWorkerSource.includes('CACHE_VERSION = "20261216-font-first-render-r1"') && serviceWorkerSource.includes("/vendor/foliate-js/paginator.js?v=20261216-font-first-render-r1"), "the Service Worker refreshes the updated typography renderer");
+});
