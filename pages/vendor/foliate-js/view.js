@@ -269,7 +269,7 @@ export class View extends HTMLElement {
             await import('./fixed-layout.js?v=20261215-range-recovery-r1')
             this.renderer = document.createElement('foliate-fxl')
         } else {
-            await import('./paginator.js?v=20261212-reader-recovery-r12')
+            await import('./paginator.js?v=20261215-reader-theme-r1')
             this.renderer = document.createElement('foliate-paginator')
         }
         this.renderer.setAttribute('exportparts', 'head,foot,filter')
