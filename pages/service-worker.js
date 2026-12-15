@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261214-delivery-status-r1";
+const CACHE_VERSION = "20261215-shared-assets-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
@@ -61,11 +61,11 @@ const CORE_ASSETS = [
   "/vendor/foliate-js/fixed-layout.js?v=20261213-reader-cache-resume-r2",
   "/vendor/foliate-js/paginator.js?v=20261212-reader-recovery-r12",
   "/mac/runtime.js",
-  "/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf",
-  "/flutter-preview/icons/Icon-192.png?v=20261214-pwa-icon-cache-bust-r1",
-  "/flutter-preview/icons/Icon-512.png?v=20261214-pwa-icon-cache-bust-r1",
-  "/flutter-preview/icons/Icon-maskable-192.png?v=20261214-pwa-icon-cache-bust-r1",
-  "/flutter-preview/icons/Icon-maskable-512.png?v=20261214-pwa-icon-cache-bust-r1",
+  "/assets/fonts/NotoSansTC-VF.ttf",
+  "/assets/icons/Icon-192.png?v=20261215-pwa-assets-r1",
+  "/assets/icons/Icon-512.png?v=20261215-pwa-assets-r1",
+  "/assets/icons/Icon-maskable-192.png?v=20261215-pwa-assets-r1",
+  "/assets/icons/Icon-maskable-512.png?v=20261215-pwa-assets-r1",
   "/assets/covers/essay-preview.svg",
   "/assets/covers/fiction-preview.svg",
   "/assets/covers/frame-sample.svg",
@@ -100,8 +100,6 @@ function isStaticUiAsset(url) {
   if (path.startsWith("/api/") || path === "/health.json" || path.startsWith("/cdn-cgi/")) return false;
   if (path === "/service-worker.js" || path === "/manifest.webmanifest") return false;
   if (path.startsWith("/assets/") || path.startsWith("/vendor/")) return true;
-  if (path.startsWith("/flutter-preview/assets/assets/fonts/")) return true;
-  if (path.startsWith("/flutter-preview/icons/")) return true;
   if (path === "/mac/runtime.js" || path === "/mac/sync.js") return true;
   return false;
 }

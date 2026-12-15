@@ -6,7 +6,8 @@ on:
     paths:
       - "pages/manifest.webmanifest"
       - "pages/assets/brand/frame-reader-icon.svg"
-      - "pages/flutter-preview/icons/**"
+      - "pages/assets/icons/**"
+      - "pages/assets/fonts/**"
       - "android/app/src/main/res/drawable/ic_launcher_foreground.xml"
       - "android/app/src/main/res/values/colors.xml"
       - "android/app/src/main/res/mipmap-anydpi-v26/**"
@@ -94,7 +95,8 @@ on:
     paths:
       - "pages/manifest.webmanifest"
       - "pages/assets/brand/frame-reader-icon.svg"
-      - "pages/flutter-preview/icons/**"
+      - "pages/assets/icons/**"
+      - "pages/assets/fonts/**"
       - "android/app/src/main/res/drawable/ic_launcher_foreground.xml"
       - "android/app/src/main/res/values/colors.xml"
       - "android/app/src/main/res/mipmap-anydpi-v26/**"
@@ -238,7 +240,6 @@ jobs:
 
           const path = require("node:path");
           const appManifest = JSON.parse(fs.readFileSync("pages/manifest.webmanifest", "utf8"));
-          const flutterManifest = JSON.parse(fs.readFileSync("pages/flutter-preview/manifest.json", "utf8"));
           const brandIcon = fs.readFileSync("pages/assets/brand/frame-reader-icon.svg", "utf8");
           assert.ok(brandIcon.includes('viewBox="0 0 512 512"') && brandIcon.includes('aria-label="FRAME Reader"'), "FRAME Reader SVG brand icon exists");
           function assertPngIntegrity(png, label, iconPath) {
@@ -269,7 +270,7 @@ jobs:
             assert.ok(sawIend, label + " icon PNG must contain IEND: " + iconPath);
             assert.equal(offset, png.length, label + " icon PNG must not contain trailing bytes: " + iconPath);
           }
-          for (const [label, manifestData, base] of [["PWA", appManifest, "pages"], ["Flutter preview", flutterManifest, "pages/flutter-preview"]]) {
+          for (const [label, manifestData, base] of [["PWA", appManifest, "pages"]]) {
             for (const icon of manifestData.icons) {
               const iconSourcePath = icon.src.split(/[?#]/, 1)[0];
               const iconPath = path.join(base, iconSourcePath.startsWith("/") ? iconSourcePath.slice(1) : iconSourcePath);
@@ -302,16 +303,17 @@ jobs:
             const html = fs.readFileSync(path, "utf8");
             assert.equal((html.match(/rel="manifest"/g) || []).length, 1, path + " manifest link");
             assert.match(html, /<link\b(?=[^>]*\brel="manifest")(?=[^>]*\bcrossorigin="use-credentials")[^>]*>/i, path + " manifest must send same-origin Cloudflare Access credentials");
-            assert.ok(html.includes('href="/manifest.webmanifest?v=20261214-pwa-icon-cache-bust-r1"'), path + " must load the versioned PWA manifest after icon changes");
+            assert.ok(html.includes('href="/manifest.webmanifest?v=20261215-pwa-assets-r1"'), path + " must load the versioned PWA manifest after icon changes");
+            assert.ok(html.includes('href="/assets/icons/Icon-192.png"'), path + " Apple touch icon path");
             assert.equal((html.match(/pwa-register\.js/g) || []).length, 1, path + " registration script");
           }
 
           const worker = fs.readFileSync("pages/service-worker.js", "utf8");
           assert.ok(worker.includes('CACHE_VERSION = "20261214-delivery-status-r1"'), "Service Worker cache namespace is renewed for the repaired manifest icons");
           for (const iconName of ["Icon-192.png", "Icon-512.png", "Icon-maskable-192.png", "Icon-maskable-512.png"]) {
-            assert.ok(worker.includes('/flutter-preview/icons/' + iconName + '?v=20261214-pwa-icon-cache-bust-r1'), "Service Worker precaches the versioned PWA icon: " + iconName);
+            assert.ok(worker.includes('/assets/icons/' + iconName + '?v=20261215-pwa-assets-r1'), "Service Worker precaches the versioned PWA icon: " + iconName);
           }
-          assert.ok(appManifest.icons.every(icon => icon.src.includes('?v=20261214-pwa-icon-cache-bust-r1')), "PWA manifest icon URLs are versioned after icon regeneration");
+          assert.ok(appManifest.icons.every(icon => icon.src.includes('?v=20261215-pwa-assets-r1')), "PWA manifest icon URLs are versioned after icon regeneration");
           const register = fs.readFileSync("pages/assets/pwa-register.js", "utf8");
           const source = fs.readFileSync("pages/assets/cloud-book-source.js", "utf8");
           const pdfReaderModule = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
@@ -523,7 +525,7 @@ jobs:
           assert.ok(readerCss.includes("Landscape touch tablets keep the desktop two-column reading room") && readerCss.includes("(min-width:821px) and (max-height:900px) and (orientation:landscape) and (any-pointer:coarse)") && readerCss.includes("grid-template-columns:minmax(190px,212px) minmax(0,1fr) !important") && readerCss.includes("position:relative !important"), "Touch tablet landscape retains a permanent two-column reader guide");
           assert.ok(readerCss.includes("#reading-workspace.reader-sidebar-collapsed:not(.reader-immersive-mode) .reader-layout") && readerCss.includes("grid-template-columns:minmax(0,1fr) !important") && readerCss.includes("grid-column:1 / -1 !important"), "Collapsing the landscape tablet guide expands the reader across the full grid");
           assert.ok(parityCss.includes("#reading-workspace.reader-sidebar-collapsed:not(.reader-immersive-mode) .reader-layout") && parityCss.includes("grid-template-columns: minmax(0, 1fr) !important") && parityCss.includes("grid-column: 1 / -1 !important"), "Desktop/web guide collapse switches parity Grid to one track and keeps the main reader full-width");
-          assert.ok(parityCss.includes("font-display: swap;") && parityCss.includes('font-family: "NotoSansTC"') && parityCss.includes(".reader-sidebar .reader-sidebar-section-title") && parityCss.includes("font-weight: 600 !important") && readerHtml.includes('href="/flutter-preview/assets/assets/fonts/NotoSansTC-VF.ttf"'), "Reader navigation headings use the preloaded Noto Sans TC font with stable weights across loads");
+          assert.ok(parityCss.includes("font-display: swap;") && parityCss.includes('font-family: "NotoSansTC"') && parityCss.includes(".reader-sidebar .reader-sidebar-section-title") && parityCss.includes("font-weight: 600 !important") && readerHtml.includes('href="/assets/fonts/NotoSansTC-VF.ttf"'), "Reader navigation headings use the preloaded Noto Sans TC font with stable weights across loads");
           assert.ok(parityCss.includes("overflow-y: auto !important;") && parityCss.includes("overscroll-behavior-y: contain") && parityCss.includes("-webkit-overflow-scrolling: touch") && parityCss.includes("touch-action: pan-y"), "Reader appearance drawer owns a touch-friendly vertical scroll container");
           assert.ok(readerHtml.includes('id="reader-viewport" class="reader-viewport" data-backdrop="slate"'), "Reader starts with the deep-slate loading surface before book preferences are loaded");
           assert.ok(readerCss.includes("background-color: #24232d; background-image: radial-gradient(ellipse at 24% 8%") && readerCss.includes('.reader-viewport[data-backdrop="wood"]') && readerCss.includes('.reader-viewport[data-backdrop="slate"]:not([data-theme]) .reader-placeholder'), "Reader loading fallback uses slate while retaining explicit saved wood and readable placeholder styles");
