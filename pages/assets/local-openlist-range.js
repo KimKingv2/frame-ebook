@@ -1,4 +1,4 @@
-const REFRESHABLE_HTTP_STATUSES = new Set([401, 403, 404, 410]);
+const REFRESHABLE_HTTP_STATUSES = new Set([200, 401, 403, 404, 410]);
 
 function shouldRefreshResponse(response) {
   return REFRESHABLE_HTTP_STATUSES.has(Number(response?.status)) ||
@@ -66,6 +66,12 @@ export async function fetchRangeWithFreshUrl({ getInfo, refreshInfo, fetchRange 
   if (shouldRefreshResponse(retried)) {
     const status = Number(retried.status);
     await cancelResponseBody(retried);
+    if (status === 200) {
+      throw new Error(
+        "本地 OpenList 在刷新下載位址後仍忽略 HTTP Range（HTTP 200）。" +
+        "為避免下載完整漫畫，FRAME 已停止這次讀取。"
+      );
+    }
     throw new Error(
       "本地 OpenList Range 讀取仍失敗（HTTP " + status +
       "）；已重新取得下載位址並重試一次。請檢查 OpenList 連線、檔案存取權限與 Tailscale 網路。"
