@@ -1,4 +1,32 @@
 /**
+ * Flatten a nested EPUB table of contents in document order.
+ * Foliate uses `subitems`; `children` is accepted for compatible metadata.
+ * Invalid nodes and repeated object references are ignored safely.
+ */
+export function flattenTOC(items) {
+  const flattened = [];
+  const visited = new WeakSet();
+
+  const visit = entries => {
+    if (!Array.isArray(entries)) return;
+    for (const item of entries) {
+      if (!item || typeof item !== "object" || visited.has(item)) continue;
+      visited.add(item);
+      flattened.push(item);
+      const children = Array.isArray(item.subitems)
+        ? item.subitems
+        : Array.isArray(item.children)
+          ? item.children
+          : [];
+      visit(children);
+    }
+  };
+
+  visit(items);
+  return flattened;
+}
+
+/**
  * Build a safe reading-position restore plan.
  * Prefer a valid CFI for reflowable EPUBs, but keep the saved spine index as
  * a fallback for image-based or changed EPUB content. Fixed-layout comics use
