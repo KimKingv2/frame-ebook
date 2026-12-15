@@ -1,3 +1,5 @@
+import { fetchRangeWithFreshUrl } from "./local-openlist-range.js?v=20261215-range-recovery-r1";
+
 const STORAGE_KEY = "frame-reader-local-openlist-base-url";
 const ANDROID_BRIDGE_NAME = "FrameLocalOpenListSecure";
 const WEB_SESSION_DB = "frame-reader-local-openlist-secure";
@@ -14,6 +16,8 @@ let nativeBridgeHandlerInstalled = false;
 let nativeRequestSequence = 0;
 const pendingNativeRequests = new Map();
 const fileInfoCache = new Map();
+const fileInfoRequests = new Map();
+const fileInfoRefreshRequests = new Map();
 
 
 function openBrowserSessionDb() {
@@ -365,16 +369,46 @@ export async function listLocalOpenListDirectory(path,page=1,perPage=100,refresh
     })).filter(item=>item.name&&!item.name.includes("/")&&!item.name.includes("\\"))
   };
 }
-async function getLocalFileInfo(path){
-  const key=String(path||"");
-  if(fileInfoCache.has(key))return fileInfoCache.get(key);
-  const data=await postApi("get",{path:key,password:"",page:1,per_page:0,refresh:false},45000);
-  if(!data||data.is_dir||!data.raw_url)throw new Error("本地 OpenList 沒有提供檔案下載位址。");
-  const rawUrl=new URL(String(data.raw_url),connection.baseUrl+"/");
-  if(!["http:","https:"].includes(rawUrl.protocol)||rawUrl.username||rawUrl.password)throw new Error("本地 OpenList 回傳的檔案位址無效。");
-  const info={...data,rawUrl:rawUrl.href};
-  fileInfoCache.set(key,info);
-  return info;
+async function getLocalFileInfo(path, options = {}) {
+  const key = String(path || "");
+  const refresh = options.refresh === true;
+
+  if (!refresh) {
+    if (fileInfoRefreshRequests.has(key)) return fileInfoRefreshRequests.get(key);
+    if (fileInfoCache.has(key)) return fileInfoCache.get(key);
+    if (fileInfoRequests.has(key)) return fileInfoRequests.get(key);
+  } else if (fileInfoRefreshRequests.has(key)) {
+    return fileInfoRefreshRequests.get(key);
+  }
+
+  if (refresh) fileInfoCache.delete(key);
+  const requestMap = refresh ? fileInfoRefreshRequests : fileInfoRequests;
+  const request = (async () => {
+    const data = await postApi("get", {
+      path: key,
+      password: "",
+      page: 1,
+      per_page: 0,
+      refresh: false
+    }, 45000);
+    if (!data || data.is_dir || !data.raw_url) {
+      throw new Error("本地 OpenList 沒有提供檔案下載位址。");
+    }
+    const rawUrl = new URL(String(data.raw_url), connection.baseUrl + "/");
+    if (!["http:", "https:"].includes(rawUrl.protocol) || rawUrl.username || rawUrl.password) {
+      throw new Error("本地 OpenList 回傳的檔案位址無效。");
+    }
+    const info = { ...data, rawUrl: rawUrl.href };
+    fileInfoCache.set(key, info);
+    return info;
+  })();
+
+  requestMap.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (requestMap.get(key) === request) requestMap.delete(key);
+  }
 }
 export async function getLocalFileDetails(path) {
   const info = await getLocalFileInfo(path);
@@ -384,15 +418,21 @@ export async function getLocalFileUrl(path) {
   const info = await getLocalFileInfo(path);
   return info.rawUrl;
 }
-export async function fetchLocalFileRange(path,start,end){
-  const info=await getLocalFileInfo(path);
-  const response=await fetch(info.rawUrl,{
-    method:"GET",mode:"cors",credentials:"omit",redirect:"follow",
-    headers:{Range:"bytes="+start+"-"+end},
-    ...fetchAddressOptions(info.rawUrl),
-    cache:"no-store"
+export async function fetchLocalFileRange(path, start, end) {
+  const key = String(path || "");
+  return fetchRangeWithFreshUrl({
+    getInfo: () => getLocalFileInfo(key),
+    refreshInfo: () => getLocalFileInfo(key, { refresh: true }),
+    fetchRange: info => fetch(info.rawUrl, {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
+      redirect: "follow",
+      headers: { Range: "bytes=" + start + "-" + end },
+      ...fetchAddressOptions(info.rawUrl),
+      cache: "no-store"
+    })
   });
-  return response;
 }
 export async function fetchLocalFileArrayBuffer(path){
   const info=await getLocalFileInfo(path);

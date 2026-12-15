@@ -23,7 +23,7 @@
   var libraryStorePromise = import('/assets/library-store.js?v=20261214-folder-context-r1');
   var readerProgressPromise = import('/assets/reader-progress.js?v=20261214-comic-progress-index-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
-  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261213-range-reader-r4');
+  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261215-range-recovery-r1');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
     paper: { background: '#fffefa', foreground: '#29262d', colorScheme: 'light' },
@@ -1938,7 +1938,7 @@
     setText('engine-status', isAndroidNativeShell
       ? 'Android · 原生 302 Range ZIP 讀取'
       : 'Foliate · HTTP Range ZIP 讀取');
-    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261214-comic-progress-index-r1');
+    var foliateViewModule = await import('/vendor/foliate-js/view.js?v=20261215-range-recovery-r1');
     var parseStartedAt = window.performance && performance.now ? performance.now() : Date.now();
     // Foliate's BlobReader uses file.slice() to fetch only the ZIP directory
     // and the resources needed for the current chapter/page. No full archive
@@ -2531,7 +2531,7 @@
     if (document.hidden) flushLibraryProgress();
   });
   async function ensureLocalReaderLogin() {
-    var local = await import('/assets/local-openlist.js?v=20261213-ram-only-r1');
+    var local = await import('/assets/local-openlist.js?v=20261215-range-recovery-r1');
     await local.restoreLocalOpenListSession();
     if (local.isLocalOpenListReady()) return;
     var panel = el('local-reader-login');

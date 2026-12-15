@@ -507,6 +507,10 @@ export class FixedLayout extends HTMLElement {
             this.#reportLocation(reason)
             return
         }
+        // Treat a spread change as a transaction. A failed Range read must not
+        // leave the logical page index ahead of the still-visible old spread.
+        const previousIndex = this.#index
+        const previousSide = this.#side
         this.#index = index
         const spread = this.#spreads[index]
         const targetSections = this.#spreadSections(index)
@@ -543,6 +547,16 @@ export class FixedLayout extends HTMLElement {
             this.#emitReaderStage('layout-ready', index)
             this.#reportLocation(reason)
         } catch (error) {
+            this.#index = previousIndex
+            this.#side = previousSide
+            this.#prefetchGeneration++
+            this.#setRetainedSections(
+                previousIndex >= 0 ? this.#windowSections(previousIndex) : []
+            )
+            this.#trimCacheBudget()
+            if (previousIndex >= 0 && this.#flow !== 'scrolled') {
+                this.#prefetchAdjacentSpreads(previousIndex)
+            }
             this.#emitReaderStage('failed', index, {
                 message: error?.message || String(error),
             })
