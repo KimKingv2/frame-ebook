@@ -215,17 +215,25 @@ await assert.rejects(
 }
 
 {
-  // HTTP 200 is not retried or accepted as a whole-file fallback.
+  // HTTP 200 may be a login/error page for an expired URL. Cancel it, refresh once,
+  // and still refuse a second 200 so the complete archive is never downloaded.
   let refreshes = 0;
-  const response = await fetchRangeWithFreshUrl({
-    getInfo: async () => ({ rawUrl: "https://origin.invalid/file" }),
-    refreshInfo: async () => { refreshes += 1; return { rawUrl: "https://fresh.invalid/file" }; },
-    fetchRange: async () => new Response(original, { status: 200 })
-  });
-  assert.equal(response.status, 200);
-  assert.equal(refreshes, 0);
+  let attempts = 0;
+  let cancelled = 0;
   await assert.rejects(
-    () => readVerifiedRange(async () => response.clone(), 0, 8, totalSize),
+    () => fetchRangeWithFreshUrl({
+      getInfo: async () => ({ rawUrl: "https://origin.invalid/file" }),
+      refreshInfo: async () => { refreshes += 1; return { rawUrl: "https://fresh.invalid/file" }; },
+      fetchRange: async () => {
+        attempts += 1;
+        return { status: 200, body: { cancel: async () => { cancelled += 1; } } };
+      }
+    }),
+    /仍忽略 HTTP Range（HTTP 200）.*避免下載完整漫畫/
+  );
+  assert.deepEqual([refreshes, attempts, cancelled], [1, 2, 2]);
+  await assert.rejects(
+    () => readVerifiedRange(async () => new Response(original, { status: 200 }), 0, 8, totalSize),
     /忽略了 HTTP Range/
   );
 }
