@@ -130,8 +130,8 @@ test("folder volume cards reserve two title lines and align actions across each 
   assert.ok(bookshelfCss.includes(".folder-books-grid .library-book-meta {\n  box-sizing: border-box;\n  min-height: 70px;"), "volume metadata reserves a consistent title and metadata area");
   assert.ok(bookshelfCss.includes(".folder-books-grid .library-book-meta h3 {\n  display: -webkit-box;\n  overflow: hidden;\n  min-height: 2.9em;") && bookshelfCss.includes("-webkit-line-clamp: 2;"), "book titles keep a reserved two-line slot");
   assert.ok(bookshelfCss.includes(".folder-books-grid .library-card-actions {\n  margin-top: auto;\n  padding-top: 8px;"), "card actions align at the bottom of the grid row");
-  assert.ok(libraryHtml.includes("site.css?v=20261214-book-details-dialog-r1"), "homepage links to the aligned bookshelf stylesheet");
-  assert.ok(worker.includes("/assets/site.css?v=20261214-book-details-dialog-r1"), "Service Worker precaches the aligned bookshelf stylesheet");
+  assert.ok(libraryHtml.includes("site.css?v=20261216-book-details-footer-r1"), "homepage links to the aligned bookshelf stylesheet");
+  assert.ok(worker.includes("/assets/site.css?v=20261216-book-details-footer-r1"), "Service Worker precaches the aligned bookshelf stylesheet");
   assert.match(worker, /CACHE_VERSION = "20261216-book-details-footer-r1"/);
 });
 
