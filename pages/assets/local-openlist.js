@@ -381,6 +381,7 @@ async function getLocalFileInfo(path, options = {}) {
     return fileInfoRefreshRequests.get(key);
   }
 
+  if (refresh) fileInfoCache.delete(key);
   const requestMap = refresh ? fileInfoRefreshRequests : fileInfoRequests;
   const request = (async () => {
     const data = await postApi("get", {
