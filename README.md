@@ -93,6 +93,14 @@ The Android app shell is in `android/`. It reuses the production FRAME Reader si
 
 The Android shell uses a dedicated User-Agent marker and skips the browser PWA Service Worker so native request interception remains in control. WebView HTTP resource caching is disabled (`LOAD_NO_CACHE`) and its legacy HTTP cache is cleared on startup, while DOM storage／IndexedDB remains enabled for the bookshelf catalog and cover thumbnails. The native 302 transport disables URLConnection caching and forcibly returns `Cache-Control: private, no-store`; its 206 Range bodies are streamed to WebView for ZIP entry or PDF page reads. The Reader application does not create a book temp file or persist complete EPUB／CBZ archives. Android's OS memory manager and internal WebView Blob／image handling remain outside application control. Android EPUB／CBZ and PDF use the shared Range-backed source; PDF.js reads 256 KiB ranges and renders a single page canvas.
 
+## Native macOS app
+
+The desktop app is maintained separately in `macos/` and uses Tauri with the shared Reader web assets and native WebDAV / Range transport. See [`macos/README.md`](macos/README.md) for build and data-storage details. Its packaging workflow is `.github/workflows/macos-dmg.yml`.
+
+## Retired Flutter client
+
+The former Flutter Web / Android / macOS client, its dedicated Native CI and its migration / parity checklists were retired from the current `main` branch on 2026-12-15. The historical source and commits remain in Git history; the current production Reader is the `pages/` web/PWA application, with separate Android WebView and macOS Tauri shells.
+
 ## VPS Alist endpoint
 
 The canonical VPS Alist API base URL for this deployment is `https://drive.66888777.xyz`.
