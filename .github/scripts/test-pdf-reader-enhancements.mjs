@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -63,6 +63,13 @@ try {
 }
 
 
+const pdfAnchor=createPdfAnnotationAnchor(3,[0,0,612,792],[[72,700,280,724],[72,670,210,694]]);
+assert.ok(pdfAnchor.startsWith("frame-pdf:ann1:"),"PDF annotations use a versioned page-coordinate anchor");
+assert.deepEqual(parsePdfAnnotationAnchor(pdfAnchor),{pageNumber:3,rectangles:[[1176,8838,4575,9141],[1176,8460,3431,8763]]},
+  "PDF annotation rectangles normalize to PDF page coordinate space");
+assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:{broken"),null,"malformed anchors are rejected");
+assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:"+JSON.stringify({p:0,r:[[0,0,1,1]]})),null,
+  "anchors reject invalid page numbers");
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
 assert.ok(pdfReader.includes("textContentSource: textContent"), "TextLayer uses the PDF.js 6.x textContentSource API");
 assert.ok(pdfReader.includes("async function buildSearchResults("), "PDF full-text search scans text page by page");
@@ -126,12 +133,17 @@ assert.equal(findPdfVirtualRow(rowOffsets, 9999), 4, "virtual scrolling clamps t
 assert.deepEqual(getPdfVirtualRowRange(rowOffsets, 420, 400, 1), { start: 0, end: 3 },
   "virtual window includes visible rows plus one row of overscan");
 
-assert.ok(reader.includes("frame-pdf:") && reader.includes("libraryStore.listAnnotations(pdfAnnotationBookId)"), "PDF bookmarks use and restore through D1 annotations");
+assert.ok(reader.includes("frame-pdf:")&&reader.includes("libraryStore.listAnnotations(pdfAnnotationBookId)"),"PDF annotations use the existing D1 store");
+assert.ok(pdfReader.includes("convertToPdfPoint")&&pdfReader.includes("convertToViewportRectangle")&&pdfReader.includes("setAnnotations(items)")&&pdfReader.includes("deleteAnnotation(id)"),
+  "PDF annotations transform coordinates and redraw through virtualized pages");
+assert.ok(reader.includes("onTextSelection: capturePdfTextSelection")&&reader.includes("await pdfReader.addAnnotation(saved)")&&reader.includes("pdfReader.setAnnotations(activeAnnotations)"),
+  "PDF selection, D1 persistence, restore and rendering are integrated");
+
 assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("pdfReader.goTo(bookmarkTarget(bookmark))"), "PDF outline and bookmarks navigate within the Reader");
 assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
-assert.ok(readerCss.includes("frame-pdf-text-layer"), "PDF text layer has selectable overlay styles");
+assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-pdf-annotation-layer")&&readerCss.includes(".frame-pdf-annotation-rect.is-underline"),"PDF text and annotation layers have separate styles");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-layout-r1"), "Reader HTML loads the updated stylesheet");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-annotations-r1"),"Reader HTML loads the annotation stylesheet");
 assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-layout-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-layout-r1"), "Service Worker precaches the updated PDF module");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotations-r1"),"Service Worker precaches the updated PDF module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");

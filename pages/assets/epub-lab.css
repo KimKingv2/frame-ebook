@@ -4441,3 +4441,12 @@ html[data-reader-format="pdf"] .reader-controls {
   .frame-pdf-search { flex-basis: 100%; }
   .frame-pdf-search-label { max-width: 110px; }
 }
+
+
+/* PDF text annotations use PDF page coordinates, independent of zoom and rotation. */
+.frame-pdf-annotation-layer { position:absolute; z-index:2; inset:0; overflow:hidden; pointer-events:none; }
+.frame-pdf-annotation-rect { position:absolute; display:block; min-width:1px; min-height:1px; border-radius:2px; background:var(--pdf-annotation-color,rgba(242,201,76,.42)); mix-blend-mode:multiply; }
+.frame-pdf-annotation-rect.is-underline { border-bottom:2px solid var(--pdf-annotation-color,rgba(167,139,250,.92)); border-radius:0; background:transparent; }
+.frame-pdf-annotation-rect.is-note { border-bottom:1.5px solid rgba(152,115,214,.9); background:rgba(152,115,214,.16); }
+.frame-pdf-note-marker { position:absolute; z-index:1; display:flex; align-items:center; justify-content:center; width:16px; height:16px; margin:-8px 0 0 -8px; border:1px solid rgba(255,255,255,.86); border-radius:50%; color:#fff; background:#8061c6; box-shadow:0 1px 5px rgba(0,0,0,.42); font-size:10px; line-height:1; }
+.frame-pdf-text-layer { z-index:3; }
