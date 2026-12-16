@@ -71,6 +71,15 @@ assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:{broken"),null,"malformed 
 assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:"+JSON.stringify({p:0,r:[[0,0,1,1]]})),null,
   "anchors reject invalid page numbers");
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
+assert.ok(pdfReader.includes("useWasm: true") && pdfReader.includes("useWorkerFetch: true") &&
+  pdfReader.includes('wasmUrl: PDFJS_BASE + "wasm/"') &&
+  pdfReader.includes('iccUrl: PDFJS_BASE + "iccs/"'),
+  "PDF.js can load OpenJPEG/JBIG2/ICC decoder resources from the same-origin pinned asset proxy");
+assert.ok(pdfReader.includes("useSystemFonts: true") &&
+  pdfReader.includes('cMapUrl: PDFJS_BASE + "cmaps/"') &&
+  pdfReader.includes('standardFontDataUrl: PDFJS_BASE + "standard_fonts/"'),
+  "PDF text rendering has explicit system-font fallback, CMaps and standard font resources");
+
 assert.ok(pdfReader.includes("replace(/\\s+/g"), "PDF selected-text quotes normalize whitespace");
 assert.ok(pdfReader.includes("textContentSource: textContent"), "TextLayer uses the PDF.js 6.x textContentSource API");
 assert.ok(pdfReader.includes("async function buildSearchResults("), "PDF full-text search scans text page by page");
@@ -146,5 +155,5 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-annotations-r1"),"Reader HTML loads the annotation stylesheet");
 assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-layout-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotations-r1"),"Service Worker precaches the updated PDF module");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-render-fidelity-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");

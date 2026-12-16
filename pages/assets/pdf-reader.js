@@ -144,10 +144,14 @@ export async function openPdfReader(options) {
     disableRange: false,
     disableStream: true,
     disableAutoFetch: true,
-    useWasm: false,
+    useWasm: true,
+    useWorkerFetch: true,
+    useSystemFonts: true,
     cMapUrl: PDFJS_BASE + "cmaps/",
     cMapPacked: true,
-    standardFontDataUrl: PDFJS_BASE + "standard_fonts/"
+    standardFontDataUrl: PDFJS_BASE + "standard_fonts/",
+    wasmUrl: PDFJS_BASE + "wasm/",
+    iccUrl: PDFJS_BASE + "iccs/"
   });
   let currentPage = 1;
   let zoom = 0;
