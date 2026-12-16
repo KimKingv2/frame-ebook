@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mapPdfRectangleToViewport } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -54,6 +54,15 @@ const parsedDocument = await loadingTask.promise;
 try {
   assert.equal(parsedDocument.numPages, 1, "PDF.js parses the fixture page count");
   const parsedPage = await parsedDocument.getPage(1);
+  const rotatedViewport = parsedPage.getViewport({ scale: 1, rotation: 90 });
+  const mappedPdfRect = mapPdfRectangleToViewport(rotatedViewport, [72, 700, 280, 724]);
+  assert.ok(Array.isArray(mappedPdfRect) && mappedPdfRect.length === 4 &&
+    mappedPdfRect.every(Number.isFinite) && mappedPdfRect[2] > mappedPdfRect[0] &&
+    mappedPdfRect[3] > mappedPdfRect[1],
+    "PDF annotations map rectangles through a real rotated PDF.js PageViewport");
+  const pointOnlyViewport = { convertToViewportPoint: (x, y) => [y, -x] };
+  assert.deepEqual(mapPdfRectangleToViewport(pointOnlyViewport, [1, 2, 3, 4]), [2, -3, 4, -1],
+    "PDF annotation rendering supports PageViewport implementations with point conversion only");
   const parsedText = await parsedPage.getTextContent();
   assert.match(parsedText.items.map(item => item.str || "").join(" "), /FRAME Reader searchable PDF fixture/,
     "PDF.js extracts searchable text from the fixture");
@@ -144,8 +153,8 @@ assert.deepEqual(getPdfVirtualRowRange(rowOffsets, 420, 400, 1), { start: 0, end
   "virtual window includes visible rows plus one row of overscan");
 
 assert.ok(reader.includes("frame-pdf:")&&reader.includes("libraryStore.listAnnotations(pdfAnnotationBookId)"),"PDF annotations use the existing D1 store");
-assert.ok(pdfReader.includes("convertToPdfPoint")&&pdfReader.includes("convertToViewportRectangle")&&pdfReader.includes("setAnnotations(items)")&&pdfReader.includes("deleteAnnotation(id)"),
-  "PDF annotations transform coordinates and redraw through virtualized pages");
+assert.ok(pdfReader.includes("convertToPdfPoint")&&pdfReader.includes("mapPdfRectangleToViewport(viewport,pdfRect)")&&pdfReader.includes("convertToViewportPoint")&&pdfReader.includes("setAnnotations(items)")&&pdfReader.includes("deleteAnnotation(id)"),
+  "PDF annotations transform coordinates with PageViewport-compatible helpers and redraw through virtualized pages");
 assert.ok(reader.includes("onTextSelection: capturePdfTextSelection")&&reader.includes("await pdfReader.addAnnotation(saved)")&&reader.includes("pdfReader.setAnnotations(activeAnnotations)"),
   "PDF selection, D1 persistence, restore and rendering are integrated");
 assert.ok(reader.includes("toolbar.addEventListener('pointerup'")&&reader.includes("event.detail !== 0")&&reader.includes("activateSelectionButton(button)"),
@@ -161,5 +170,5 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-annotations-r1"),"Reader HTML loads the annotation stylesheet");
 assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-layout-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-render-fidelity-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotation-viewport-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
