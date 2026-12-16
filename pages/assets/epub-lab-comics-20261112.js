@@ -21,7 +21,7 @@
   var Overlayer = null;
   var annotationBusy = false;
   var readerProgressHelpers = null;
-  var libraryStorePromise = import('/assets/library-store.js?v=20261214-folder-context-r1');
+  var libraryStorePromise = import('/assets/library-store.js?v=20261216-cloud-source-files-preserve-r1');
   var readerProgressPromise = import('/assets/reader-progress.js?v=20261215-toc-warm-paper-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
   var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261215-range-recovery-r1');

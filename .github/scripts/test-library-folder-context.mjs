@@ -47,3 +47,78 @@ test("getBook reconstructs folder context before a reader update can upsert the 
   assert.match(method, /folderTitle: folderContext\.folderTitle/);
   assert.match(method, /folderPath: folderContext\.folderPath/);
 });
+
+
+function extractSource(startMarker, endMarker, label) {
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start);
+  assert.ok(start >= 0 && end > start, label + " source is present");
+  return source.slice(start, end).trim();
+}
+const normalizeDescriptorSource = extractSource("function normalizeDescriptor(book)", "\nfunction resolveCloudFolderContext(", "normalizeDescriptor");
+const descriptorQuerySource = extractSource("function descriptorQuery(book)", "\nfunction remember(", "descriptorQuery");
+const getBookSource = extractSource("async function getBook(bookOrId)", "\nasync function updateBook(", "getBook");
+const updateBookSource = extractSource("async function updateBook(id, patch = {})", "\nasync function saveAnnotation(", "updateBook");
+
+function createLibraryStoreHarness({ cachedBook, cacheApi }) {
+  const api = async (path, options = {}) => {
+    if (path.startsWith("/api/reading/state?")) return { state: { progress: { percent: 18, label: "閱讀中", index: 3 }, lastOpenedAt: 1000 } };
+    if (path === "/api/reading/state" && options.method === "POST") return { state: JSON.parse(options.body).state };
+    throw new Error("Unexpected library-store API request: " + path);
+  };
+  const cloudLibraryCache = {
+    readCatalog: async () => [structuredClone(cachedBook)],
+    getCacheScope: async () => "a".repeat(64),
+    upsertCatalogBook: async (scope, book) => { cacheApi.upserted.push(structuredClone(book)); return true; }
+  };
+  const factory = new Function("api", "isLocalMacApp", "cloudLibraryCache", `
+    const bookCache = new Map();
+    const remember = book => { if (book && book.id) bookCache.set(String(book.id), book); return book; };
+    ${normalizeDescriptorSource}
+    ${resolverSource}
+    ${descriptorQuerySource}
+    ${getBookSource}
+    ${updateBookSource}
+    return { getBook, updateBook };
+  `);
+  return factory(api, () => false, cloudLibraryCache);
+}
+
+test("Reader getBook and progress upsert preserve cloudSource.files from the cached D1 catalog", async () => {
+  const files = [
+    { path: "/Books/漫畫/系列A/第01卷.cbz", name: "第01卷.cbz", format: "CBZ", size: 1024 },
+    { path: "/Books/漫畫/系列A/第02卷.cbz", name: "第02卷.cbz", format: "CBZ", size: 2048 }
+  ];
+  const cachedBook = {
+    id: "cloud:" + "b".repeat(64),
+    title: "系列 A 第 01 卷", author: "作者", format: "CBZ",
+    progress: { percent: 12, label: "閱讀中", index: 2 },
+    cloudSource: {
+      provider: "vps", library: "comics", rootPath: "/Books",
+      path: "/Books/漫畫/系列A/第01卷.cbz", folderPath: "/Books/漫畫",
+      folderTitle: "漫畫", profileId: "cached-profile", sourceId: "cached-source",
+      files, futureSourceMetadata: { keep: true }
+    }
+  };
+  const cacheApi = { upserted: [] };
+  const store = createLibraryStoreHarness({ cachedBook, cacheApi });
+  const descriptor = {
+    id: cachedBook.id,
+    cloudSource: {
+      provider: "vps", library: "comics", rootPath: "/Books",
+      path: "/Books/漫畫/系列A/第01卷.cbz",
+      profileId: "cached-profile", sourceId: "cached-source"
+    }
+  };
+  const loaded = await store.getBook(descriptor);
+  assert.deepEqual(loaded.cloudSource.files, files, "getBook must retain the full folder-volume manifest");
+  assert.deepEqual(loaded.cloudSource.futureSourceMetadata, { keep: true }, "other source metadata must survive reconstruction");
+  assert.equal(loaded.cloudSource.folderPath, "/Books/漫畫", "the verified folder context remains authoritative");
+  const updated = await store.updateBook(cachedBook.id, {
+    progress: { percent: 24, label: "閱讀中", index: 8 }, lastOpenedAt: 2000
+  });
+  assert.deepEqual(updated.cloudSource.files, files, "progress updates must not discard the volume manifest");
+  assert.equal(cacheApi.upserted.length, 1, "the updated book is written to the persistent catalog");
+  assert.deepEqual(cacheApi.upserted[0].cloudSource.files, files, "the actual catalog upsert must keep cloudSource.files");
+  assert.deepEqual(cacheApi.upserted[0].cloudSource.futureSourceMetadata, { keep: true });
+});

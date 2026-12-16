@@ -1,5 +1,5 @@
 import { matchesSearch } from "/assets/search-normalization.js?v=20261214-bilingual-search-r1";
-import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261214-folder-context-r1";
+import { listBooks, getBook, updateBook, getCoverObjectUrl, readCachedCatalog, removeCachedCloudBook } from "/assets/library-store.js?v=20261216-cloud-source-files-preserve-r1";
 
 const $ = id => document.getElementById(id);
 function loadCachedCover(image, hash) {
