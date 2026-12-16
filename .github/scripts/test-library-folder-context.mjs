@@ -125,12 +125,12 @@ test("Reader getBook and progress upsert preserve cloudSource.files from the cac
 
 const bookshelfUi = readFileSync(new URL("../../pages/assets/library.js", import.meta.url), "utf8");
 const folderVolumeTitleStart = bookshelfUi.indexOf("function folderVolumeTitle(volume)");
-const folderVolumeTitleEnd = bookshelfUi.indexOf("\\nfunction folderVolumeAuthor(", folderVolumeTitleStart);
+const folderVolumeTitleEnd = bookshelfUi.indexOf("\nfunction folderVolumeAuthor(", folderVolumeTitleStart);
 assert.ok(folderVolumeTitleStart >= 0 && folderVolumeTitleEnd > folderVolumeTitleStart,
   "folder volume title formatter is present");
 const folderVolumeTitleSource = bookshelfUi.slice(folderVolumeTitleStart, folderVolumeTitleEnd);
 const folderVolumeTitle = new Function("getBookShelf",
-  folderVolumeTitleSource + "\\nreturn folderVolumeTitle;"
+  folderVolumeTitleSource + "\nreturn folderVolumeTitle;"
 )(book => book?.format === "CBZ" || book?.shelf === "comics" ? "comics" : "books");
 test("PDF volume titles remove the .pdf extension inside folder cards", () => {
   assert.equal(folderVolumeTitle({
