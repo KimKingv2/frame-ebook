@@ -33,7 +33,7 @@ function makePdfFixture() {
 }
 const fixture = makePdfFixture();
 const fixtureBytes = new TextEncoder().encode(fixture);
-const xrefOffset = Number(fixture.split("startxref\\n")[1].split("\\n")[0]);
+const xrefOffset = Number(fixture.split("startxref\n")[1].split("\n")[0]);
 assert.ok(fixture.startsWith("%PDF-1.4"), "fixture contains a valid PDF header");
 assert.equal(new TextDecoder().decode(fixtureBytes.slice(xrefOffset, xrefOffset + 4)), "xref", "fixture xref offset resolves to the cross-reference table");
 assert.ok(fixture.includes("/Count 1"), "fixture declares one page");
