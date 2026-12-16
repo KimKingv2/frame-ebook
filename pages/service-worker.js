@@ -37,7 +37,7 @@ const CORE_ASSETS = [
   "/assets/reading-stats.css",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
   "/assets/library.js?v=20261216-cloud-source-files-preserve-r1",
-  "/assets/cloud-library.js?v=20261214-bilingual-search-r1",
+  "/assets/cloud-library.js?v=20261216-pdf-cover-r1",
   "/assets/search-normalization.js?v=20261214-bilingual-search-r1",
   "/assets/reading-stats.js?v=20261213-pdf-range-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",

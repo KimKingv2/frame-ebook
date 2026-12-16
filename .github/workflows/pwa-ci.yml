@@ -20,6 +20,7 @@ on:
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/epub-lab/index.html"
       - ".github/scripts/test-reader-range.mjs"
+      - ".github/scripts/test-pdf-cover-indexing.mjs"
       - ".github/scripts/test-reader-delivery-status.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
@@ -110,6 +111,7 @@ on:
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/epub-lab/index.html"
       - ".github/scripts/test-reader-range.mjs"
+      - ".github/scripts/test-pdf-cover-indexing.mjs"
       - ".github/scripts/test-reader-delivery-status.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
@@ -218,6 +220,8 @@ jobs:
           node .github/scripts/test-book-details-dialog.mjs
           node .github/scripts/test-bilingual-search.mjs
           node --input-type=module --check < pages/assets/pdf-reader.js
+          npm install --no-save --package-lock=false --ignore-scripts pdfjs-dist@6.5.438
+          node --test .github/scripts/test-pdf-cover-indexing.mjs
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/library.js
           node --input-type=module --check < pages/assets/search-normalization.js
@@ -489,7 +493,7 @@ jobs:
           assert.ok(bookshelfCss.includes("html { width:100%; max-width:100%; overflow-x:hidden; overscroll-behavior-x:none;") && bookshelfCss.includes("body {\n  position: relative; width:100%; max-width:100%;") && bookshelfCss.includes("overscroll-behavior-x:none;"), "Bookshelf document and body stay inside the WebView width");
           assert.ok(managerCss.includes("overflow-x:hidden;") && !managerCss.includes("overflow-x:auto;") && managerCss.includes("main-nav a { flex:1 1 0;"), "Mobile navigation fits in the bar instead of scrolling sideways");
           assert.ok(bookshelfCss.includes(".library-category-grid,\n  .folder-books-grid,\n  .recent-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px 8px; }") && bookshelfCss.includes(".library-category-shelf { padding:15px 10px 14px; }") && bookshelfCss.includes(".folder-books-grid .library-book-meta h3 { font-size:9px; line-height:1.4; }"), "Narrow phone bookshelf and folder details use three compact columns");
-          assert.ok(cloudPage.includes("cloud-library.css?v=20261213-live-folder-shelf-r1") && cloudPage.includes("cloud-library.js?v=20261214-bilingual-search-r1") && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1") && worker.includes("/assets/cloud-library.js?v=20261214-bilingual-search-r1"), "Direct manager HTML, CSS, JS and Service Worker precache versions match");
+          assert.ok(cloudPage.includes("cloud-library.css?v=20261213-live-folder-shelf-r1") && cloudPage.includes("cloud-library.js?v=20261216-pdf-cover-r1") && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1") && worker.includes("/assets/cloud-library.js?v=20261216-pdf-cover-r1"), "Direct manager HTML, CSS, JS and Service Worker precache versions match");
           assert.ok(cloudManagerCss.includes("#cloud-settings-dialog button {") && cloudManagerCss.includes("min-height:40px;") && cloudManagerCss.includes("border-radius:var(--manager-control-radius);") && cloudManagerCss.includes("#cloud-settings-dialog button.quiet-button") && cloudManagerCss.includes("#cloud-settings-dialog button.primary-link"), "Connection manager controls use one shared height, radius and button hierarchy");
           assert.ok(cloudManagerCss.includes("#cloud-settings-dialog input:not([type=\"checkbox\"])") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-path-bar button") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-manager-tab[aria-selected=\"true\"]") && cloudManagerCss.includes("#cloud-settings-dialog .cloud-danger-zone input"), "Connection manager fields, tabs, navigation and destructive confirmation have deliberate matching component styles");
           assert.ok(worker.includes('CACHE_VERSION = "20261216-font-persistent-cache-r1"') && worker.includes("/assets/cloud-library.css?v=20261213-live-folder-shelf-r1"), "Connection manager visual update is versioned in Service Worker precache");
