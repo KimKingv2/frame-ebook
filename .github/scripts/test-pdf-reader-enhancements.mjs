@@ -44,11 +44,12 @@ assert.ok(fixture.includes("/Root 1 0 R"), "fixture trailer points to its catalo
 // parser smoke test complements the static integration checks; browser canvas
 // and selectable TextLayer interaction still require device/browser E2E.
 const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-const parsedDocument = await pdfjs.getDocument({
+const loadingTask = pdfjs.getDocument({
   data: fixtureBytes,
   useSystemFonts: true,
   isEvalSupported: false
-}).promise;
+});
+const parsedDocument = await loadingTask.promise;
 try {
   assert.equal(parsedDocument.numPages, 1, "PDF.js parses the fixture page count");
   const parsedPage = await parsedDocument.getPage(1);
@@ -57,7 +58,7 @@ try {
     "PDF.js extracts searchable text from the fixture");
   parsedPage.cleanup();
 } finally {
-  await parsedDocument.destroy();
+  await loadingTask.destroy();
 }
 
 
