@@ -13,26 +13,26 @@ function makePdfFixture() {
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    "<< /Length " + new TextEncoder().encode(stream).length + " >>\\nstream\\n" + stream + "\\nendstream"
+    "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "\nendstream"
   ];
-  let body = "%PDF-1.4\\n";
+  let body = "%PDF-1.4\n";
   const offsets = [0];
   for (let i = 0; i < objects.length; i += 1) {
     offsets.push(new TextEncoder().encode(body).length);
-    body += (i + 1) + " 0 obj\\n" + objects[i] + "\\nendobj\\n";
+    body += (i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
   }
   const xrefOffset = new TextEncoder().encode(body).length;
-  body += "xref\\n0 " + (objects.length + 1) + "\\n";
-  body += "0000000000 65535 f \\n";
-  for (const offset of offsets.slice(1)) body += String(offset).padStart(10, "0") + " 00000 n \\n";
-  body += "trailer\\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\\n";
-  body += "startxref\\n" + xrefOffset + "\\n%%EOF";
+  body += "xref\n0 " + (objects.length + 1) + "\n";
+  body += "0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) body += String(offset).padStart(10, "0") + " 00000 n \n";
+  body += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\n";
+  body += "startxref\n" + xrefOffset + "\n%%EOF";
   return body;
 }
 
 const fixture = makePdfFixture();
 const fixtureBytes = new TextEncoder().encode(fixture);
-const xrefOffset = Number(fixture.split("startxref\\n")[1].split("\\n")[0]);
+const xrefOffset = Number(fixture.split("startxref\n")[1].split("\n")[0]);
 assert.equal(new TextDecoder().decode(fixtureBytes.slice(xrefOffset, xrefOffset + 4)), "xref",
   "generated fixture xref points to the cross-reference table");
 
@@ -85,4 +85,4 @@ assert.ok(cloudHtml.includes("cloud-library.js?v=20261216-pdf-cover-r1") &&
   "Cloud Manager and Service Worker load the same updated cover extractor");
 assert.ok(workflow.includes(".github/scripts/test-pdf-cover-indexing.mjs"),
   "PWA CI includes the PDF cover fixture test");
-process.stdout.write("PDF cover indexing tests passed, including the pinned PDF.js fixture parser.\\n");
+process.stdout.write("PDF cover indexing tests passed, including the pinned PDF.js fixture parser.\n");
