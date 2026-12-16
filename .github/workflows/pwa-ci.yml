@@ -20,6 +20,7 @@ on:
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/epub-lab/index.html"
       - ".github/scripts/test-reader-range.mjs"
+      - ".github/scripts/test-pdf-reader-enhancements.mjs"
       - ".github/scripts/test-reader-delivery-status.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
@@ -110,6 +111,7 @@ on:
       - "pages/assets/epub-lab-comics-20261112.js"
       - "pages/epub-lab/index.html"
       - ".github/scripts/test-reader-range.mjs"
+      - ".github/scripts/test-pdf-reader-enhancements.mjs"
       - ".github/scripts/test-reader-delivery-status.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
@@ -218,6 +220,7 @@ jobs:
           node .github/scripts/test-book-details-dialog.mjs
           node .github/scripts/test-bilingual-search.mjs
           node --input-type=module --check < pages/assets/pdf-reader.js
+          node --test .github/scripts/test-pdf-reader-enhancements.mjs
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/library.js
           node --input-type=module --check < pages/assets/search-normalization.js
