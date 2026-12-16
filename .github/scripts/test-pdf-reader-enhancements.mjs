@@ -15,20 +15,20 @@ function makePdfFixture() {
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    "<< /Length " + new TextEncoder().encode(stream).length + " >>\\nstream\\n" + stream + "\\nendstream"
+    "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "\nendstream"
   ];
-  let body = "%PDF-1.4\\n";
+  let body = "%PDF-1.4\n";
   const offsets = [0];
   for (let i = 0; i < objects.length; i += 1) {
     offsets.push(new TextEncoder().encode(body).length);
-    body += (i + 1) + " 0 obj\\n" + objects[i] + "\\nendobj\\n";
+    body += (i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
   }
   const xrefOffset = new TextEncoder().encode(body).length;
-  body += "xref\\n0 " + (objects.length + 1) + "\\n";
-  body += "0000000000 65535 f \\n";
-  for (const offset of offsets.slice(1)) body += String(offset).padStart(10, "0") + " 00000 n \\n";
-  body += "trailer\\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\\n";
-  body += "startxref\\n" + xrefOffset + "\\n%%EOF";
+  body += "xref\n0 " + (objects.length + 1) + "\n";
+  body += "0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) body += String(offset).padStart(10, "0") + " 00000 n \n";
+  body += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\n";
+  body += "startxref\n" + xrefOffset + "\n%%EOF";
   return body;
 }
 const fixture = makePdfFixture();
@@ -39,6 +39,27 @@ assert.equal(new TextDecoder().decode(fixtureBytes.slice(xrefOffset, xrefOffset 
 assert.ok(fixture.includes("/Count 1"), "fixture declares one page");
 assert.ok(fixture.includes("FRAME Reader searchable PDF fixture"), "fixture includes extractable text");
 assert.ok(fixture.includes("/Root 1 0 R"), "fixture trailer points to its catalog");
+
+// Exercise the actual pinned PDF.js parser against the generated fixture. This
+// parser smoke test complements the static integration checks; browser canvas
+// and selectable TextLayer interaction still require device/browser E2E.
+const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+const parsedDocument = await pdfjs.getDocument({
+  data: fixtureBytes,
+  useSystemFonts: true,
+  isEvalSupported: false
+}).promise;
+try {
+  assert.equal(parsedDocument.numPages, 1, "PDF.js parses the fixture page count");
+  const parsedPage = await parsedDocument.getPage(1);
+  const parsedText = await parsedPage.getTextContent();
+  assert.match(parsedText.items.map(item => item.str || "").join(" "), /FRAME Reader searchable PDF fixture/,
+    "PDF.js extracts searchable text from the fixture");
+  parsedPage.cleanup();
+} finally {
+  await parsedDocument.destroy();
+}
+
 
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
 assert.ok(pdfReader.includes("textContentSource: textContent"), "TextLayer uses the PDF.js 6.x textContentSource API");
@@ -58,4 +79,4 @@ assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {')
 assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-navigation-r1"), "Reader HTML loads the updated stylesheet");
 assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-navigation-r1"'), "Service Worker cache namespace is renewed");
 assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-navigation-r1"), "Service Worker precaches the updated PDF module");
-process.stdout.write("PDF reader enhancement regression checks passed.\\n");
+process.stdout.write("PDF reader enhancement regression checks passed.\n");
