@@ -71,6 +71,7 @@ assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:{broken"),null,"malformed 
 assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:"+JSON.stringify({p:0,r:[[0,0,1,1]]})),null,
   "anchors reject invalid page numbers");
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
+assert.ok(pdfReader.includes("replace(/\\s+/g"), "PDF selected-text quotes normalize whitespace");
 assert.ok(pdfReader.includes("textContentSource: textContent"), "TextLayer uses the PDF.js 6.x textContentSource API");
 assert.ok(pdfReader.includes("async function buildSearchResults("), "PDF full-text search scans text page by page");
 assert.ok(pdfReader.includes("pageNumber <= pdf.numPages"), "full-text search traverses the document");

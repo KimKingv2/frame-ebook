@@ -942,7 +942,7 @@
       return;
     }
     if (!selectedTextState || !selectedTextState.cfi) {
-      setText('reader-status', '沒有取得選取文字的位置。請重新選取 EPUB 正文後再試。');
+      setText('reader-status', '沒有取得選取文字的位置。請重新選取正文後再試。');
       return;
     }
     if (!currentBookId) {

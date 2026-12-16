@@ -709,7 +709,7 @@ export async function openPdfReader(options) {
     if(!textLayer||!viewport||!pageView||!textLayer.contains(range.startContainer)||!textLayer.contains(range.endContainer)){
       textSelectionChanged(null);return;
     }
-    const quote=String(selection.toString()||"").replace(/\\s+/g," ").trim();
+    const quote=String(selection.toString()||"").replace(/\s+/g," ").trim();
     if(!quote||quote.length>12000){textSelectionChanged(null);return;}
     const layerRect=textLayer.getBoundingClientRect(),pageNumber=Number(slot.dataset.pageNumber),rectangles=[];
     for(const clientRect of Array.from(range.getClientRects()).slice(0,48)){
