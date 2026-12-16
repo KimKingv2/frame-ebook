@@ -58,7 +58,6 @@ export async function openPdfReader(options) {
   let destroyed = false;
   let pdf = null;
   let renderTask = null;
-  let activeTextLayer = null;
   let searchQuery = "";
   let searchResults = [];
   let searchCursor = -1;
@@ -533,7 +532,8 @@ export async function openPdfReader(options) {
         return;
       }
       slot._framePdfPage = page;
-      const scale = getRenderScale(page);
+      const rowColumns = Math.max(1, slot.parentElement.querySelectorAll(".frame-pdf-page-slot").length);
+      const scale = getRenderScale(page, rowColumns);
       const viewport = page.getViewport({ scale, rotation: getPageRotation(page) });
       const pixelRatio = Math.min(1.75, Math.max(1, Number(window.devicePixelRatio) || 1));
       const pixelWidth = Math.max(1, Math.floor(viewport.width * pixelRatio));
@@ -761,7 +761,7 @@ export async function openPdfReader(options) {
       return;
     }
     const estimateViewport = estimatePage.getViewport({
-      scale: getRenderScale(estimatePage),
+      scale: getRenderScale(estimatePage, getPdfSpreadPages(currentPage, pdf.numPages, columns).length),
       rotation: getPageRotation(estimatePage)
     });
     estimatedRowHeight = Math.max(180, estimateViewport.height + rowGap);
@@ -773,7 +773,7 @@ export async function openPdfReader(options) {
     if (flowMode === "scrolled") {
       const targetRow = Math.floor((currentPage - 1) / columns);
       pageWrap.scrollTop = rowOffsets[targetRow] || 0;
-      await updateContinuousWindow();
+      await waitForContinuousUpdate();
     } else {
       pageWrap.scrollTop = 0;
       await renderPaginatedRow(Math.floor((currentPage - 1) / columns), generation);
