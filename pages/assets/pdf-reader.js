@@ -26,6 +26,42 @@ export function parsePdfAnnotationAnchor(value){
     return valid?{pageNumber,rectangles}:null;
   }catch(_){return null;}
 }
+export function mapPdfRectangleToViewport(viewport, rectangle){
+  const rect=Array.isArray(rectangle)?rectangle.slice(0,4).map(Number):[];
+  if(!viewport||rect.length!==4||!rect.every(Number.isFinite))return null;
+
+  // Newer PDF.js builds may expose the rectangle helper; older PageViewport
+  // builds expose only point conversion. Both paths must keep rotation support.
+  if(typeof viewport.convertToViewportRectangle==="function"){
+    try{
+      const mapped=Array.from(viewport.convertToViewportRectangle(rect)).slice(0,4).map(Number);
+      if(mapped.length===4&&mapped.every(Number.isFinite))return mapped;
+    }catch(_){}
+  }
+
+  let convertPoint=null;
+  if(typeof viewport.convertToViewportPoint==="function"){
+    convertPoint=(x,y)=>viewport.convertToViewportPoint(x,y);
+  }else{
+    const matrix=Array.isArray(viewport.transform)||ArrayBuffer.isView(viewport.transform)
+      ? Array.from(viewport.transform).map(Number):[];
+    if(matrix.length>=6&&matrix.slice(0,6).every(Number.isFinite)){
+      convertPoint=(x,y)=>[
+        matrix[0]*x+matrix[2]*y+matrix[4],
+        matrix[1]*x+matrix[3]*y+matrix[5]
+      ];
+    }
+  }
+  if(!convertPoint)throw new TypeError("PDF.js viewport does not expose a supported PDF-to-viewport transform.");
+
+  const points=[
+    convertPoint(rect[0],rect[1]),convertPoint(rect[2],rect[1]),
+    convertPoint(rect[0],rect[3]),convertPoint(rect[2],rect[3])
+  ].map(point=>Array.from(point||[]).slice(0,2).map(Number));
+  if(points.some(point=>point.length!==2||!point.every(Number.isFinite)))return null;
+  const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
+  return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+}
 
 export function getPdfSpreadPages(pageNumber, pageCount, columns = 1) {
   const total = Math.max(0, Math.trunc(Number(pageCount) || 0));
@@ -579,7 +615,7 @@ export async function openPdfReader(options) {
       for(const rect of anchor.rectangles){
         const pdfRect=[bounds[0]+rect[0]/10000*pageWidth,bounds[1]+rect[1]/10000*pageHeight,
           bounds[0]+rect[2]/10000*pageWidth,bounds[1]+rect[3]/10000*pageHeight];
-        const mapped=viewport.convertToViewportRectangle(pdfRect);
+        const mapped=mapPdfRectangleToViewport(viewport,pdfRect);
         if(!Array.isArray(mapped)||mapped.length<4||!mapped.every(Number.isFinite))continue;
         const box=document.createElement("span");
         box.className="frame-pdf-annotation-rect"+(annotation.type==="note"?" is-note":"")+

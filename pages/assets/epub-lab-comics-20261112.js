@@ -1941,7 +1941,7 @@
     updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-render-fidelity-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-annotation-viewport-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
