@@ -21,6 +21,7 @@ on:
       - "pages/epub-lab/index.html"
       - ".github/scripts/test-reader-range.mjs"
       - ".github/scripts/test-pdf-cover-indexing.mjs"
+      - ".github/scripts/test-pdfjs-asset-proxy.mjs"
       - ".github/scripts/test-reader-delivery-status.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
@@ -112,6 +113,7 @@ on:
       - "pages/epub-lab/index.html"
       - ".github/scripts/test-reader-range.mjs"
       - ".github/scripts/test-pdf-cover-indexing.mjs"
+      - ".github/scripts/test-pdfjs-asset-proxy.mjs"
       - ".github/scripts/test-reader-delivery-status.mjs"
       - ".github/scripts/test-comic-direction.mjs"
       - ".github/scripts/test-reader-progress-restore.mjs"
@@ -201,6 +203,7 @@ jobs:
           node --input-type=module --check < functions/api/cloud/file.js
           node --input-type=module --check < functions/_lib/reader-data.js
           node --input-type=module --check < 'functions/vendor/pdfjs/[[path]].js'
+          node --test .github/scripts/test-pdfjs-asset-proxy.mjs
           node --input-type=module --check < functions/api/reading/bookshelf.js
           node --input-type=module --check < functions/api/reading/delete-book.js
           node --test functions/tests/reading-delete-book.test.js
