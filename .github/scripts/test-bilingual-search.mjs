@@ -28,7 +28,7 @@ const cloudPage = fs.readFileSync(new URL("../../pages/cloud/index.html", import
 const worker = fs.readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
 assert.ok(library.includes("return matchesSearch(query, book.title"));
 assert.ok(cloudLibrary.includes("matchesSearch(query, item.name)"));
-assert.ok(home.includes("library.js?v=20261214-bilingual-search-r1"));
+assert.ok(home.includes("library.js?v=20261216-cloud-source-files-preserve-r1"));
 assert.ok(cloudPage.includes("cloud-library.js?v=20261214-bilingual-search-r1"));
 assert.ok(worker.includes('CACHE_VERSION = "20261216-font-persistent-cache-r1"') &&
   worker.includes("/assets/search-normalization.js?v=20261214-bilingual-search-r1"));

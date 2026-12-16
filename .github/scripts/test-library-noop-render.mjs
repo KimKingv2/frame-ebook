@@ -150,7 +150,7 @@ test("folder volume cards keep cover navigation but omit the redundant continue-
 test("folder-volume action change is delivered through the versioned homepage script and Service Worker", () => {
   const libraryHtml = readFileSync(new URL("../../pages/index.html", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
-  assert.ok(libraryHtml.includes("library.js?v=20261214-bilingual-search-r1"), "homepage loads the updated library module");
-  assert.ok(worker.includes("/assets/library.js?v=20261214-bilingual-search-r1"), "Service Worker precaches the updated library module");
+  assert.ok(libraryHtml.includes("library.js?v=20261216-cloud-source-files-preserve-r1"), "homepage loads the updated library module");
+  assert.ok(worker.includes("/assets/library.js?v=20261216-cloud-source-files-preserve-r1"), "Service Worker precaches the updated library module");
   assert.match(worker, /CACHE_VERSION = "20261216-font-persistent-cache-r1"/);
 });
