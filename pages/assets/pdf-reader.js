@@ -84,6 +84,8 @@ export async function openPdfReader(options) {
   });
   let currentPage = 1;
   let zoom = 0;
+  let fitMode = ["width", "page", "height"].includes(String(config.initialFit)) ? String(config.initialFit) : "width";
+  let rotation = [0, 90, 180, 270].includes(Number(config.initialRotation)) ? Number(config.initialRotation) : 0;
   let resizeObserver = null;
   let lastRenderedPage = null;
 
@@ -112,9 +114,29 @@ export async function openPdfReader(options) {
   zoomIn.textContent = "+";
   zoomIn.setAttribute("aria-label", "放大 PDF");
 
-  const fitButton = document.createElement("button");
-  fitButton.type = "button";
-  fitButton.textContent = "適合寬度";
+  const fitModeSelect = document.createElement("select");
+  fitModeSelect.className = "frame-pdf-fit-select";
+  fitModeSelect.setAttribute("aria-label", "PDF 頁面適合方式");
+  [
+    ["width", "適合寬度"],
+    ["page", "整頁顯示"],
+    ["height", "適合高度"],
+    ["manual", "手動縮放"]
+  ].forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    fitModeSelect.appendChild(option);
+  });
+  fitModeSelect.value = fitMode;
+
+  const rotationButton = document.createElement("button");
+  rotationButton.type = "button";
+  rotationButton.textContent = "旋轉 90°";
+  rotationButton.setAttribute("aria-label", "將 PDF 順時針旋轉 90 度");
+  const rotationLabel = document.createElement("span");
+  rotationLabel.className = "frame-pdf-rotation-label";
+  rotationLabel.setAttribute("aria-live", "polite");
 
   const pageJumpLabel = document.createElement("label");
   pageJumpLabel.className = "frame-pdf-page-jump";
@@ -153,7 +175,7 @@ export async function openPdfReader(options) {
   searchLabel.setAttribute("role", "status");
   searchLabel.textContent = "輸入文字後按 Enter 搜尋";
   searchGroup.append(searchInput, searchPrevious, searchNext, searchLabel);
-  toolbar.append(zoomOut, zoomLabel, zoomIn, fitButton, pageJumpLabel, searchGroup);
+  toolbar.append(zoomOut, zoomLabel, zoomIn, fitModeSelect, rotationButton, rotationLabel, pageJumpLabel, searchGroup);
 
   const pageWrap = document.createElement("div");
   pageWrap.className = "frame-pdf-page-wrap";
@@ -260,17 +282,45 @@ export async function openPdfReader(options) {
       " 處 · " + (searchCursor + 1) + " / " + searchResults.length;
   }
 
+  const fitModeLabels = {
+    width: "適合寬度",
+    page: "整頁顯示",
+    height: "適合高度"
+  };
+
   function updateZoomLabel() {
-    zoomLabel.textContent = zoom === 0 ? "適合寬度" : Math.round(zoom * 100) + "%";
+    zoomLabel.textContent = zoom === 0
+      ? fitModeLabels[fitMode]
+      : "手動 " + Math.round(zoom * 100) + "%";
+    fitModeSelect.value = zoom === 0 ? fitMode : "manual";
+    rotationLabel.textContent = rotation + "°";
     zoomOut.disabled = zoom !== 0 && zoom <= 0.6;
     zoomIn.disabled = zoom !== 0 && zoom >= 2.4;
   }
 
+  function getPageRotation(page) {
+    return ((Number(page.rotate) || 0) + rotation) % 360;
+  }
+
   function getRenderScale(page) {
-    const base = page.getViewport({ scale: 1 });
-    const availableWidth = Math.max(240, pageWrap.clientWidth - 32);
-    if (zoom === 0) return Math.min(2.5, availableWidth / base.width);
-    return zoom;
+    const base = page.getViewport({ scale: 1, rotation: getPageRotation(page) });
+    const availableWidth = Math.max(1, pageWrap.clientWidth - 32);
+    const availableHeight = Math.max(1, pageWrap.clientHeight - 32);
+    if (zoom !== 0) return zoom;
+    const widthScale = availableWidth / base.width;
+    const heightScale = availableHeight / base.height;
+    const scale = fitMode === "height" ? heightScale
+      : fitMode === "page" ? Math.min(widthScale, heightScale)
+      : widthScale;
+    return Math.min(2.5, Math.max(0.1, scale));
+  }
+
+  function notifySettingsChanged() {
+    if (typeof config.onSettingsChange !== "function") return;
+    config.onSettingsChange({
+      pdfFit: fitMode,
+      pdfRotation: String(rotation)
+    });
   }
 
   async function renderCurrentPage() {
@@ -288,7 +338,7 @@ export async function openPdfReader(options) {
     if (destroyed || !pdf || pageNumber !== currentPage) return;
 
     const scale = getRenderScale(page);
-    const viewport = page.getViewport({ scale });
+    const viewport = page.getViewport({ scale, rotation: getPageRotation(page) });
     const pixelRatio = Math.min(1.75, Math.max(1, Number(window.devicePixelRatio) || 1));
     const pixelWidth = Math.max(1, Math.floor(viewport.width * pixelRatio));
     const pixelHeight = Math.max(1, Math.floor(viewport.height * pixelRatio));
@@ -383,10 +433,23 @@ export async function openPdfReader(options) {
     updateZoomLabel();
     void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
   });
-  fitButton.addEventListener("click", () => {
+  fitModeSelect.addEventListener("change", () => {
+    const next = String(fitModeSelect.value || "");
+    if (!["width", "page", "height"].includes(next)) {
+      updateZoomLabel();
+      return;
+    }
+    fitMode = next;
     zoom = 0;
     updateZoomLabel();
+    notifySettingsChanged();
     void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
+  });
+  rotationButton.addEventListener("click", () => {
+    rotation = (rotation + 90) % 360;
+    updateZoomLabel();
+    notifySettingsChanged();
+    void renderCurrentPage().catch(error => status("PDF 旋轉失敗：" + error.message));
   });
   const submitPageJump = () => {
     const target = Number(pageInput.value);

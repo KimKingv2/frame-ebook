@@ -43,7 +43,7 @@ assert.ok(css.includes(".book-details-dialog {") &&
   css.includes(".book-details-dialog .dialog-actions {") &&
   css.includes("@media(max-width:600px)"), "dialog has a responsive violet information design");
 assert.ok(html.includes("site.css?v=20261216-book-details-footer-r1") &&
-  worker.includes('CACHE_VERSION = "20261216-pdf-navigation-r1"') &&
+  worker.includes('CACHE_VERSION = "20261216-pdf-controls-r1"') &&
   worker.includes("/assets/site.css?v=20261216-book-details-footer-r1"), "homepage and Service Worker cache versions match");
 
 console.log("FRAME Reader book-details dialog tests passed.");
