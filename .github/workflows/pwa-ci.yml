@@ -220,6 +220,7 @@ jobs:
           node .github/scripts/test-book-details-dialog.mjs
           node .github/scripts/test-bilingual-search.mjs
           node --input-type=module --check < pages/assets/pdf-reader.js
+          npm install --no-save --package-lock=false --ignore-scripts pdfjs-dist@6.5.438
           node --test .github/scripts/test-pdf-reader-enhancements.mjs
           node --input-type=module --check < pages/assets/cloud-library.js
           node --input-type=module --check < pages/assets/library.js
