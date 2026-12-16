@@ -38,7 +38,7 @@ assert.ok(!saveSource.includes("await local.logoutLocalOpenList()"), "Switching 
 
 assert.ok(manager.includes('local-openlist-logout-r2'), "The manager uses the current Local OpenList asset version");
 assert.ok(worker.includes('CACHE_VERSION = "20261216-font-persistent-cache-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes('/assets/cloud-library.js?v=20261214-bilingual-search-r1'), "Service Worker precaches the current manager script");
+assert.ok(worker.includes('/assets/cloud-library.js?v=20261216-pdf-cover-r1'), "Service Worker precaches the current manager script");
 assert.ok(worker.includes('/assets/local-openlist.js?v=20261215-range-recovery-r1'), "Service Worker precaches the current local credential module");
 assert.ok(worker.includes('/assets/local-openlist-range.js?v=20261215-range-recovery-r1'), "Service Worker precaches the Local OpenList Range recovery helper");
 
