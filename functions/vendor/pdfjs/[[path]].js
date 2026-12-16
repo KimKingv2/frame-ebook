@@ -5,18 +5,29 @@ const EXACT_FILES = new Set([
   "legacy/build/pdf.mjs",
   "legacy/build/pdf.worker.mjs"
 ]);
+const IMAGE_DECODER_FILES = new Set([
+  "wasm/openjpeg.wasm",
+  "wasm/openjpeg_nowasm_fallback.js",
+  "wasm/jbig2.wasm",
+  "wasm/jbig2_nowasm_fallback.js",
+  "wasm/qcms_bg.wasm"
+]);
+const ICC_FILES = new Set([
+  "iccs/CGATS001Compat-v2-micro.icc"
+]);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 function allowedPath(path) {
-  if (EXACT_FILES.has(path)) return true;
+  if (EXACT_FILES.has(path) || IMAGE_DECODER_FILES.has(path) || ICC_FILES.has(path)) return true;
   if (/^cmaps\/[A-Za-z0-9._-]+\.bcmap$/.test(path)) return true;
   if (/^standard_fonts\/[A-Za-z0-9._-]+\.(?:pfb|ttf|otf|cff)$/.test(path)) return true;
   return false;
 }
 
 function contentType(path) {
-  if (path.endsWith(".mjs")) return "text/javascript; charset=utf-8";
-  if (path.endsWith(".bcmap") || path.endsWith(".pfb") || path.endsWith(".cff")) return "application/octet-stream";
+  if (path.endsWith(".mjs") || path.endsWith(".js")) return "text/javascript; charset=utf-8";
+  if (path.endsWith(".wasm")) return "application/wasm";
+  if (path.endsWith(".bcmap") || path.endsWith(".pfb") || path.endsWith(".cff") || path.endsWith(".icc")) return "application/octet-stream";
   if (path.endsWith(".ttf")) return "font/ttf";
   if (path.endsWith(".otf")) return "font/otf";
   return "application/octet-stream";

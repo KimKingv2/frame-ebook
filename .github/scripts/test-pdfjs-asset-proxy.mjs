@@ -130,3 +130,51 @@ test("rejects unknown asset paths before contacting the CDN", async () => {
   });
   assert.equal(calls, 0);
 });
+
+
+test("serves the pinned PDF.js image decoders, no-WASM fallbacks, and ICC profile", async () => {
+  const assets = [
+    ["wasm/openjpeg.wasm", "application/wasm"],
+    ["wasm/openjpeg_nowasm_fallback.js", "text/javascript; charset=utf-8"],
+    ["wasm/jbig2.wasm", "application/wasm"],
+    ["wasm/jbig2_nowasm_fallback.js", "text/javascript; charset=utf-8"],
+    ["wasm/qcms_bg.wasm", "application/wasm"],
+    ["iccs/CGATS001Compat-v2-micro.icc", "application/octet-stream"]
+  ];
+  const calls = [];
+  await withMockFetch(async (url, options) => {
+    calls.push({url: String(url), options});
+    return new Response(new Uint8Array([1, 2, 3]), {status: 200});
+  }, async () => {
+    for (const [asset, expectedType] of assets) {
+      const response = await onRequestGet({
+        request: new Request(origin + "/vendor/pdfjs/6.5.438/" + asset)
+      });
+      assert.equal(response.status, 200, asset + " is available through the pinned proxy");
+      assert.equal(response.headers.get("Content-Type"), expectedType, asset + " has the correct MIME type");
+    }
+  });
+  assert.equal(calls.length, assets.length);
+  assert.ok(calls.every(call => call.url.startsWith("https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/")),
+    "every decoder/profile request remains pinned to the exact PDF.js release");
+});
+
+test("does not expose unrelated WASM or ICC files", async () => {
+  let calls = 0;
+  await withMockFetch(async () => {
+    calls += 1;
+    return new Response("unexpected");
+  }, async () => {
+    for (const asset of [
+      "wasm/quickjs-eval.wasm",
+      "wasm/unlisted.wasm",
+      "iccs/other-profile.icc"
+    ]) {
+      const response = await onRequestGet({
+        request: new Request(origin + "/vendor/pdfjs/6.5.438/" + asset)
+      });
+      assert.equal(response.status, 404, asset + " stays outside the allowlist");
+    }
+  });
+  assert.equal(calls, 0);
+});
