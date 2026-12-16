@@ -98,7 +98,7 @@ assert.ok(pdfReader.includes('flowMode = config.initialFlow === "scrolled"') &&
   pdfReader.includes("releasePageSlot") &&
   pdfReader.includes("canvas.width = 0"),
   "PDF continuous mode virtualizes a bounded window and releases off-screen Canvas/TextLayer resources");
-assert.ok(pdfReader.includes("getPdfSpreadPages(next, pdf.numPages, columns)") &&
+assert.ok(pdfReader.includes("pageWrap.scrollTop = 0") && pdfReader.includes("getPdfSpreadPages(next, pdf.numPages, columns)") &&
   pdfReader.includes("reportCurrentPage(activeRow * columns + 1)") &&
   pdfReader.includes("canPrevious: spreadFirst > 1") &&
   pdfReader.includes("canNext: spreadLast < pdf.numPages"),

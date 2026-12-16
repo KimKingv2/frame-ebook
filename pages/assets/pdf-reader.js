@@ -646,6 +646,7 @@ export async function openPdfReader(options) {
   }
 
   async function renderPaginatedRow(rowIndex, generation = layoutGeneration) {
+    pageWrap.scrollTop = 0;
     clearWindowRows();
     topSpacer.style.height = "0px";
     bottomSpacer.style.height = "0px";
