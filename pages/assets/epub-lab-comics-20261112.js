@@ -46,6 +46,8 @@
     comicPageLayout: '2',
     comicReadingDirection: 'auto',
     comicImageFit: 'fit-page',
+    pdfFit: 'width',
+    pdfRotation: '0',
     backdrop: 'slate',
     theme: 'sepia'
   };
@@ -1449,7 +1451,7 @@
       fontScale: '1', lineHeight: '1.65', verticalMargin: '16', horizontalMargin: '7',
       fontFamily: 'original', fontWeight: 'original', paragraphSpacing: 'original', textAlign: 'original',
       readingMode: 'paginated', pageLayout: '2', comicReadingMode: 'paginated',
-      comicPageLayout: '2', comicReadingDirection: 'auto', comicImageFit: 'fit-page', backdrop: 'slate', theme: 'sepia'
+      comicPageLayout: '2', comicReadingDirection: 'auto', comicImageFit: 'fit-page', pdfFit: 'width', pdfRotation: '0', backdrop: 'slate', theme: 'sepia'
     });
     var value = savedValue && typeof savedValue === 'object' ? savedValue : {};
     if (value && typeof value === 'object') {
@@ -1467,6 +1469,8 @@
       if (['1', '2'].indexOf(String(value.comicPageLayout)) !== -1) appearance.comicPageLayout = String(value.comicPageLayout);
       if (['auto', 'ltr', 'rtl'].indexOf(String(value.comicReadingDirection)) !== -1) appearance.comicReadingDirection = String(value.comicReadingDirection);
       if (['fit-page', 'fit-width'].indexOf(String(value.comicImageFit)) !== -1) appearance.comicImageFit = String(value.comicImageFit);
+      if (['width', 'page', 'height'].indexOf(String(value.pdfFit)) !== -1) appearance.pdfFit = String(value.pdfFit);
+      if (['0', '90', '180', '270'].indexOf(String(value.pdfRotation)) !== -1) appearance.pdfRotation = String(value.pdfRotation);
       if (['wood', 'linen', 'slate'].indexOf(String(value.backdrop)) !== -1) appearance.backdrop = String(value.backdrop);
       if (!value.verticalMargin && !value.horizontalMargin && ['8', '16', '24'].indexOf(String(value.margin)) !== -1) {
         appearance.verticalMargin = String(value.margin);
@@ -1845,12 +1849,23 @@
     updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-navigation-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-controls-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
       file: source,
       initialPage: initialPage,
+      initialFit: appearance.pdfFit,
+      initialRotation: appearance.pdfRotation,
+      onSettingsChange: function (settings) {
+        if (settings && ["width", "page", "height"].indexOf(String(settings.pdfFit)) !== -1) {
+          appearance.pdfFit = String(settings.pdfFit);
+        }
+        if (settings && ["0", "90", "180", "270"].indexOf(String(settings.pdfRotation)) !== -1) {
+          appearance.pdfRotation = String(settings.pdfRotation);
+        }
+        saveAppearance();
+      },
       onStatus: function (message) {
         setText('reader-status', message);
         setText('engine-status', 'PDF.js · 按頁 Range 載入');

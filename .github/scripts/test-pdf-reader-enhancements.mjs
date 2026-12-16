@@ -71,13 +71,31 @@ assert.ok(pdfReader.includes("async function collectOutline(") && pdfReader.incl
 assert.ok(pdfReader.includes('pageInput.type = "number"'), "PDF supports direct page-number entry");
 assert.ok(pdfReader.includes('searchInput.type = "search"'), "PDF exposes full-document search");
 assert.ok(pdfReader.includes("disableAutoFetch: true"), "PDF loading remains range-driven and on-demand");
+assert.ok(pdfReader.includes('fitMode = ["width", "page", "height"]') &&
+  pdfReader.includes("getPageRotation(page)") &&
+  pdfReader.includes("pageWrap.clientHeight"),
+  "PDF supports width, page and height fit modes using rotated viewport dimensions");
+assert.ok(pdfReader.includes("rotationButton.addEventListener") &&
+  pdfReader.includes("rotation = (rotation + 90) % 360") &&
+  pdfReader.includes("onSettingsChange"),
+  "PDF rotation advances in 90-degree steps and exposes per-book setting updates");
+assert.ok(reader.includes("initialFit: appearance.pdfFit") &&
+  reader.includes("initialRotation: appearance.pdfRotation") &&
+  reader.includes("appearance.pdfFit = String(settings.pdfFit)") &&
+  reader.includes("appearance.pdfRotation = String(settings.pdfRotation)"),
+  "PDF fit and rotation restore from and persist to per-book Reader appearance");
+const stateApi = fs.readFileSync("functions/api/reading/state.js", "utf8");
+assert.ok(stateApi.includes('"pdfFit"') && stateApi.includes('"pdfRotation"') &&
+  stateApi.includes('["width", "page", "height"]') &&
+  stateApi.includes('["0", "90", "180", "270"]'),
+  "D1 Reader state accepts only supported PDF fit and rotation values");
 
 assert.ok(reader.includes("frame-pdf:") && reader.includes("libraryStore.listAnnotations(pdfAnnotationBookId)"), "PDF bookmarks use and restore through D1 annotations");
 assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("pdfReader.goTo(bookmarkTarget(bookmark))"), "PDF outline and bookmarks navigate within the Reader");
 assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
 assert.ok(readerCss.includes("frame-pdf-text-layer"), "PDF text layer has selectable overlay styles");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-navigation-r1"), "Reader HTML loads the updated stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-navigation-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-navigation-r1"), "Service Worker precaches the updated PDF module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-controls-r1"), "Reader HTML loads the updated stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-controls-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-controls-r1"), "Service Worker precaches the updated PDF module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");

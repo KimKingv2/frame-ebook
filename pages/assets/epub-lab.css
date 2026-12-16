@@ -4183,6 +4183,23 @@ html.flutter-reader-embed body.reader-immersive-open .reading-workspace {
   font-size: 12px;
   text-align: center;
 }
+.frame-pdf-fit-select {
+  min-height: 30px;
+  max-width: 112px;
+  padding: 3px 7px;
+  border: 1px solid rgba(196,177,225,.26);
+  border-radius: 7px;
+  color: #f3edf9;
+  background: #17141f;
+  font: inherit;
+  font-size: 10px;
+}
+.frame-pdf-rotation-label {
+  min-width: 30px;
+  color: #b8acc9;
+  font-size: 10px;
+  text-align: center;
+}
 .frame-pdf-page-wrap {
   display: flex;
   flex: 1 1 auto;
