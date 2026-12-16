@@ -950,6 +950,7 @@
       return;
     }
     annotationBusy = true;
+    setText('reader-status', asUnderline ? '正在新增下劃線並保存至雲端 D1……' : '正在新增高亮並保存至雲端 D1……');
     var toolbar = annotationToolbar();
     if (toolbar) toolbar.querySelectorAll('button').forEach(function (button) { button.disabled = true; });
     try {
@@ -1012,16 +1013,53 @@
     var footnoteClose = el('reader-footnote-close');
     if (bookmarkButton) bookmarkButton.addEventListener('click', toggleCurrentBookmark);
     if (footnoteClose) footnoteClose.addEventListener('click', closeFootnotePopover);
-    // Do not cancel pointerdown here: cancelling it suppresses compatibility
-    // mouse events and can prevent the buttons' click handlers from firing.
-    // Selection CFI/quote are already captured before the toolbar is shown.
-    toolbar.addEventListener('pointerdown', function (event) { event.stopPropagation(); });
-    toolbar.querySelectorAll('[data-highlight-color]').forEach(function (button) {
-      button.addEventListener('click', function () { addHighlight(button.getAttribute('data-highlight-color')); });
-    });
-    el('selection-add-underline').addEventListener('click', function () { addHighlight('underline', true); });
-    el('selection-add-note').addEventListener('click', function () { openNoteComposer(null); });
-    el('selection-dismiss').addEventListener('click', function () { hideSelectionToolbar(true); });
+    // PDF.js selection can be lost by the browser's compatibility mouse/click
+    // sequence after a pointer interaction. Dispatch toolbar actions on the
+    // matching pointerup instead, while retaining click activation for keyboard
+    // and assistive-technology users.
+    var pointerButton = null;
+    var pointerHandled = new WeakSet();
+    function activateSelectionButton(button) {
+      if (!button || button.disabled) return;
+      var color = button.getAttribute('data-highlight-color');
+      if (color) {
+        addHighlight(color);
+      } else if (button.id === 'selection-add-underline') {
+        addHighlight('underline', true);
+      } else if (button.id === 'selection-add-note') {
+        openNoteComposer(null);
+      } else if (button.id === 'selection-dismiss') {
+        hideSelectionToolbar(true);
+      }
+    }
+    // Match pointerdown and pointerup to the same button so drag-outs never activate an action.
+    toolbar.addEventListener('pointerdown', function (event) {
+      event.stopPropagation();
+      var button = event.target && event.target.closest ? event.target.closest('button') : null;
+      pointerButton = button && toolbar.contains(button) ? button : null;
+    }, true);
+    toolbar.addEventListener('pointerup', function (event) {
+      event.stopPropagation();
+      var button = event.target && event.target.closest ? event.target.closest('button') : null;
+      var pressed = pointerButton;
+      pointerButton = null;
+      if (!button || button !== pressed || button.disabled) return;
+      event.preventDefault();
+      pointerHandled.add(button);
+      window.setTimeout(function () { pointerHandled.delete(button); }, 0);
+      activateSelectionButton(button);
+    }, true);
+    toolbar.addEventListener('pointercancel', function () { pointerButton = null; }, true);
+    toolbar.addEventListener('click', function (event) {
+      var button = event.target && event.target.closest ? event.target.closest('button') : null;
+      if (!button || !toolbar.contains(button)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      // Pointer activation was already handled on pointerup. detail === 0 is
+      // reserved for keyboard and assistive-technology click activation.
+      if (event.detail !== 0 || pointerHandled.has(button)) return;
+      activateSelectionButton(button);
+    }, true);
     el('annotation-note-cancel').addEventListener('click', closeNoteComposer);
     el('annotation-note-save').addEventListener('click', saveNoteFromComposer);
     el('annotation-note-delete').addEventListener('click', function () {
