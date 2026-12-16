@@ -3,7 +3,7 @@
 
 @font-face {
   font-family: "NotoSansTC";
-  src: url("/assets/fonts/NotoSansTC-VF.ttf") format("truetype");
+  src: url("/assets/fonts/NotoSansTC-VF.ttf?v=20261216-font-persistent-cache-r1") format("truetype");
   font-style: normal;
   font-weight: 100 900;
   font-display: block;

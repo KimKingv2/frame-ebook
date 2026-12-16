@@ -206,6 +206,10 @@ const serviceWorkerSource = readFileSync(
   new URL("../../pages/service-worker.js", import.meta.url),
   "utf8"
 );
+const headersSource = readFileSync(
+  new URL("../../pages/_headers", import.meta.url),
+  "utf8"
+);
 
 test("waits for EPUB document fonts before the chapter's first visible layout", () => {
   const loadStart = paginatorSource.indexOf("async load(src, afterLoad, beforeRender)");
@@ -219,10 +223,27 @@ test("waits for EPUB document fonts before the chapter's first visible layout", 
 });
 
 test("preloads the bundled Reader font and avoids a visible swap", () => {
-  const preloadAt = readerHtmlSource.indexOf('rel="preload" href="/assets/fonts/NotoSansTC-VF.ttf"');
-  const typographyAt = readerHtmlSource.indexOf("flutter-reader-parity.css?v=20261216-font-first-render-r1");
+  const preloadAt = readerHtmlSource.indexOf('rel="preload" href="/assets/fonts/NotoSansTC-VF.ttf?v=20261216-font-persistent-cache-r1"');
+  const typographyAt = readerHtmlSource.indexOf("flutter-reader-parity.css?v=20261216-font-persistent-cache-r1");
   assert.ok(preloadAt >= 0 && typographyAt > preloadAt, "the bundled font is preloaded before its stylesheet is applied");
   assert.ok(readerTypographyCss.includes("font-display: block;") && !readerTypographyCss.includes("font-display: swap;"), "the Reader chrome does not immediately paint a fallback face and swap later");
-  assert.ok(readerHtmlSource.includes("epub-lab-comics-20261112.js?v=20261216-font-first-render-r1"), "the Reader entry module is cache-busted");
-  assert.ok(serviceWorkerSource.includes('CACHE_VERSION = "20261216-font-first-render-r1"') && serviceWorkerSource.includes("/vendor/foliate-js/paginator.js?v=20261216-font-first-render-r1"), "the Service Worker refreshes the updated typography renderer");
+  assert.ok(readerHtmlSource.includes("epub-lab-comics-20261112.js?v=20261216-font-persistent-cache-r1"), "the Reader entry module is cache-busted");
+  assert.ok(serviceWorkerSource.includes('CACHE_VERSION = "20261216-font-persistent-cache-r1"') && serviceWorkerSource.includes("/vendor/foliate-js/paginator.js?v=20261216-font-persistent-cache-r1"), "the Service Worker refreshes the updated typography renderer");
+});
+
+
+test("keeps the bundled Reader font in a stable local cache across Service Worker upgrades", () => {
+  assert.ok(serviceWorkerSource.includes('const FONT_CACHE = "frame-reader-fonts-v1"'), "the font cache name is stable and independent from the versioned PWA asset cache");
+  assert.ok(serviceWorkerSource.includes('const CORE_FONTS = ["/assets/fonts/NotoSansTC-VF.ttf?v=20261216-font-persistent-cache-r1"]'), "the font file URL is explicitly versioned");
+  const precacheStart = serviceWorkerSource.indexOf("async function precachePersistentFont(path)");
+  const precacheEnd = serviceWorkerSource.indexOf("async function handlePersistentFontAsset(request)", precacheStart);
+  const precache = serviceWorkerSource.slice(precacheStart, precacheEnd);
+  assert.ok(precache.includes("await cache.match(request)") && precache.indexOf("await cache.match(request)") < precache.indexOf("await fetch(request)"), "service worker installation reuses the existing font instead of downloading it again");
+  const handlerStart = serviceWorkerSource.indexOf("async function handlePersistentFontAsset(request)");
+  const handlerEnd = serviceWorkerSource.indexOf("async function trimAssetCache", handlerStart);
+  const handler = serviceWorkerSource.slice(handlerStart, handlerEnd);
+  assert.ok(handler.indexOf("await cache.match(request)") < handler.indexOf("await fetch(request)"), "runtime font requests are cache-first");
+  assert.ok(serviceWorkerSource.includes("url.pathname === FONT_PATH") && serviceWorkerSource.includes("CORE_FONTS.map(precachePersistentFont)"), "font requests and install-time precaching use the dedicated cache");
+  assert.ok(headersSource.includes("/assets/fonts/NotoSansTC-VF.ttf") && headersSource.includes("Cache-Control: public, max-age=31536000, immutable"), "browser and Android WebView HTTP caches keep the versioned font for one year");
+  assert.ok(readerHtmlSource.includes("NotoSansTC-VF.ttf?v=20261216-font-persistent-cache-r1") && readerTypographyCss.includes("NotoSansTC-VF.ttf?v=20261216-font-persistent-cache-r1"), "HTML preload and CSS font URL always point at the same immutable font version");
 });
