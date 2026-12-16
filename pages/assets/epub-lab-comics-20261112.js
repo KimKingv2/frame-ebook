@@ -552,8 +552,12 @@
     var toolbar = annotationToolbar();
     if (toolbar) toolbar.hidden = true;
     if (clearSelection) {
-      selectedTextState = null;
-      if (view && typeof view.deselect === 'function') view.deselect();
+      var wasPdfSelection=!!(selectedTextState&&selectedTextState.pdf);
+      selectedTextState=null;
+      if(wasPdfSelection){
+        var pdfSelection=window.getSelection&&window.getSelection();
+        if(pdfSelection)pdfSelection.removeAllRanges();
+      }else if(view&&typeof view.deselect==="function")view.deselect();
     }
   }
 
@@ -610,6 +614,24 @@
     };
   }
 
+
+  function capturePdfTextSelection(detail){
+    if(!detail){selectedTextState=null;hideSelectionToolbar(false);return;}
+    var quote=String(detail.quote||"").trim(),range=detail.range,rect=detail.rect;
+    if(!detail.cfi||!quote||!rect||!range||annotationBusy){hideSelectionToolbar(false);return;}
+    var readerFrame=el("reader-frame");
+    var hostRect=readerFrame?readerFrame.getBoundingClientRect():{left:0,top:0,width:window.innerWidth,height:window.innerHeight};
+    var left=rect.left+Math.max(0,rect.width/2)-hostRect.left,top=rect.top-hostRect.top-48;
+    var toolbar=annotationToolbar();if(!toolbar)return;
+    toolbar.hidden=false;
+    var toolbarWidth=toolbar.offsetWidth||270,toolbarHeight=toolbar.offsetHeight||46;
+    left=Math.max(12+toolbarWidth/2,Math.min(hostRect.width-12-toolbarWidth/2,left));
+    top=Math.max(8,Math.min(hostRect.height-toolbarHeight-8,top));
+    toolbar.style.left=left+"px";toolbar.style.top=top+"px";
+    selectedTextState={pdf:true,cfi:String(detail.cfi),quote,range,index:Number(detail.pageIndex)||0,
+      pageNumber:Number(detail.pageNumber)||1,createdAt:Date.now()};
+  }
+
   function bindSelectionEvents(doc, index) {
     if (!doc || doc.documentElement.dataset.frameReaderSelectionBound === '1') return;
     doc.documentElement.dataset.frameReaderSelectionBound = '1';
@@ -663,12 +685,18 @@
         content.appendChild(note);
       }
       content.addEventListener('click', async function () {
-        if (!view) return;
+        if (!view && !pdfReader) return;
         try {
-          await view.goTo(annotation.cfi);
-          if (annotation.type === 'note') openNoteComposer(annotation);
-        } catch (error) {
-          setText('reader-status', '無法跳回這筆標註：' + (error.message || String(error)));
+          if (pdfReader) {
+            var targetPage=pdfAnnotationPage(annotation.cfi);
+            if(!targetPage)throw new Error('找不到這筆 PDF 標註的頁面。');
+            await pdfReader.goTo(targetPage);
+          } else {
+            await view.goTo(annotation.cfi);
+          }
+          if(annotation.type==='note')openNoteComposer(annotation);
+        }catch(error){
+          setText('reader-status','無法跳回這筆標註：'+(error.message||String(error)));
         }
       });
 
@@ -681,6 +709,15 @@
       item.append(marker, content, remove);
       list.appendChild(item);
     });
+  }
+
+  function pdfAnnotationPage(cfi) {
+    var value=String(cfi||""),legacy=value.match(/^frame-pdf:([0-9]+)$/);
+    if(legacy)return Number(legacy[1])+1;
+    var prefix="frame-pdf:ann1:";
+    if(value.indexOf(prefix)!==0)return 0;
+    try{var parsed=JSON.parse(value.slice(prefix.length)),page=Number(parsed&&parsed.p);return Number.isInteger(page)&&page>0?page:0;}
+    catch(error){return 0;}
   }
 
   function bookmarkTarget(bookmark) {
@@ -878,11 +915,17 @@
         color: editingAnnotation ? editingAnnotation.color : 'violet',
         createdAt: editingAnnotation ? editingAnnotation.createdAt : Date.now()
       });
-      var navigation = view.resolveNavigation(saved.cfi);
-      saved.sectionIndex = navigation && navigation.index;
-      upsertAnnotation(saved);
-      await drawAnnotation(saved);
-      setText('reader-status', '筆記已保存至雲端 D1。');
+      if(pdfReader){
+        saved.sectionIndex=Math.max(0,pdfAnnotationPage(saved.cfi)-1);
+        upsertAnnotation(saved);
+        await pdfReader.addAnnotation(saved);
+      }else{
+        var navigation=view.resolveNavigation(saved.cfi);
+        saved.sectionIndex=navigation&&navigation.index;
+        upsertAnnotation(saved);
+        await drawAnnotation(saved);
+      }
+      setText('reader-status','筆記已保存至雲端 D1。');
       closeNoteComposer();
       hideSelectionToolbar(true);
     } catch (error) {
@@ -899,7 +942,7 @@
       return;
     }
     if (!selectedTextState || !selectedTextState.cfi) {
-      setText('reader-status', '沒有取得選取文字的位置。請重新選取 EPUB 正文後再試。');
+      setText('reader-status', '沒有取得選取文字的位置。請重新選取正文後再試。');
       return;
     }
     if (!currentBookId) {
@@ -921,11 +964,17 @@
         color: asUnderline ? 'underline' : color,
         createdAt: Date.now()
       });
-      var navigation = view.resolveNavigation(saved.cfi);
-      saved.sectionIndex = navigation && navigation.index;
-      upsertAnnotation(saved);
-      await drawAnnotation(saved);
-      setText('reader-status', asUnderline ? '已新增下劃線，並保存至雲端 D1。' : '已新增高亮，並保存至雲端 D1。');
+      if(pdfReader){
+        saved.sectionIndex=Math.max(0,pdfAnnotationPage(saved.cfi)-1);
+        upsertAnnotation(saved);
+        await pdfReader.addAnnotation(saved);
+      }else{
+        var navigation=view.resolveNavigation(saved.cfi);
+        saved.sectionIndex=navigation&&navigation.index;
+        upsertAnnotation(saved);
+        await drawAnnotation(saved);
+      }
+      setText('reader-status',asUnderline?'已新增下劃線，並保存至雲端 D1。':'已新增高亮，並保存至雲端 D1。');
       hideSelectionToolbar(true);
     } catch (error) {
       setText('reader-status', '高亮保存失敗：' + (error.message || String(error)));
@@ -943,7 +992,8 @@
       var store = await libraryStorePromise;
       await store.deleteAnnotation(annotation.id, currentBookId);
       activeAnnotations = activeAnnotations.filter(function (item) { return item.id !== annotation.id; });
-      if (view && annotation.type !== 'bookmark') await view.deleteAnnotation({ value: annotation.cfi });
+      if(pdfReader&&annotation.type!=='bookmark')await pdfReader.deleteAnnotation(annotation.id);
+      else if(view&&annotation.type!=='bookmark')await view.deleteAnnotation({value:annotation.cfi});
       renderAnnotationList();
       renderBookmarkList();
       syncBookmarkButton();
@@ -1853,7 +1903,7 @@
     updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-layout-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-annotations-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
@@ -1922,6 +1972,7 @@
           }
         });
       },
+      onTextSelection: capturePdfTextSelection,
       onPageChange: function (detail) {
         if (currentBookId !== String(bookId || '')) return;
         var percent = Math.max(0, Math.min(100, Number(detail.percent) || 0));
@@ -1954,13 +2005,18 @@
     libraryStore.listAnnotations(pdfAnnotationBookId).then(function (annotations) {
       if (currentBookId !== pdfAnnotationBookId || !pdfReader) return;
       activeAnnotations = (Array.isArray(annotations) ? annotations : []).filter(function (annotation) {
-        return annotation.type === 'bookmark' && /^frame-pdf:\d+$/.test(String(annotation.cfi || ''));
+        var cfi=String(annotation.cfi||'');
+        return annotation.type==='bookmark'
+          ? /^frame-pdf:[0-9]+$/.test(cfi)
+          : annotation.type!=='bookmark'&&cfi.indexOf('frame-pdf:ann1:')===0&&!!pdfAnnotationPage(cfi);
       });
+      renderAnnotationList();
       renderBookmarkList();
+      pdfReader.setAnnotations(activeAnnotations);
       syncBookmarkButton();
     }).catch(function (error) {
       console.warn('FRAME Reader could not restore PDF bookmarks:', error);
-      setText('reader-status', 'PDF 已開啟；雲端書籤暫時無法載入。');
+      setText('reader-status', 'PDF 已開啟；雲端筆記與書籤暫時無法載入。');
     });
     var pdfPageCount = Number(pdfReader && pdfReader.pageCount) || 0;
     libraryStore.updateBook(currentBookId, {

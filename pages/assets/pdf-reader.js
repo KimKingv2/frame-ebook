@@ -1,5 +1,32 @@
 const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
 
+export function createPdfAnnotationAnchor(pageNumber,pageView,rectangles){
+  const page=Math.trunc(Number(pageNumber)||0),bounds=Array.isArray(pageView)?pageView.map(Number):[];
+  const width=bounds[2]-bounds[0],height=bounds[3]-bounds[1];
+  if(page<1||bounds.length<4||!bounds.every(Number.isFinite)||width<=0||height<=0)return "";
+  const normalized=(Array.isArray(rectangles)?rectangles:[]).slice(0,48).map(rect=>{
+    if(!Array.isArray(rect)||rect.length<4||!rect.slice(0,4).every(Number.isFinite))return null;
+    const x1=Math.max(0,Math.min(10000,Math.round((Math.min(rect[0],rect[2])-bounds[0])/width*10000)));
+    const y1=Math.max(0,Math.min(10000,Math.round((Math.min(rect[1],rect[3])-bounds[1])/height*10000)));
+    const x2=Math.max(0,Math.min(10000,Math.round((Math.max(rect[0],rect[2])-bounds[0])/width*10000)));
+    const y2=Math.max(0,Math.min(10000,Math.round((Math.max(rect[1],rect[3])-bounds[1])/height*10000)));
+    return x2>x1&&y2>y1?[x1,y1,x2,y2]:null;
+  }).filter(Boolean);
+  return normalized.length?"frame-pdf:ann1:"+JSON.stringify({p:page,r:normalized}):"";
+}
+export function parsePdfAnnotationAnchor(value){
+  const prefix="frame-pdf:ann1:",raw=String(value||"");
+  if(!raw.startsWith(prefix))return null;
+  try{
+    const parsed=JSON.parse(raw.slice(prefix.length)),pageNumber=Math.trunc(Number(parsed&&parsed.p)||0);
+    const rectangles=Array.isArray(parsed&&parsed.r)?parsed.r:[];
+    if(pageNumber<1||!rectangles.length||rectangles.length>48)return null;
+    const valid=rectangles.every(rect=>Array.isArray(rect)&&rect.length===4&&
+      rect.every(value=>Number.isInteger(value)&&value>=0&&value<=10000)&&rect[2]>rect[0]&&rect[3]>rect[1]);
+    return valid?{pageNumber,rectangles}:null;
+  }catch(_){return null;}
+}
+
 export function getPdfSpreadPages(pageNumber, pageCount, columns = 1) {
   const total = Math.max(0, Math.trunc(Number(pageCount) || 0));
   if (!total) return [];
@@ -62,9 +89,11 @@ export async function openPdfReader(options) {
   let searchResults = [];
   let searchCursor = -1;
   let searchGeneration = 0;
+  let annotations = [];
 
   const status = typeof config.onStatus === "function" ? config.onStatus : () => {};
   const pageChanged = typeof config.onPageChange === "function" ? config.onPageChange : () => {};
+  const textSelectionChanged = typeof config.onTextSelection === "function" ? config.onTextSelection : () => {};
 
   // Use the exact same source abstraction as EPUB/CBZ. The PDF.js transport
   // asks for byte intervals and the source layer decides whether each read
@@ -446,6 +475,8 @@ export async function openPdfReader(options) {
       try { slot._framePdfPage.cleanup(); } catch (_) {}
     }
     slot._framePdfPage = null;
+    slot._framePdfViewport = null;
+    slot._framePdfPageView = null;
     const canvas = slot.querySelector("canvas");
     if (canvas) {
       canvas.width = 0;
@@ -453,6 +484,8 @@ export async function openPdfReader(options) {
     }
     const textLayer = slot.querySelector(".frame-pdf-text-layer");
     if (textLayer) textLayer.replaceChildren();
+    const annotationLayer = slot.querySelector(".frame-pdf-annotation-layer");
+    if (annotationLayer) annotationLayer.replaceChildren();
     delete slot.dataset.rendered;
     slot._framePdfPromise = null;
   }
@@ -488,10 +521,13 @@ export async function openPdfReader(options) {
       const canvas = document.createElement("canvas");
       canvas.className = "frame-pdf-canvas";
       canvas.setAttribute("aria-label", "PDF 第 " + pageNumber + " 頁");
+      const annotationLayer = document.createElement("div");
+      annotationLayer.className = "frame-pdf-annotation-layer";
+      annotationLayer.setAttribute("aria-hidden", "true");
       const textLayer = document.createElement("div");
       textLayer.className = "frame-pdf-text-layer textLayer";
       textLayer.setAttribute("aria-label", "第 " + pageNumber + " 頁可選取文字");
-      stage.append(canvas, textLayer);
+      stage.append(canvas, annotationLayer, textLayer);
       slot.appendChild(stage);
       row.appendChild(slot);
     }
@@ -520,6 +556,48 @@ export async function openPdfReader(options) {
     }
   }
 
+
+  const pdfAnnotationColors={yellow:"rgba(242,201,76,.42)",violet:"rgba(167,139,250,.40)",
+    mint:"rgba(101,201,165,.38)",rose:"rgba(232,142,175,.38)",sky:"rgba(111,185,232,.38)",
+    underline:"rgba(167,139,250,.92)"};
+  function renderPdfAnnotations(slot){
+    const layer=slot&&slot.querySelector(".frame-pdf-annotation-layer");
+    const viewport=slot&&slot._framePdfViewport,bounds=slot&&slot._framePdfPageView;
+    if(!layer||!viewport||!bounds)return;
+    layer.replaceChildren();
+    const pageWidth=bounds[2]-bounds[0],pageHeight=bounds[3]-bounds[1];
+    if(!(pageWidth>0&&pageHeight>0))return;
+    for(const annotation of annotations){
+      const anchor=parsePdfAnnotationAnchor(annotation&&annotation.cfi);
+      if(!anchor||anchor.pageNumber!==Number(slot.dataset.pageNumber))continue;
+      const color=pdfAnnotationColors[String(annotation.color||"yellow")]||pdfAnnotationColors.yellow;
+      let firstBox=null;
+      for(const rect of anchor.rectangles){
+        const pdfRect=[bounds[0]+rect[0]/10000*pageWidth,bounds[1]+rect[1]/10000*pageHeight,
+          bounds[0]+rect[2]/10000*pageWidth,bounds[1]+rect[3]/10000*pageHeight];
+        const mapped=viewport.convertToViewportRectangle(pdfRect);
+        if(!Array.isArray(mapped)||mapped.length<4||!mapped.every(Number.isFinite))continue;
+        const box=document.createElement("span");
+        box.className="frame-pdf-annotation-rect"+(annotation.type==="note"?" is-note":"")+
+          (annotation.color==="underline"?" is-underline":"");
+        box.style.left=Math.min(mapped[0],mapped[2])+"px";box.style.top=Math.min(mapped[1],mapped[3])+"px";
+        box.style.width=Math.max(1,Math.abs(mapped[2]-mapped[0]))+"px";
+        box.style.height=Math.max(1,Math.abs(mapped[3]-mapped[1]))+"px";
+        box.style.setProperty("--pdf-annotation-color",color);
+        if(annotation.type==="note")box.title=String(annotation.text||annotation.quote||"PDF 筆記");
+        layer.appendChild(box);if(!firstBox)firstBox=box;
+      }
+      if(annotation.type==="note"&&firstBox){
+        const marker=document.createElement("span");marker.className="frame-pdf-note-marker";marker.textContent="✎";
+        marker.title=String(annotation.text||annotation.quote||"PDF 筆記");
+        marker.style.left=firstBox.style.left;marker.style.top=firstBox.style.top;layer.appendChild(marker);
+      }
+    }
+  }
+  function renderVisiblePdfAnnotations(){
+    for(const row of rowElements.values())for(const slot of row.querySelectorAll(".frame-pdf-page-slot"))renderPdfAnnotations(slot);
+  }
+
   async function renderPageSlot(pageNumber, slot, generation) {
     if (destroyed || !pdf || generation !== layoutGeneration || !slot.isConnected) return;
     if (slot.dataset.rendered === "true" && slot.dataset.renderVersion === String(generation)) return;
@@ -535,6 +613,8 @@ export async function openPdfReader(options) {
       const rowColumns = Math.max(1, slot.parentElement.querySelectorAll(".frame-pdf-page-slot").length);
       const scale = getRenderScale(page, rowColumns);
       const viewport = page.getViewport({ scale, rotation: getPageRotation(page) });
+      slot._framePdfViewport = viewport;
+      slot._framePdfPageView = Array.isArray(page.view) ? page.view.slice(0,4).map(Number) : null;
       const pixelRatio = Math.min(1.75, Math.max(1, Number(window.devicePixelRatio) || 1));
       const pixelWidth = Math.max(1, Math.floor(viewport.width * pixelRatio));
       const pixelHeight = Math.max(1, Math.floor(viewport.height * pixelRatio));
@@ -550,6 +630,11 @@ export async function openPdfReader(options) {
       stage.style.height = Math.floor(viewport.height) + "px";
       textLayerContainer.style.width = Math.floor(viewport.width) + "px";
       textLayerContainer.style.height = Math.floor(viewport.height) + "px";
+      const annotationLayer = slot.querySelector(".frame-pdf-annotation-layer");
+      if (annotationLayer) {
+        annotationLayer.style.width = Math.floor(viewport.width) + "px";
+        annotationLayer.style.height = Math.floor(viewport.height) + "px";
+      }
       textLayerContainer.replaceChildren();
 
       const context = canvas.getContext("2d", { alpha: false });
@@ -594,6 +679,7 @@ export async function openPdfReader(options) {
           (error.message || String(error)));
       }
       if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
+      renderPdfAnnotations(slot);
       slot.style.minHeight = "0";
       slot.dataset.renderVersion = String(generation);
       slot.dataset.rendered = "true";
@@ -606,6 +692,43 @@ export async function openPdfReader(options) {
     } finally {
       if (slot._framePdfPromise === task) slot._framePdfPromise = null;
     }
+  }
+
+
+  function closestPdfPageSlot(node){
+    const element=node&&node.nodeType===1?node:node&&node.parentElement;
+    return element&&typeof element.closest==="function"?element.closest(".frame-pdf-page-slot"):null;
+  }
+  function capturePdfTextSelection(){
+    if(destroyed||!pdf)return;
+    const selection=window.getSelection&&window.getSelection();
+    if(!selection||selection.isCollapsed||!selection.rangeCount){textSelectionChanged(null);return;}
+    const range=selection.getRangeAt(0).cloneRange(),slot=closestPdfPageSlot(range.startContainer);
+    if(!slot||slot!==closestPdfPageSlot(range.endContainer)){textSelectionChanged(null);return;}
+    const textLayer=slot.querySelector(".frame-pdf-text-layer"),viewport=slot._framePdfViewport,pageView=slot._framePdfPageView;
+    if(!textLayer||!viewport||!pageView||!textLayer.contains(range.startContainer)||!textLayer.contains(range.endContainer)){
+      textSelectionChanged(null);return;
+    }
+    const quote=String(selection.toString()||"").replace(/\s+/g," ").trim();
+    if(!quote||quote.length>12000){textSelectionChanged(null);return;}
+    const layerRect=textLayer.getBoundingClientRect(),pageNumber=Number(slot.dataset.pageNumber),rectangles=[];
+    for(const clientRect of Array.from(range.getClientRects()).slice(0,48)){
+      const left=Math.max(0,Math.min(layerRect.width,clientRect.left-layerRect.left));
+      const right=Math.max(0,Math.min(layerRect.width,clientRect.right-layerRect.left));
+      const top=Math.max(0,Math.min(layerRect.height,clientRect.top-layerRect.top));
+      const bottom=Math.max(0,Math.min(layerRect.height,clientRect.bottom-layerRect.top));
+      if(right<=left||bottom<=top)continue;
+      const points=[viewport.convertToPdfPoint(left,top),viewport.convertToPdfPoint(right,top),
+        viewport.convertToPdfPoint(left,bottom),viewport.convertToPdfPoint(right,bottom)];
+      if(!points.every(point=>Array.isArray(point)&&point.length>=2&&point.every(Number.isFinite)))continue;
+      const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
+      rectangles.push([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]);
+    }
+    const cfi=createPdfAnnotationAnchor(pageNumber,pageView,rectangles);
+    if(!cfi||cfi.length>4000){status("這段選取範圍太長，請縮小選取區域後再新增標註。");textSelectionChanged(null);return;}
+    let rect=range.getBoundingClientRect();
+    if((!rect||(!rect.width&&!rect.height))&&range.getClientRects().length)rect=range.getClientRects()[0];
+    textSelectionChanged({cfi,quote,pageNumber,pageIndex:pageNumber-1,rect,range});
   }
 
   async function renderRow(rowIndex, generation) {
@@ -872,7 +995,11 @@ export async function openPdfReader(options) {
     void moveSearch(-1).catch(error => status("PDF 搜尋跳轉失敗：" + error.message));
   });
 
-  pageWrap.addEventListener("scroll", requestContinuousWindowUpdate, { passive: true });
+  const scheduleTextSelection=delay=>window.setTimeout(capturePdfTextSelection,delay);
+  pageWrap.addEventListener("mouseup",()=>scheduleTextSelection(20));
+  pageWrap.addEventListener("keyup",()=>scheduleTextSelection(20));
+  pageWrap.addEventListener("touchend",()=>scheduleTextSelection(100),{passive:true});
+  pageWrap.addEventListener("scroll",requestContinuousWindowUpdate,{passive:true});
   updateZoomLabel();
   shell.dataset.flow = flowMode;
   shell.dataset.layout = pageLayout;
@@ -934,6 +1061,20 @@ export async function openPdfReader(options) {
       },
       async goTo(pageNumber) {
         await goToPage(pageNumber);
+      },
+      setAnnotations(items) {
+        annotations=(Array.isArray(items)?items:[]).filter(item=>item&&typeof item.id==="string"&&parsePdfAnnotationAnchor(item.cfi));
+        renderVisiblePdfAnnotations();
+      },
+      addAnnotation(annotation) {
+        if(!annotation||!parsePdfAnnotationAnchor(annotation.cfi))return;
+        const index=annotations.findIndex(item=>item.id===annotation.id);
+        if(index>=0)annotations[index]=annotation;else annotations.push(annotation);
+        renderVisiblePdfAnnotations();
+      },
+      deleteAnnotation(id) {
+        annotations=annotations.filter(item=>item.id!==String(id||""));
+        renderVisiblePdfAnnotations();
       },
       async search(query, direction = 1) {
         searchInput.value = String(query || "");

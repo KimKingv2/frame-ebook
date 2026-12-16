@@ -92,7 +92,7 @@ export async function onRequestPost({ request, env }) {
   const noteText = cleanText(input && input.text, 20000);
   const color = cleanText(input && input.color || "yellow", 32);
   if (!id || !ANNOTATION_TYPES.has(type) || !cfi) {
-    return json({ error: "標註缺少有效識別碼、類型或 EPUB 定位資訊。" }, 400);
+    return json({ error: "標註缺少有效識別碼、類型或書籍定位資訊。" }, 400);
   }
 
   const deletion = await context.db.prepare(
