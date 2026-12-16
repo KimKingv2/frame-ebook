@@ -6,7 +6,7 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261216-font-persistent-cache-r1";
+const CACHE_VERSION = "20261216-pdf-navigation-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
 const FONT_CACHE = "frame-reader-fonts-v1";
 const FONT_PATH = "/assets/fonts/NotoSansTC-VF.ttf";
@@ -32,7 +32,7 @@ const CORE_ASSETS = [
   "/assets/site.css?v=20261116-cloud-manager-r1",
   "/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1",
   "/assets/cloud-library.css?v=20261213-live-folder-shelf-r1",
-  "/assets/epub-lab.css?v=20261213-pdf-range-r1",
+  "/assets/epub-lab.css?v=20261216-pdf-navigation-r1",
   "/assets/flutter-reader-parity.css?v=20261216-font-persistent-cache-r1",
   "/assets/reading-stats.css",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
@@ -42,14 +42,14 @@ const CORE_ASSETS = [
   "/assets/reading-stats.js?v=20261213-pdf-range-r1",
   "/assets/reader-embed-mode.js?v=20261118-r1",
   "/assets/epub-compat.js?v=20261212-local-session-r2",
-  "/assets/epub-lab-comics-20261112.js?v=20261216-cloud-source-files-preserve-r1",
+  "/assets/epub-lab-comics-20261112.js?v=20261216-pdf-navigation-r1",
   "/assets/cloud-library-cache.js?v=20261213-pdf-range-r1",
   "/assets/cloud-library-cache.js?v=20261213-cloud-idb-cache-r1",
   "/assets/reader-progress.js?v=20261215-toc-warm-paper-r1",
   "/assets/library-store.js?v=20261216-cloud-source-files-preserve-r1",
   "/assets/reading-tracker.js?v=20261213-pdf-range-r2",
   "/assets/cloud-book-source.js?v=20261215-range-recovery-r1",
-  "/assets/pdf-reader.js?v=20261213-pdf-range-r2",
+  "/assets/pdf-reader.js?v=20261216-pdf-navigation-r1",
   "/assets/local-openlist.js?v=20261215-range-recovery-r1",
   "/assets/local-openlist-range.js?v=20261215-range-recovery-r1",
   "/vendor/jszip/jszip.min.js",
