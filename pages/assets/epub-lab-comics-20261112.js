@@ -1796,7 +1796,7 @@
     syncBookmarkButton();
     document.documentElement.dataset.readerFormat = 'pdf';
     setText('reader-status', '正在準備 PDF Range 閱讀……');
-    setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
+    setText('engine-status', 'PDF.js · 按頁 Range 載入');
     el('prev-page').disabled = true;
     el('next-page').disabled = true;
     el('toc-select').disabled = true;
@@ -1851,7 +1851,7 @@
       }
     });
     updateDeliveryLabel(source);
-    setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
+    setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
     var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-layout-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
@@ -1880,7 +1880,7 @@
       },
       onStatus: function (message) {
         setText('reader-status', message);
-        setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
+        setText('engine-status', 'PDF.js · 按頁 Range 載入');
       },
       onOutline: function (entries) {
         var tree = el('toc-tree');
@@ -1970,7 +1970,7 @@
       console.warn('FRAME Reader could not sync PDF metadata:', error);
     });
     setText('reader-status', 'PDF 已開啟。頁面會按需透過 HTTP Range 讀取，閱讀頁碼會同步保存至 D1。');
-    setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
+    setText('engine-status', 'PDF.js · 按頁 Range 載入');
     await readingTrackerPromise.then(function (tracker) {
       return tracker.start({
         id: currentBookId,
