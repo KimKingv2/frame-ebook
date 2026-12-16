@@ -416,7 +416,10 @@
     function selectPane(name) {
       if (!sidebar) return;
       var pane = name === 'notes' ? 'notes' : (name === 'bookmarks' ? 'bookmarks' : 'toc');
-      // Keep all three navigation sections visible together on mobile, as on desktop.
+      // Keep the responsive drawer state aligned with the selected navigation tab.
+      sidebar.classList.toggle('mobile-pane-toc', pane === 'toc');
+      sidebar.classList.toggle('mobile-pane-notes', pane === 'notes');
+      sidebar.classList.toggle('mobile-pane-bookmarks', pane === 'bookmarks');
       paneButtons.forEach(function (button) {
         var active = button.getAttribute('data-reader-pane') === pane;
         button.classList.toggle('is-active', active);
@@ -466,8 +469,14 @@
       syncSettings();
     }
 
-    // Expose a single close path for TOC navigation and the drawer controls.
+    // Expose shared sidebar controls so saved annotations can open their manager.
+    function showAnnotations() {
+      if (!sidebar) return;
+      setSidebar(true);
+      selectPane('notes');
+    }
     window.frameReaderCloseSidebar = closeSidebar;
+    window.frameReaderShowAnnotations = showAnnotations;
     selectPane('toc');
     if (isMobile() && sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'false');
 
@@ -846,6 +855,7 @@
     else activeAnnotations.push(annotation);
     renderAnnotationList();
     renderBookmarkList();
+    if (typeof window.frameReaderShowAnnotations === 'function') window.frameReaderShowAnnotations();
   }
 
   function drawAnnotation(annotation) {
@@ -2051,6 +2061,10 @@
       renderAnnotationList();
       renderBookmarkList();
       pdfReader.setAnnotations(activeAnnotations);
+      if (activeAnnotations.some(function (annotation) { return annotation.type !== 'bookmark'; }) &&
+          typeof window.frameReaderShowAnnotations === 'function') {
+        window.frameReaderShowAnnotations();
+      }
       syncBookmarkButton();
     }).catch(function (error) {
       console.warn('FRAME Reader could not restore PDF bookmarks:', error);

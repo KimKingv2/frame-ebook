@@ -157,6 +157,20 @@ assert.ok(pdfReader.includes("convertToPdfPoint")&&pdfReader.includes("mapPdfRec
   "PDF annotations transform coordinates with PageViewport-compatible helpers and redraw through virtualized pages");
 assert.ok(reader.includes("onTextSelection: capturePdfTextSelection")&&reader.includes("await pdfReader.addAnnotation(saved)")&&reader.includes("pdfReader.setAnnotations(activeAnnotations)"),
   "PDF selection, D1 persistence, restore and rendering are integrated");
+assert.ok(reader.includes("sidebar.classList.toggle('mobile-pane-toc', pane === 'toc')") &&
+  reader.includes("sidebar.classList.toggle('mobile-pane-notes', pane === 'notes')") &&
+  reader.includes("sidebar.classList.toggle('mobile-pane-bookmarks', pane === 'bookmarks')"),
+  "responsive Reader sidebar tabs switch the matching contents, notes and bookmarks panes");
+assert.ok(reader.includes("window.frameReaderShowAnnotations = showAnnotations") &&
+  reader.includes("setSidebar(true)") && reader.includes("selectPane('notes')"),
+  "annotation manager can reveal and open the sidebar notes pane");
+assert.ok(reader.includes("if (typeof window.frameReaderShowAnnotations === 'function') window.frameReaderShowAnnotations();"),
+  "new notes and highlights reveal the annotation list and its delete controls");
+assert.ok(reader.includes("activeAnnotations.some(function (annotation) { return annotation.type !== 'bookmark'; })"),
+  "restored saved annotations reveal the management pane when a book is reopened");
+assert.ok(reader.includes("await store.deleteAnnotation(annotation.id, currentBookId)") &&
+  reader.includes("await pdfReader.deleteAnnotation(annotation.id)"),
+  "deleting an annotation removes the D1 record and its PDF overlay");
 assert.ok(reader.includes("toolbar.addEventListener('pointerup'")&&reader.includes("event.detail !== 0")&&reader.includes("activateSelectionButton(button)"),
   "annotation toolbar supports pointer activation and keyboard click activation");
 assert.ok(reader.includes("pointerHandled")&&reader.includes("正在新增高亮並保存至雲端 D1"),
@@ -169,6 +183,6 @@ assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existi
 assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-pdf-annotation-layer")&&readerCss.includes(".frame-pdf-annotation-rect.is-underline"),"PDF text and annotation layers have separate styles");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-annotations-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-layout-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotation-viewport-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-annotation-management-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotation-management-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
