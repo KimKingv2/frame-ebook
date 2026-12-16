@@ -148,6 +148,12 @@ assert.ok(pdfReader.includes("convertToPdfPoint")&&pdfReader.includes("convertTo
   "PDF annotations transform coordinates and redraw through virtualized pages");
 assert.ok(reader.includes("onTextSelection: capturePdfTextSelection")&&reader.includes("await pdfReader.addAnnotation(saved)")&&reader.includes("pdfReader.setAnnotations(activeAnnotations)"),
   "PDF selection, D1 persistence, restore and rendering are integrated");
+assert.ok(reader.includes("toolbar.addEventListener('pointerup'")&&reader.includes("event.detail !== 0")&&reader.includes("activateSelectionButton(button)"),
+  "annotation toolbar supports pointer activation and keyboard click activation");
+assert.ok(reader.includes("pointerHandled")&&reader.includes("正在新增高亮並保存至雲端 D1"),
+  "pointer-generated clicks are deduplicated and highlight actions show immediate save feedback");
+assert.ok(readerCss.includes("z-index:10050 !important")&&readerCss.includes("pointer-events:auto !important"),
+  "annotation toolbar remains above PDF layers and receives pointer input");
 
 assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("pdfReader.goTo(bookmarkTarget(bookmark))"), "PDF outline and bookmarks navigate within the Reader");
 assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
