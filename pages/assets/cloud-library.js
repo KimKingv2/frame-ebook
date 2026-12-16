@@ -884,7 +884,123 @@ async function resizeCover(blob) {
     try { bitmap.close(); } catch (_) {}
   }
 }
+async function extractPdfCover(item,onEvent=()=>{}) {
+  const started=performance.now();
+  const rangeReader=await makeCoverRangeReader(item,onEvent);
+  const PDFJS_BASE="/vendor/pdfjs/6.5.438/";
+  onEvent("PDF 封面解析模式：使用 PDF.js 透過 HTTP Range 擷取第一頁，不下載整本 PDF。");
+  const pdfjs=await import(PDFJS_BASE+"legacy/build/pdf.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc=PDFJS_BASE+"legacy/build/pdf.worker.mjs";
+
+  let loadingTask=null;
+  let pdf=null;
+  let page=null;
+  let renderTask=null;
+  let rangeFailure=null;
+  let cancelled=false;
+
+  class CoverPdfRangeTransport extends pdfjs.PDFDataRangeTransport {
+    constructor() {
+      super(rangeReader.size,null,false,String(item.name||"pdf-cover.pdf"));
+      this.pending=new Set();
+    }
+    requestDataRange(begin,end) {
+      if(cancelled)return;
+      const request=Promise.resolve().then(async()=>{
+        const bytes=await rangeReader.readUint8Array(begin,end-begin);
+        if(cancelled)return;
+        if(!(bytes instanceof Uint8Array)||bytes.byteLength!==end-begin) {
+          throw new Error("PDF 封面 Range 長度不符：預期 "+(end-begin)+" bytes，實際 "+Number(bytes?.byteLength||0)+" bytes。");
+        }
+        this.onDataRange(begin,bytes);
+      }).catch(error=>{
+        if(cancelled)return;
+        rangeFailure=error instanceof Error?error:new Error(String(error));
+        cancelled=true;
+        onEvent("PDF 封面 Range 讀取失敗："+(rangeFailure.message||rangeFailure),"error");
+        if(loadingTask)void loadingTask.destroy().catch(()=>{});
+      }).finally(()=>this.pending.delete(request));
+      this.pending.add(request);
+    }
+    abort() {
+      cancelled=true;
+    }
+  }
+
+  const rangeTransport=new CoverPdfRangeTransport();
+  try {
+    loadingTask=pdfjs.getDocument({
+      range:rangeTransport,
+      rangeChunkSize:256*1024,
+      disableRange:false,
+      disableStream:true,
+      disableAutoFetch:true,
+      useWasm:false,
+      isEvalSupported:false,
+      cMapUrl:PDFJS_BASE+"cmaps/",
+      cMapPacked:true,
+      standardFontDataUrl:PDFJS_BASE+"standard_fonts/"
+    });
+    pdf=await loadingTask.promise;
+    if(!pdf.numPages) {
+      onEvent("PDF 文件沒有可供擷取的頁面。","warning");
+      return null;
+    }
+
+    page=await pdf.getPage(1);
+    const baseViewport=page.getViewport({scale:1});
+    const baseWidth=Number(baseViewport.width)||0;
+    const baseHeight=Number(baseViewport.height)||0;
+    if(!baseWidth||!baseHeight||!Number.isFinite(baseWidth)||!Number.isFinite(baseHeight)) {
+      throw new Error("PDF 第一頁尺寸無效，無法產生封面。");
+    }
+
+    // Render only a thumbnail-sized page. The maximum canvas edge is 512px.
+    const scale=Math.min(1,512/Math.max(baseWidth,baseHeight));
+    const viewport=page.getViewport({scale});
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.ceil(viewport.width));
+    canvas.height=Math.max(1,Math.ceil(viewport.height));
+    const context=canvas.getContext("2d",{alpha:false});
+    if(!context)throw new Error("瀏覽器無法建立 PDF 封面縮圖畫布。");
+    context.fillStyle="#ffffff";
+    context.fillRect(0,0,canvas.width,canvas.height);
+    renderTask=page.render({canvasContext:context,viewport,background:"#ffffff"});
+    await renderTask.promise;
+
+    const renderedBlob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.84));
+    if(!renderedBlob||!renderedBlob.size)throw new Error("PDF 第一頁無法轉換成封面圖片。");
+    const cover=await resizeCover(renderedBlob);
+    onEvent("PDF 第一頁封面縮圖完成："+cover.blob.size+" bytes；Range "+
+      rangeReader.rangeCount+" 次／"+formatBytes(rangeReader.bytesRead)+
+      "；耗時 "+Math.round(performance.now()-started)+" ms","success");
+    return cover;
+  } catch(error) {
+    if(rangeFailure)throw rangeFailure;
+    if(error?.name==="PasswordException") {
+      throw new Error("PDF 受密碼保護，目前尚未設定封面密碼流程。");
+    }
+    throw error;
+  } finally {
+    cancelled=true;
+    if(renderTask) {
+      try { renderTask.cancel(); } catch (_) {}
+      renderTask=null;
+    }
+    if(page) {
+      try { page.cleanup(); } catch (_) {}
+      page=null;
+    }
+    try {
+      if(loadingTask)await loadingTask.destroy();
+    } catch (_) {}
+    pdf=null;
+  }
+}
 async function extractCloudCover(item,onEvent=()=>{}) {
+  if(String(item.format||"").toUpperCase()==="PDF") {
+    return extractPdfCover(item,onEvent);
+  }
   const started=performance.now();
   const rangeReader=await makeCoverRangeReader(item,onEvent);
   // zip.js defaults to Web Workers and resolves its worker URI relative to
@@ -959,7 +1075,7 @@ async function processPendingCovers(scope,maxDurationMs=120000,scanState=null,op
   let processed=0,failed=0,missing=0;
   const shouldStop=()=>state.scanPauseRequested&&
     !(options.continueAfterManualPause===true&&state.scanPauseReason==="manual");
-  appendIndexLog("封面索引開始：使用 HTTP Range 讀取 ZIP 封面資料，不下載整本書。");
+  appendIndexLog("封面索引開始：依格式使用 PDF.js 第一頁或 ZIP 中央目錄擷取封面；原始書檔不會整本下載。");
   appendIndexLog("封面分類："+LIBRARY_LABELS[scope.library]+"；根目錄："+scope.rootPath);
   if(state.scanPauseRequested&&state.scanPauseReason==="manual"&&options.continueAfterManualPause===true) {
     appendIndexLog("目錄掃描已手動暫停；繼續處理已寫入 D1 的封面佇列，不再讀取新目錄。","warning");
@@ -1054,7 +1170,7 @@ async function runIndexScan(targetLibrary=state.activeLibrary,fromAll=false,opti
     appendIndexLog("掃描根目錄："+scope.rootPath);
     appendIndexLog("掃描來源："+PROVIDER_LABELS[scope.provider]);
     appendIndexLog("掃描模式：完整遞迴掃描（不跳過已存在的目錄項目；D1 執行新增／更新）");
-    appendIndexLog("檔案範圍："+(targetLibrary==="books"?"EPUB":"EPUB／CBZ")+"；原始書檔不會下載或修改。");
+    appendIndexLog("檔案範圍："+(targetLibrary==="books"?"EPUB／PDF":"EPUB／CBZ")+"；原始書檔不會下載或修改。");
     appendIndexLog("讀取 D1 掃描進度開始。");
     scanState=await loadIndexScanState(scope);
     appendIndexLog("D1 掃描進度讀取完成："+(scanState?"找到既有進度":"尚無進度"),scanState?"success":"info");
