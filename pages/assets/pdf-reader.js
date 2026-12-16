@@ -26,6 +26,22 @@ export function parsePdfAnnotationAnchor(value){
     return valid?{pageNumber,rectangles}:null;
   }catch(_){return null;}
 }
+export function findPdfAnnotationAtPoint(entries, clientX, clientY) {
+  const x = Number(clientX), y = Number(clientY);
+  if (!Array.isArray(entries) || !Number.isFinite(x) || !Number.isFinite(y)) return "";
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index] || {};
+    const rect = entry.rect || entry.bounds || entry;
+    const left = Number(rect.left), top = Number(rect.top);
+    const right = Number(rect.right), bottom = Number(rect.bottom);
+    const id = String(entry.annotationId || entry.id || "");
+    if (id && [left, top, right, bottom].every(Number.isFinite) &&
+        right > left && bottom > top &&
+        x >= left && x <= right && y >= top && y <= bottom) return id;
+  }
+  return "";
+}
+
 export function mapPdfRectangleToViewport(viewport, rectangle){
   const rect=Array.isArray(rectangle)?rectangle.slice(0,4).map(Number):[];
   if(!viewport||rect.length!==4||!rect.every(Number.isFinite))return null;
@@ -567,6 +583,22 @@ export async function openPdfReader(options) {
       const textLayer = document.createElement("div");
       textLayer.className = "frame-pdf-text-layer textLayer";
       textLayer.setAttribute("aria-label", "第 " + pageNumber + " 頁可選取文字");
+      stage.addEventListener("click", event => {
+        const selection = window.getSelection && window.getSelection();
+        if (selection && !selection.isCollapsed) return;
+        const hit = findPdfAnnotationAtPoint(
+          Array.from(annotationLayer.querySelectorAll(".frame-pdf-annotation-rect[data-annotation-id]"))
+            .map(box => ({ annotationId: box.dataset.annotationId, rect: box.getBoundingClientRect() })),
+          event.clientX, event.clientY
+        );
+        if (!hit || typeof config.onAnnotationActivate !== "function") return;
+        config.onAnnotationActivate({
+          annotationId: hit,
+          pageNumber,
+          clientX: event.clientX,
+          clientY: event.clientY
+        });
+      });
       stage.append(canvas, annotationLayer, textLayer);
       slot.appendChild(stage);
       row.appendChild(slot);
@@ -620,6 +652,7 @@ export async function openPdfReader(options) {
         const box=document.createElement("span");
         box.className="frame-pdf-annotation-rect"+(annotation.type==="note"?" is-note":"")+
           (annotation.color==="underline"?" is-underline":"");
+        box.dataset.annotationId=String(annotation.id||"");
         box.style.left=Math.min(mapped[0],mapped[2])+"px";box.style.top=Math.min(mapped[1],mapped[3])+"px";
         box.style.width=Math.max(1,Math.abs(mapped[2]-mapped[0]))+"px";
         box.style.height=Math.max(1,Math.abs(mapped[3]-mapped[1]))+"px";
