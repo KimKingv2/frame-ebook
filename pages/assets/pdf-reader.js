@@ -19,6 +19,11 @@ export async function openPdfReader(options) {
   let destroyed = false;
   let pdf = null;
   let renderTask = null;
+  let activeTextLayer = null;
+  let searchQuery = "";
+  let searchResults = [];
+  let searchCursor = -1;
+  let searchGeneration = 0;
 
   const status = typeof config.onStatus === "function" ? config.onStatus : () => {};
   const pageChanged = typeof config.onPageChange === "function" ? config.onPageChange : () => {};
@@ -111,15 +116,58 @@ export async function openPdfReader(options) {
   fitButton.type = "button";
   fitButton.textContent = "適合寬度";
 
-  toolbar.append(zoomOut, zoomLabel, zoomIn, fitButton);
+  const pageJumpLabel = document.createElement("label");
+  pageJumpLabel.className = "frame-pdf-page-jump";
+  pageJumpLabel.textContent = "頁碼";
+  const pageInput = document.createElement("input");
+  pageInput.type = "number";
+  pageInput.min = "1";
+  pageInput.step = "1";
+  pageInput.value = "1";
+  pageInput.setAttribute("aria-label", "跳轉至 PDF 頁碼");
+  const pageTotal = document.createElement("span");
+  pageTotal.className = "frame-pdf-page-total";
+  pageTotal.textContent = "/ —";
+  const pageGo = document.createElement("button");
+  pageGo.type = "button";
+  pageGo.textContent = "跳轉";
+  pageJumpLabel.append(pageInput, pageTotal, pageGo);
+
+  const searchGroup = document.createElement("div");
+  searchGroup.className = "frame-pdf-search";
+  const searchInput = document.createElement("input");
+  searchInput.type = "search";
+  searchInput.maxLength = 200;
+  searchInput.placeholder = "搜尋 PDF 文字";
+  searchInput.setAttribute("aria-label", "搜尋整份 PDF");
+  const searchPrevious = document.createElement("button");
+  searchPrevious.type = "button";
+  searchPrevious.textContent = "上一筆";
+  searchPrevious.disabled = true;
+  const searchNext = document.createElement("button");
+  searchNext.type = "button";
+  searchNext.textContent = "下一筆";
+  searchNext.disabled = true;
+  const searchLabel = document.createElement("span");
+  searchLabel.className = "frame-pdf-search-label";
+  searchLabel.setAttribute("role", "status");
+  searchLabel.textContent = "輸入文字後按 Enter 搜尋";
+  searchGroup.append(searchInput, searchPrevious, searchNext, searchLabel);
+  toolbar.append(zoomOut, zoomLabel, zoomIn, fitButton, pageJumpLabel, searchGroup);
 
   const pageWrap = document.createElement("div");
   pageWrap.className = "frame-pdf-page-wrap";
   pageWrap.setAttribute("aria-live", "polite");
+  const pageStage = document.createElement("div");
+  pageStage.className = "frame-pdf-page-stage";
   const canvas = document.createElement("canvas");
   canvas.className = "frame-pdf-canvas";
   canvas.setAttribute("aria-label", "PDF 頁面");
-  pageWrap.appendChild(canvas);
+  const textLayerContainer = document.createElement("div");
+  textLayerContainer.className = "frame-pdf-text-layer textLayer";
+  textLayerContainer.setAttribute("aria-label", "可選取的 PDF 文字");
+  pageStage.append(canvas, textLayerContainer);
+  pageWrap.appendChild(pageStage);
 
   const footer = document.createElement("div");
   footer.className = "frame-pdf-footer";
@@ -129,6 +177,88 @@ export async function openPdfReader(options) {
 
   shell.append(toolbar, pageWrap, footer);
   container.replaceChildren(shell);
+
+  async function collectOutline() {
+    if (!pdf || typeof pdf.getOutline !== "function") return [];
+    const source = await pdf.getOutline();
+    const output = [];
+    async function visit(items, level) {
+      for (const item of Array.isArray(items) ? items : []) {
+        let pageNumber = null;
+        try {
+          let destination = item.dest;
+          if (typeof destination === "string") destination = await pdf.getDestination(destination);
+          if (Array.isArray(destination) && destination[0]) {
+            pageNumber = (await pdf.getPageIndex(destination[0])) + 1;
+          }
+        } catch (_) {}
+        if (pageNumber) output.push({
+          title: String(item.title || "未命名章節"),
+          pageNumber,
+          level: Math.max(0, Math.min(12, level))
+        });
+        if (item.items && item.items.length) await visit(item.items, level + 1);
+      }
+    }
+    await visit(source || [], 0);
+    return output;
+  }
+
+  async function buildSearchResults(query) {
+    const normalized = String(query || "").trim().slice(0, 200);
+    if (!normalized) {
+      searchLabel.textContent = "請先輸入搜尋文字";
+      searchResults = [];
+      searchCursor = -1;
+      return false;
+    }
+    if (normalized === searchQuery) return true;
+    const generation = ++searchGeneration;
+    searchQuery = normalized;
+    searchResults = [];
+    searchCursor = -1;
+    const needle = normalized.toLocaleLowerCase();
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      if (destroyed || generation !== searchGeneration) return false;
+      const page = await pdf.getPage(pageNumber);
+      try {
+        const content = await page.getTextContent();
+        const text = (content.items || []).map(item => String(item.str || "")).join(" ").toLocaleLowerCase();
+        let offset = 0;
+        let count = 0;
+        while ((offset = text.indexOf(needle, offset)) !== -1) {
+          count += 1;
+          offset += Math.max(1, needle.length);
+        }
+        if (count) searchResults.push({ pageNumber, count });
+      } finally {
+        page.cleanup();
+      }
+      if (pageNumber === 1 || pageNumber === pdf.numPages || pageNumber % 8 === 0) {
+        status("全文搜尋中 · " + pageNumber + " / " + pdf.numPages + " 頁");
+        await Promise.resolve();
+      }
+    }
+    searchPrevious.disabled = searchResults.length === 0;
+    searchNext.disabled = searchResults.length === 0;
+    searchLabel.textContent = searchResults.length
+      ? "找到 " + searchResults.reduce((sum, item) => sum + item.count, 0) +
+        " 處，分布於 " + searchResults.length + " 頁"
+      : "沒有找到「" + normalized + "」";
+    return true;
+  }
+
+  async function moveSearch(direction) {
+    if (!pdf || destroyed) return;
+    const ready = await buildSearchResults(searchInput.value);
+    if (!ready || !searchResults.length) return;
+    if (searchCursor < 0) searchCursor = direction < 0 ? searchResults.length - 1 : 0;
+    else searchCursor = (searchCursor + direction + searchResults.length) % searchResults.length;
+    const result = searchResults[searchCursor];
+    await goToPage(result.pageNumber);
+    searchLabel.textContent = "第 " + result.pageNumber + " 頁 · " + result.count +
+      " 處 · " + (searchCursor + 1) + " / " + searchResults.length;
+  }
 
   function updateZoomLabel() {
     zoomLabel.textContent = zoom === 0 ? "適合寬度" : Math.round(zoom * 100) + "%";
@@ -169,6 +299,15 @@ export async function openPdfReader(options) {
     canvas.style.width = Math.floor(viewport.width) + "px";
     canvas.style.height = Math.floor(viewport.height) + "px";
     canvas.style.maxWidth = "none";
+    pageStage.style.width = Math.floor(viewport.width) + "px";
+    pageStage.style.height = Math.floor(viewport.height) + "px";
+    textLayerContainer.style.width = Math.floor(viewport.width) + "px";
+    textLayerContainer.style.height = Math.floor(viewport.height) + "px";
+    textLayerContainer.replaceChildren();
+    if (activeTextLayer && typeof activeTextLayer.cancel === "function") {
+      try { activeTextLayer.cancel(); } catch (_) {}
+    }
+    activeTextLayer = null;
 
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("目前裝置無法建立 PDF 畫布。");
@@ -192,8 +331,27 @@ export async function openPdfReader(options) {
     }
 
     if (destroyed || pageNumber !== currentPage) return;
+    try {
+      const textContent = await page.getTextContent();
+      if (!destroyed && pageNumber === currentPage && typeof pdfjs.TextLayer === "function") {
+        const textLayer = new pdfjs.TextLayer({
+          textContentSource: textContent,
+          container: textLayerContainer,
+          viewport
+        });
+        activeTextLayer = textLayer;
+        await textLayer.render();
+      }
+    } catch (error) {
+      textLayerContainer.replaceChildren();
+      status("PDF 頁面已顯示，但文字選取層載入失敗：" + (error.message || String(error)));
+    }
+    if (destroyed || pageNumber !== currentPage) return;
     lastRenderedPage = pageNumber;
     pageLabel.textContent = "第 " + pageNumber + " / " + pdf.numPages + " 頁";
+    pageInput.value = String(pageNumber);
+    pageInput.max = String(pdf.numPages);
+    pageTotal.textContent = "/ " + pdf.numPages;
     pageChanged({
       index: pageNumber - 1,
       pageCount: pdf.numPages,
@@ -230,6 +388,36 @@ export async function openPdfReader(options) {
     updateZoomLabel();
     void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
   });
+  const submitPageJump = () => {
+    const target = Number(pageInput.value);
+    if (!Number.isInteger(target) || target < 1 || (pdf && target > pdf.numPages)) {
+      status("請輸入 1 至 " + (pdf ? pdf.numPages : "文件頁數") + " 之間的頁碼。");
+      return;
+    }
+    void goToPage(target).catch(error => status("PDF 頁碼跳轉失敗：" + error.message));
+  };
+  pageGo.addEventListener("click", submitPageJump);
+  pageInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") submitPageJump();
+  });
+  const submitSearch = () => {
+    searchQuery = "";
+    searchResults = [];
+    searchCursor = -1;
+    void moveSearch(1).catch(error => {
+      searchLabel.textContent = "搜尋失敗";
+      status("PDF 全文搜尋失敗：" + (error.message || String(error)));
+    });
+  };
+  searchInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") submitSearch();
+  });
+  searchNext.addEventListener("click", () => {
+    void moveSearch(1).catch(error => status("PDF 搜尋跳轉失敗：" + error.message));
+  });
+  searchPrevious.addEventListener("click", () => {
+    void moveSearch(-1).catch(error => status("PDF 搜尋跳轉失敗：" + error.message));
+  });
 
   updateZoomLabel();
   status("正在取得 PDF 文件資訊與頁面索引……");
@@ -241,6 +429,13 @@ export async function openPdfReader(options) {
     }
     currentPage = Math.max(1, Math.min(pdf.numPages, Math.trunc(Number(config.initialPage) || 1)));
     status("PDF 文件已解析，共 " + pdf.numPages + " 頁，正在載入第一個閱讀頁面……");
+    try {
+      const outline = await collectOutline();
+      if (typeof config.onOutline === "function") config.onOutline(outline);
+    } catch (error) {
+      status("PDF 已開啟，但無法讀取內嵌目錄：" + (error.message || String(error)));
+      if (typeof config.onOutline === "function") config.onOutline([]);
+    }
     await renderCurrentPage();
 
     if (typeof ResizeObserver === "function") {
@@ -263,17 +458,33 @@ export async function openPdfReader(options) {
       async goTo(pageNumber) {
         await goToPage(pageNumber);
       },
+      async search(query, direction = 1) {
+        searchInput.value = String(query || "");
+        if (String(query || "").trim() !== searchQuery) {
+          searchQuery = "";
+          searchResults = [];
+          searchCursor = -1;
+        }
+        await moveSearch(direction < 0 ? -1 : 1);
+        return { query: searchQuery, results: searchResults.slice(), cursor: searchCursor };
+      },
       async destroy() {
         if (destroyed) return;
         destroyed = true;
         if (resizeObserver) resizeObserver.disconnect();
         resizeObserver = null;
+        searchGeneration += 1;
+        if (activeTextLayer && typeof activeTextLayer.cancel === "function") {
+          try { activeTextLayer.cancel(); } catch (_) {}
+        }
+        activeTextLayer = null;
         if (renderTask) {
           try { renderTask.cancel(); } catch (_) {}
           renderTask = null;
         }
         try { await loadingTask.destroy(); } catch (_) {}
         pdf = null;
+        textLayerContainer.replaceChildren();
         container.replaceChildren();
         delete container.dataset.pdfReader;
         delete container.dataset.readerMode;

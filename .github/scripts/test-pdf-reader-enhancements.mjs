@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
+const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
+const readerCss = fs.readFileSync("pages/assets/epub-lab.css", "utf8");
+const readerHtml = fs.readFileSync("pages/epub-lab/index.html", "utf8");
+const worker = fs.readFileSync("pages/service-worker.js", "utf8");
+const annotationsApi = fs.readFileSync("functions/api/reading/annotations.js", "utf8");
+
+function makePdfFixture() {
+  const stream = "BT /F1 18 Tf 72 720 Td (FRAME Reader searchable PDF fixture) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "\nendstream"
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = [0];
+  for (let i = 0; i < objects.length; i += 1) {
+    offsets.push(new TextEncoder().encode(body).length);
+    body += (i + 1) + " 0 obj\n" + objects[i] + "\nendobj\n";
+  }
+  const xrefOffset = new TextEncoder().encode(body).length;
+  body += "xref\n0 " + (objects.length + 1) + "\n";
+  body += "0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) body += String(offset).padStart(10, "0") + " 00000 n \n";
+  body += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\n";
+  body += "startxref\n" + xrefOffset + "\n%%EOF";
+  return body;
+}
+const fixture = makePdfFixture();
+const fixtureBytes = new TextEncoder().encode(fixture);
+const xrefOffset = Number(fixture.split("startxref\n")[1].split("\n")[0]);
+assert.ok(fixture.startsWith("%PDF-1.4"), "fixture contains a valid PDF header");
+assert.equal(new TextDecoder().decode(fixtureBytes.slice(xrefOffset, xrefOffset + 4)), "xref", "fixture xref offset resolves to the cross-reference table");
+assert.ok(fixture.includes("/Count 1"), "fixture declares one page");
+assert.ok(fixture.includes("FRAME Reader searchable PDF fixture"), "fixture includes extractable text");
+assert.ok(fixture.includes("/Root 1 0 R"), "fixture trailer points to its catalog");
+
+// Exercise the actual pinned PDF.js parser against the generated fixture. This
+// parser smoke test complements the static integration checks; browser canvas
+// and selectable TextLayer interaction still require device/browser E2E.
+const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+const loadingTask = pdfjs.getDocument({
+  data: fixtureBytes,
+  useSystemFonts: true,
+  isEvalSupported: false
+});
+const parsedDocument = await loadingTask.promise;
+try {
+  assert.equal(parsedDocument.numPages, 1, "PDF.js parses the fixture page count");
+  const parsedPage = await parsedDocument.getPage(1);
+  const parsedText = await parsedPage.getTextContent();
+  assert.match(parsedText.items.map(item => item.str || "").join(" "), /FRAME Reader searchable PDF fixture/,
+    "PDF.js extracts searchable text from the fixture");
+  parsedPage.cleanup();
+} finally {
+  await loadingTask.destroy();
+}
+
+
+assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
+assert.ok(pdfReader.includes("textContentSource: textContent"), "TextLayer uses the PDF.js 6.x textContentSource API");
+assert.ok(pdfReader.includes("async function buildSearchResults("), "PDF full-text search scans text page by page");
+assert.ok(pdfReader.includes("pageNumber <= pdf.numPages"), "full-text search traverses the document");
+assert.ok(pdfReader.includes("page.cleanup()"), "search releases extracted page resources");
+assert.ok(pdfReader.includes("async function collectOutline(") && pdfReader.includes("pdf.getOutline()"), "PDF outline reads the embedded navigation tree");
+assert.ok(pdfReader.includes('pageInput.type = "number"'), "PDF supports direct page-number entry");
+assert.ok(pdfReader.includes('searchInput.type = "search"'), "PDF exposes full-document search");
+assert.ok(pdfReader.includes("disableAutoFetch: true"), "PDF loading remains range-driven and on-demand");
+
+assert.ok(reader.includes("frame-pdf:") && reader.includes("libraryStore.listAnnotations(pdfAnnotationBookId)"), "PDF bookmarks use and restore through D1 annotations");
+assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("pdfReader.goTo(bookmarkTarget(bookmark))"), "PDF outline and bookmarks navigate within the Reader");
+assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
+assert.ok(readerCss.includes("frame-pdf-text-layer"), "PDF text layer has selectable overlay styles");
+assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-navigation-r1"), "Reader HTML loads the updated stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-navigation-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-navigation-r1"), "Service Worker precaches the updated PDF module");
+process.stdout.write("PDF reader enhancement regression checks passed.\n");

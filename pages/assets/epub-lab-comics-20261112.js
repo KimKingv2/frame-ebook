@@ -680,8 +680,11 @@
   }
 
   function bookmarkTarget(bookmark) {
-    var fixed = String(bookmark && bookmark.cfi || '').match(/^frame-fixed:(\d+)$/);
-    return fixed ? Number(fixed[1]) : String(bookmark && bookmark.cfi || '');
+    var cfi = String(bookmark && bookmark.cfi || '');
+    var fixed = cfi.match(/^frame-fixed:(\d+)$/);
+    if (fixed) return Number(fixed[1]);
+    var pdf = cfi.match(/^frame-pdf:(\d+)$/);
+    return pdf ? Number(pdf[1]) + 1 : cfi;
   }
 
   function syncBookmarkButton() {
@@ -736,9 +739,10 @@
       quote.textContent = bookmark.quote || '已保存的閱讀位置';
       content.append(kind, quote);
       content.addEventListener('click', async function () {
-        if (!view) return;
+        if (!view && !pdfReader) return;
         try {
-          await view.goTo(bookmarkTarget(bookmark));
+          if (pdfReader) await pdfReader.goTo(bookmarkTarget(bookmark));
+          else await view.goTo(bookmarkTarget(bookmark));
           closeFootnotePopover();
           if (isReaderDrawerLayout() && typeof window.frameReaderCloseSidebar === 'function') {
             window.frameReaderCloseSidebar();
@@ -1813,22 +1817,22 @@
 
     var bookmarkButton = el('reader-bookmark-toggle');
     if (bookmarkButton) {
-      bookmarkButton.disabled = true;
-      bookmarkButton.setAttribute('aria-label', 'PDF 目前僅保存閱讀頁碼');
-      bookmarkButton.title = 'PDF 目前僅保存閱讀頁碼';
+      bookmarkButton.disabled = false;
+      bookmarkButton.setAttribute('aria-label', '將目前 PDF 頁面加入書籤');
+      bookmarkButton.title = '將目前 PDF 頁面加入書籤';
     }
     var sidebarToggle = el('reader-sidebar-toggle');
     if (sidebarToggle) {
-      sidebarToggle.disabled = true;
-      sidebarToggle.setAttribute('aria-label', 'PDF 目前不提供 EPUB 目錄與文字標註');
-      sidebarToggle.title = 'PDF 目前不提供 EPUB 目錄與文字標註';
+      sidebarToggle.disabled = false;
+      sidebarToggle.setAttribute('aria-label', 'PDF 目錄與書籤');
+      sidebarToggle.title = '顯示或隱藏 PDF 目錄與書籤';
     }
     var tocTree = el('toc-tree');
     if (tocTree) {
       tocTree.replaceChildren();
       var emptyToc = document.createElement('p');
       emptyToc.className = 'toc-tree-empty';
-      emptyToc.textContent = 'PDF 頁碼導覽由下方上一頁／下一頁控制。';
+      emptyToc.textContent = '正在讀取 PDF 內嵌目錄……';
       tocTree.appendChild(emptyToc);
     }
 
@@ -1841,7 +1845,7 @@
     updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261213-pdf-range-r2');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-navigation-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
@@ -1850,6 +1854,46 @@
       onStatus: function (message) {
         setText('reader-status', message);
         setText('engine-status', 'PDF.js · 按頁 Range 載入');
+      },
+      onOutline: function (entries) {
+        var tree = el('toc-tree');
+        if (!tree) return;
+        tree.replaceChildren();
+        var select = el('toc-select');
+        if (select) {
+          select.replaceChildren();
+          var placeholder = document.createElement('option');
+          placeholder.value = '';
+          placeholder.textContent = entries.length ? '選擇章節' : '此 PDF 沒有內嵌目錄';
+          select.appendChild(placeholder);
+        }
+        if (!entries.length) {
+          var empty = document.createElement('p');
+          empty.className = 'toc-tree-empty';
+          empty.textContent = '這份 PDF 沒有內嵌目錄，可使用頁碼跳轉或全文搜尋。';
+          tree.appendChild(empty);
+          return;
+        }
+        entries.forEach(function (entry) {
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'pdf-outline-item';
+          button.style.paddingInlineStart = (10 + Math.min(12, entry.level || 0) * 12) + 'px';
+          button.textContent = String(entry.title || '未命名章節');
+          button.title = button.textContent + ' · 第 ' + entry.pageNumber + ' 頁';
+          button.addEventListener('click', function () {
+            if (pdfReader) pdfReader.goTo(entry.pageNumber).catch(function (error) {
+              setText('reader-status', '無法跳至 PDF 章節：' + (error.message || String(error)));
+            });
+          });
+          tree.appendChild(button);
+          if (select) {
+            var option = document.createElement('option');
+            option.value = String(entry.pageNumber);
+            option.textContent = String(entry.title || '未命名章節');
+            select.appendChild(option);
+          }
+        });
       },
       onPageChange: function (detail) {
         if (currentBookId !== String(bookId || '')) return;
@@ -1866,6 +1910,7 @@
         setReaderProgressMeter('reader-book-progress', percent);
         el('prev-page').disabled = Number(detail.index) <= 0;
         el('next-page').disabled = Number(detail.index) >= Number(detail.pageCount) - 1;
+        syncBookmarkButton();
         if (!restoring) {
           queueLibraryProgress({
             index: Number(detail.index) || 0,
@@ -1878,6 +1923,18 @@
     });
 
     restoring = false;
+    var pdfAnnotationBookId = currentBookId;
+    libraryStore.listAnnotations(pdfAnnotationBookId).then(function (annotations) {
+      if (currentBookId !== pdfAnnotationBookId || !pdfReader) return;
+      activeAnnotations = (Array.isArray(annotations) ? annotations : []).filter(function (annotation) {
+        return annotation.type === 'bookmark' && /^frame-pdf:\d+$/.test(String(annotation.cfi || ''));
+      });
+      renderBookmarkList();
+      syncBookmarkButton();
+    }).catch(function (error) {
+      console.warn('FRAME Reader could not restore PDF bookmarks:', error);
+      setText('reader-status', 'PDF 已開啟；雲端書籤暫時無法載入。');
+    });
     var pdfPageCount = Number(pdfReader && pdfReader.pageCount) || 0;
     libraryStore.updateBook(currentBookId, {
       pageCount: pdfPageCount,
