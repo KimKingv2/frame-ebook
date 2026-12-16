@@ -106,7 +106,8 @@ function fakeBucket(options = {}) {
 }
 
 async function callDelete(options = {}) {
-  const id = await readerBookIdForFilename("Book.epub");
+  const fileName = options.fileName || options.db?.indexed?.name || "Book.epub";
+  const id = await readerBookIdForFilename(fileName);
   const db = fakeDb(options.db || {});
   const bucket = fakeBucket(options.bucket || {});
   const response = await deleteBook({
@@ -197,4 +198,37 @@ test("missing catalogue entry is reported without deleting any data", async () =
   assert.equal(response.status, 404);
   assert.equal(db.batchCalls, 0);
   assert.equal(bucket.deleted.length, 0);
+});
+
+
+test("PDF books can be deleted and PDF filename duplicates preserve shared reading data", async () => {
+  const fileName = "Book.pdf";
+  const duplicate = {
+    name: fileName,
+    path: "/Other/Book.pdf",
+    library: "books",
+    root_path: "/Other"
+  };
+  const { response, data, db } = await callDelete({
+    fileName,
+    db: {
+      indexed: { name: fileName, format: "PDF" },
+      duplicateRows: [duplicate],
+      oldHashes: []
+    },
+    requestOverrides: {
+      book: { path: "/Books/" + fileName }
+    }
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(data.fileName, fileName);
+  assert.equal(data.personalDataDeleted, false);
+  assert.equal(data.preservedPersonalDataReason, "same_filename_elsewhere");
+  const duplicateQuery = db.statements.find(statement =>
+    /SELECT DISTINCT name,path,library,root_path FROM cloud_catalog/.test(statement.sql)
+  );
+  assert.ok(duplicateQuery);
+  assert.match(duplicateQuery.sql, /format IN \('EPUB','CBZ','PDF'\)/);
 });
