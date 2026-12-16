@@ -6,8 +6,11 @@
  * Book query strings are deliberately removed from shell cache keys.
  */
 // Keep the legacy EPUB 2 fixed-layout parser in the versioned core asset graph.
-const CACHE_VERSION = "20261216-font-first-render-r1";
+const CACHE_VERSION = "20261216-font-persistent-cache-r1";
 const CACHE_PREFIX = "frame-reader-pwa-";
+const FONT_CACHE = "frame-reader-fonts-v1";
+const FONT_PATH = "/assets/fonts/NotoSansTC-VF.ttf";
+const CORE_FONTS = ["/assets/fonts/NotoSansTC-VF.ttf?v=20261216-font-persistent-cache-r1"];
 const SHELL_CACHE = CACHE_PREFIX + "shell-" + CACHE_VERSION;
 const ASSET_CACHE = CACHE_PREFIX + "assets-" + CACHE_VERSION;
 
@@ -30,7 +33,7 @@ const CORE_ASSETS = [
   "/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1",
   "/assets/cloud-library.css?v=20261213-live-folder-shelf-r1",
   "/assets/epub-lab.css?v=20261213-pdf-range-r1",
-  "/assets/flutter-reader-parity.css?v=20261216-font-first-render-r1",
+  "/assets/flutter-reader-parity.css?v=20261216-font-persistent-cache-r1",
   "/assets/reading-stats.css",
   "/assets/legacy-cleanup.js?v=20261116-cleanup-r1",
   "/assets/library.js?v=20261214-bilingual-search-r1",
@@ -62,7 +65,6 @@ const CORE_ASSETS = [
   "/vendor/foliate-js/fixed-layout.js?v=20261215-range-recovery-r1",
   "/vendor/foliate-js/paginator.js?v=20261216-font-first-render-r1",
   "/mac/runtime.js",
-  "/assets/fonts/NotoSansTC-VF.ttf",
   "/assets/icons/Icon-192.png?v=20261215-pwa-assets-r1",
   "/assets/icons/Icon-512.png?v=20261215-pwa-assets-r1",
   "/assets/icons/Icon-maskable-192.png?v=20261215-pwa-assets-r1",
@@ -133,6 +135,53 @@ async function precacheAsset(path) {
   }
 }
 
+async function pruneFontVersions(cache, currentUrl) {
+  const current = new URL(currentUrl);
+  const keys = await cache.keys();
+  await Promise.all(keys.filter(key => {
+    const candidate = new URL(key.url);
+    return candidate.pathname === current.pathname && candidate.href !== current.href;
+  }).map(key => cache.delete(key)));
+}
+
+async function precachePersistentFont(path) {
+  const url = new URL(path, self.location.origin);
+  const request = new Request(url.href, { method: "GET", credentials: "same-origin", cache: "reload" });
+  const cache = await caches.open(FONT_CACHE);
+  if (await cache.match(request)) {
+    await pruneFontVersions(cache, url.href);
+    return;
+  }
+  try {
+    const response = await fetch(request);
+    if (isCacheableStaticResponse(response)) {
+      await cache.put(request, response.clone());
+      await pruneFontVersions(cache, url.href);
+    }
+  } catch (_) {
+    // Keep a previously cached font if the new version cannot be downloaded.
+  }
+}
+
+async function handlePersistentFontAsset(request) {
+  const cache = await caches.open(FONT_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
+  try {
+    const response = await fetch(request);
+    if (isCacheableStaticResponse(response)) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch (_) {
+    return new Response("FRAME Reader：字體尚未下載完成，請先在線上開啟一次。", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
+}
+
 async function trimAssetCache(cache) {
   const keys = await cache.keys();
   const excess = keys.length - 220;
@@ -183,6 +232,7 @@ self.addEventListener("install", event => {
   event.waitUntil((async () => {
     await Promise.all(APP_ROUTES.map(precacheRoute));
     await Promise.all(CORE_ASSETS.map(precacheAsset));
+    await Promise.all(CORE_FONTS.map(precachePersistentFont));
     await self.skipWaiting();
   })());
 });
@@ -213,5 +263,9 @@ self.addEventListener("fetch", event => {
 
   // API, Access, signed file delivery, health and user-selected OpenList URLs
   // never enter this branch and are never written into Cache Storage.
+  if (url.pathname === FONT_PATH) {
+    event.respondWith(handlePersistentFontAsset(request));
+    return;
+  }
   if (isStaticUiAsset(url)) event.respondWith(handleStaticAsset(request));
 });
