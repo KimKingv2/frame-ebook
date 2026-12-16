@@ -4450,3 +4450,8 @@ html[data-reader-format="pdf"] .reader-controls {
 .frame-pdf-annotation-rect.is-note { border-bottom:1.5px solid rgba(152,115,214,.9); background:rgba(152,115,214,.16); }
 .frame-pdf-note-marker { position:absolute; z-index:1; display:flex; align-items:center; justify-content:center; width:16px; height:16px; margin:-8px 0 0 -8px; border:1px solid rgba(255,255,255,.86); border-radius:50%; color:#fff; background:#8061c6; box-shadow:0 1px 5px rgba(0,0,0,.42); font-size:10px; line-height:1; }
 .frame-pdf-text-layer { z-index:3; }
+
+
+/* Keep the selection toolbar above PDF.js layers and fully interactive. */
+.annotation-selection-toolbar { z-index:10050 !important; pointer-events:auto !important; }
+.annotation-selection-toolbar button { pointer-events:auto !important; touch-action:manipulation; }
