@@ -1032,6 +1032,7 @@
         hideSelectionToolbar(true);
       }
     }
+    // Match pointerdown and pointerup to the same button so drag-outs never activate an action.
     toolbar.addEventListener('pointerdown', function (event) {
       event.stopPropagation();
       var button = event.target && event.target.closest ? event.target.closest('button') : null;
