@@ -1,5 +1,44 @@
 const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
 
+export function getPdfSpreadPages(pageNumber, pageCount, columns = 1) {
+  const total = Math.max(0, Math.trunc(Number(pageCount) || 0));
+  if (!total) return [];
+  const width = Number(columns) === 2 ? 2 : 1;
+  const page = Math.max(1, Math.min(total, Math.trunc(Number(pageNumber) || 1)));
+  const first = Math.floor((page - 1) / width) * width + 1;
+  return Array.from({ length: Math.min(width, total - first + 1) }, (_, index) => first + index);
+}
+
+export function findPdfVirtualRow(rowOffsets, offset) {
+  const offsets = Array.isArray(rowOffsets) ? rowOffsets : [];
+  const rowCount = Math.max(0, offsets.length - 1);
+  if (!rowCount) return 0;
+  const target = Math.max(0, Number(offset) || 0);
+  let low = 0;
+  let high = rowCount;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (offsets[middle + 1] <= target) low = middle + 1;
+    else high = middle;
+  }
+  return Math.max(0, Math.min(rowCount - 1, low));
+}
+
+export function getPdfVirtualRowRange(rowOffsets, scrollTop, viewportHeight, overscan = 1) {
+  const offsets = Array.isArray(rowOffsets) ? rowOffsets : [];
+  const rowCount = Math.max(0, offsets.length - 1);
+  if (!rowCount) return { start: 0, end: -1 };
+  const top = Math.max(0, Number(scrollTop) || 0);
+  const height = Math.max(1, Number(viewportHeight) || 1);
+  const buffer = Math.max(0, Math.min(4, Math.trunc(Number(overscan) || 0)));
+  const first = findPdfVirtualRow(offsets, top);
+  const last = findPdfVirtualRow(offsets, top + height);
+  return {
+    start: Math.max(0, first - buffer),
+    end: Math.min(rowCount - 1, last + buffer)
+  };
+}
+
 export async function openPdfReader(options) {
   const config = options && typeof options === "object" ? options : {};
   const container = config.container;
@@ -19,7 +58,6 @@ export async function openPdfReader(options) {
   let destroyed = false;
   let pdf = null;
   let renderTask = null;
-  let activeTextLayer = null;
   let searchQuery = "";
   let searchResults = [];
   let searchCursor = -1;
@@ -86,8 +124,23 @@ export async function openPdfReader(options) {
   let zoom = 0;
   let fitMode = ["width", "page", "height"].includes(String(config.initialFit)) ? String(config.initialFit) : "width";
   let rotation = [0, 90, 180, 270].includes(Number(config.initialRotation)) ? Number(config.initialRotation) : 0;
+  let flowMode = config.initialFlow === "scrolled" ? "scrolled" : "paginated";
+  let pageLayout = config.initialLayout === "double" ? "double" : "single";
+  let columns = pageLayout === "double" ? 2 : 1;
   let resizeObserver = null;
-  let lastRenderedPage = null;
+  let rowCount = 0;
+  let rowGap = 22;
+  let estimatedRowHeight = 760;
+  let rowHeights = [];
+  let rowOffsets = [0];
+  let rowElements = new Map();
+  let renderTasks = new Map();
+  let layoutGeneration = 0;
+  let lastReportedPage = null;
+  let updateScheduled = false;
+  let updateRunning = false;
+  let updatePending = false;
+  let scheduledFrame = 0;
 
   container.replaceChildren();
   container.dataset.pdfReader = "true";
@@ -138,6 +191,34 @@ export async function openPdfReader(options) {
   rotationLabel.className = "frame-pdf-rotation-label";
   rotationLabel.setAttribute("aria-live", "polite");
 
+  const flowModeSelect = document.createElement("select");
+  flowModeSelect.className = "frame-pdf-layout-select";
+  flowModeSelect.setAttribute("aria-label", "PDF 閱讀方式");
+  [
+    ["paginated", "翻頁模式"],
+    ["scrolled", "連續捲動"]
+  ].forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    flowModeSelect.appendChild(option);
+  });
+  flowModeSelect.value = flowMode;
+
+  const pageLayoutSelect = document.createElement("select");
+  pageLayoutSelect.className = "frame-pdf-layout-select";
+  pageLayoutSelect.setAttribute("aria-label", "PDF 單頁或雙頁顯示");
+  [
+    ["single", "單頁"],
+    ["double", "雙頁"]
+  ].forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    pageLayoutSelect.appendChild(option);
+  });
+  pageLayoutSelect.value = pageLayout;
+
   const pageJumpLabel = document.createElement("label");
   pageJumpLabel.className = "frame-pdf-page-jump";
   pageJumpLabel.textContent = "頁碼";
@@ -175,21 +256,23 @@ export async function openPdfReader(options) {
   searchLabel.setAttribute("role", "status");
   searchLabel.textContent = "輸入文字後按 Enter 搜尋";
   searchGroup.append(searchInput, searchPrevious, searchNext, searchLabel);
-  toolbar.append(zoomOut, zoomLabel, zoomIn, fitModeSelect, rotationButton, rotationLabel, pageJumpLabel, searchGroup);
+  toolbar.append(zoomOut, zoomLabel, zoomIn, fitModeSelect, rotationButton, rotationLabel, flowModeSelect, pageLayoutSelect, pageJumpLabel, searchGroup);
 
   const pageWrap = document.createElement("div");
   pageWrap.className = "frame-pdf-page-wrap";
   pageWrap.setAttribute("aria-live", "polite");
-  const pageStage = document.createElement("div");
-  pageStage.className = "frame-pdf-page-stage";
-  const canvas = document.createElement("canvas");
-  canvas.className = "frame-pdf-canvas";
-  canvas.setAttribute("aria-label", "PDF 頁面");
-  const textLayerContainer = document.createElement("div");
-  textLayerContainer.className = "frame-pdf-text-layer textLayer";
-  textLayerContainer.setAttribute("aria-label", "可選取的 PDF 文字");
-  pageStage.append(canvas, textLayerContainer);
-  pageWrap.appendChild(pageStage);
+  const pageStack = document.createElement("div");
+  pageStack.className = "frame-pdf-page-stack";
+  const topSpacer = document.createElement("div");
+  topSpacer.className = "frame-pdf-virtual-spacer";
+  topSpacer.setAttribute("aria-hidden", "true");
+  const pageWindow = document.createElement("div");
+  pageWindow.className = "frame-pdf-page-window";
+  const bottomSpacer = document.createElement("div");
+  bottomSpacer.className = "frame-pdf-virtual-spacer";
+  bottomSpacer.setAttribute("aria-hidden", "true");
+  pageStack.append(topSpacer, pageWindow, bottomSpacer);
+  pageWrap.appendChild(pageStack);
 
   const footer = document.createElement("div");
   footer.className = "frame-pdf-footer";
@@ -294,6 +377,8 @@ export async function openPdfReader(options) {
       : "手動 " + Math.round(zoom * 100) + "%";
     fitModeSelect.value = zoom === 0 ? fitMode : "manual";
     rotationLabel.textContent = rotation + "°";
+    flowModeSelect.value = flowMode;
+    pageLayoutSelect.value = pageLayout;
     zoomOut.disabled = zoom !== 0 && zoom <= 0.6;
     zoomIn.disabled = zoom !== 0 && zoom >= 2.4;
   }
@@ -302,14 +387,16 @@ export async function openPdfReader(options) {
     return ((Number(page.rotate) || 0) + rotation) % 360;
   }
 
-  function getRenderScale(page) {
+  function getRenderScale(page, rowColumns = columns) {
     const base = page.getViewport({ scale: 1, rotation: getPageRotation(page) });
-    const availableWidth = Math.max(1, pageWrap.clientWidth - 32);
-    const availableHeight = Math.max(1, pageWrap.clientHeight - 32);
+    const gapWidth = rowGap * Math.max(0, rowColumns - 1);
+    const availableWidth = Math.max(1, pageWrap.clientWidth - 36 - gapWidth);
+    const availableHeight = Math.max(1, pageWrap.clientHeight - 36);
     if (zoom !== 0) return zoom;
-    const widthScale = availableWidth / base.width;
+    const widthScale = availableWidth / (base.width * rowColumns);
     const heightScale = availableHeight / base.height;
-    const scale = fitMode === "height" ? heightScale
+    const scale = fitMode === "height"
+      ? (rowColumns === 2 ? Math.min(heightScale, widthScale) : heightScale)
       : fitMode === "page" ? Math.min(widthScale, heightScale)
       : widthScale;
     return Math.min(2.5, Math.max(0.1, scale));
@@ -319,119 +406,409 @@ export async function openPdfReader(options) {
     if (typeof config.onSettingsChange !== "function") return;
     config.onSettingsChange({
       pdfFit: fitMode,
-      pdfRotation: String(rotation)
+      pdfRotation: String(rotation),
+      pdfFlow: flowMode,
+      pdfPageLayout: pageLayout
     });
   }
 
-  async function renderCurrentPage() {
-    if (destroyed || !pdf) return;
-    if (renderTask) {
-      try { renderTask.cancel(); } catch (_) {}
-      renderTask = null;
+  function rebuildRowOffsets() {
+    rowOffsets = new Array(rowCount + 1);
+    rowOffsets[0] = 0;
+    for (let index = 0; index < rowCount; index += 1) {
+      rowOffsets[index + 1] = rowOffsets[index] + Math.max(1, Number(rowHeights[index]) || estimatedRowHeight);
     }
+  }
 
-    const pageNumber = Math.max(1, Math.min(pdf.numPages, currentPage));
-    currentPage = pageNumber;
-    status("正在讀取 PDF 第 " + pageNumber + " 頁……");
-
-    const page = await pdf.getPage(pageNumber);
-    if (destroyed || !pdf || pageNumber !== currentPage) return;
-
-    const scale = getRenderScale(page);
-    const viewport = page.getViewport({ scale, rotation: getPageRotation(page) });
-    const pixelRatio = Math.min(1.75, Math.max(1, Number(window.devicePixelRatio) || 1));
-    const pixelWidth = Math.max(1, Math.floor(viewport.width * pixelRatio));
-    const pixelHeight = Math.max(1, Math.floor(viewport.height * pixelRatio));
-
-    // Keep one page canvas only. Avoid allocating a full-document canvas set.
-    canvas.width = pixelWidth;
-    canvas.height = pixelHeight;
-    canvas.style.width = Math.floor(viewport.width) + "px";
-    canvas.style.height = Math.floor(viewport.height) + "px";
-    canvas.style.maxWidth = "none";
-    pageStage.style.width = Math.floor(viewport.width) + "px";
-    pageStage.style.height = Math.floor(viewport.height) + "px";
-    textLayerContainer.style.width = Math.floor(viewport.width) + "px";
-    textLayerContainer.style.height = Math.floor(viewport.height) + "px";
-    textLayerContainer.replaceChildren();
-    if (activeTextLayer && typeof activeTextLayer.cancel === "function") {
-      try { activeTextLayer.cancel(); } catch (_) {}
-    }
-    activeTextLayer = null;
-
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) throw new Error("目前裝置無法建立 PDF 畫布。");
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, viewport.width, viewport.height);
-
-    const activeTask = page.render({
-      canvasContext: context,
-      viewport,
-      background: "#ffffff"
-    });
-    renderTask = activeTask;
-    try {
-      await activeTask.promise;
-    } catch (error) {
-      if (!(error && error.name === "RenderingCancelledException")) throw error;
+  function updateSpacers(start, end) {
+    if (flowMode !== "scrolled" || end < start) {
+      topSpacer.style.height = "0px";
+      bottomSpacer.style.height = "0px";
       return;
-    } finally {
-      if (renderTask === activeTask) renderTask = null;
     }
+    topSpacer.style.height = Math.max(0, rowOffsets[start] || 0) + "px";
+    bottomSpacer.style.height = Math.max(0, (rowOffsets[rowCount] || 0) - (rowOffsets[end + 1] || 0)) + "px";
+  }
 
-    if (destroyed || pageNumber !== currentPage) return;
-    try {
-      const textContent = await page.getTextContent();
-      if (!destroyed && pageNumber === currentPage && typeof pdfjs.TextLayer === "function") {
-        const textLayer = new pdfjs.TextLayer({
-          textContentSource: textContent,
-          container: textLayerContainer,
-          viewport
-        });
-        activeTextLayer = textLayer;
-        await textLayer.render();
-      }
-    } catch (error) {
-      textLayerContainer.replaceChildren();
-      status("PDF 頁面已顯示，但文字選取層載入失敗：" + (error.message || String(error)));
+  function releasePageSlot(slot) {
+    if (!slot) return;
+    const pageNumber = Number(slot.dataset.pageNumber);
+    const task = slot._framePdfRenderTask || renderTasks.get(pageNumber);
+    if (task) {
+      try { task.cancel(); } catch (_) {}
     }
-    if (destroyed || pageNumber !== currentPage) return;
-    lastRenderedPage = pageNumber;
-    pageLabel.textContent = "第 " + pageNumber + " / " + pdf.numPages + " 頁";
-    pageInput.value = String(pageNumber);
+    renderTasks.delete(pageNumber);
+    if (slot._framePdfTextLayer && typeof slot._framePdfTextLayer.cancel === "function") {
+      try { slot._framePdfTextLayer.cancel(); } catch (_) {}
+    }
+    slot._framePdfTextLayer = null;
+    if (slot._framePdfPage && typeof slot._framePdfPage.cleanup === "function") {
+      try { slot._framePdfPage.cleanup(); } catch (_) {}
+    }
+    slot._framePdfPage = null;
+    const canvas = slot.querySelector("canvas");
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    const textLayer = slot.querySelector(".frame-pdf-text-layer");
+    if (textLayer) textLayer.replaceChildren();
+    delete slot.dataset.rendered;
+    slot._framePdfPromise = null;
+  }
+
+  function releaseRow(row) {
+    if (!row) return;
+    Array.from(row.querySelectorAll(".frame-pdf-page-slot")).forEach(releasePageSlot);
+    row.remove();
+  }
+
+  function clearWindowRows() {
+    for (const row of rowElements.values()) releaseRow(row);
+    rowElements.clear();
+    pageWindow.replaceChildren();
+    topSpacer.style.height = "0px";
+    bottomSpacer.style.height = "0px";
+  }
+
+  function createPageRow(rowIndex) {
+    const row = document.createElement("div");
+    row.className = "frame-pdf-row";
+    row.dataset.rowIndex = String(rowIndex);
+    row.style.gridTemplateColumns = "repeat(" + columns + ", minmax(0, 1fr))";
+    const firstPage = rowIndex * columns + 1;
+    const lastPage = Math.min(pdf.numPages, firstPage + columns - 1);
+    for (let pageNumber = firstPage; pageNumber <= lastPage; pageNumber += 1) {
+      const slot = document.createElement("div");
+      slot.className = "frame-pdf-page-slot";
+      slot.dataset.pageNumber = String(pageNumber);
+      slot.style.minHeight = Math.max(120, estimatedRowHeight - rowGap) + "px";
+      const stage = document.createElement("div");
+      stage.className = "frame-pdf-page-stage";
+      const canvas = document.createElement("canvas");
+      canvas.className = "frame-pdf-canvas";
+      canvas.setAttribute("aria-label", "PDF 第 " + pageNumber + " 頁");
+      const textLayer = document.createElement("div");
+      textLayer.className = "frame-pdf-text-layer textLayer";
+      textLayer.setAttribute("aria-label", "第 " + pageNumber + " 頁可選取文字");
+      stage.append(canvas, textLayer);
+      slot.appendChild(stage);
+      row.appendChild(slot);
+    }
+    return row;
+  }
+
+  function insertWindowRows(start, end) {
+    for (const [rowIndex, row] of rowElements.entries()) {
+      if (rowIndex < start || rowIndex > end) {
+        releaseRow(row);
+        rowElements.delete(rowIndex);
+      }
+    }
+    for (let rowIndex = start; rowIndex <= end; rowIndex += 1) {
+      if (rowElements.has(rowIndex)) continue;
+      const row = createPageRow(rowIndex);
+      let before = null;
+      for (let next = rowIndex + 1; next <= end; next += 1) {
+        if (rowElements.has(next)) {
+          before = rowElements.get(next);
+          break;
+        }
+      }
+      pageWindow.insertBefore(row, before);
+      rowElements.set(rowIndex, row);
+    }
+  }
+
+  async function renderPageSlot(pageNumber, slot, generation) {
+    if (destroyed || !pdf || generation !== layoutGeneration || !slot.isConnected) return;
+    if (slot.dataset.rendered === "true" && slot.dataset.renderVersion === String(generation)) return;
+    if (slot._framePdfPromise) return slot._framePdfPromise;
+
+    const task = (async () => {
+      const page = await pdf.getPage(pageNumber);
+      if (destroyed || !pdf || generation !== layoutGeneration || !slot.isConnected) {
+        page.cleanup();
+        return;
+      }
+      slot._framePdfPage = page;
+      const rowColumns = Math.max(1, slot.parentElement.querySelectorAll(".frame-pdf-page-slot").length);
+      const scale = getRenderScale(page, rowColumns);
+      const viewport = page.getViewport({ scale, rotation: getPageRotation(page) });
+      const pixelRatio = Math.min(1.75, Math.max(1, Number(window.devicePixelRatio) || 1));
+      const pixelWidth = Math.max(1, Math.floor(viewport.width * pixelRatio));
+      const pixelHeight = Math.max(1, Math.floor(viewport.height * pixelRatio));
+      const stage = slot.querySelector(".frame-pdf-page-stage");
+      const canvas = slot.querySelector("canvas");
+      const textLayerContainer = slot.querySelector(".frame-pdf-text-layer");
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      canvas.style.width = Math.floor(viewport.width) + "px";
+      canvas.style.height = Math.floor(viewport.height) + "px";
+      canvas.style.maxWidth = "none";
+      stage.style.width = Math.floor(viewport.width) + "px";
+      stage.style.height = Math.floor(viewport.height) + "px";
+      textLayerContainer.style.width = Math.floor(viewport.width) + "px";
+      textLayerContainer.style.height = Math.floor(viewport.height) + "px";
+      textLayerContainer.replaceChildren();
+
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("目前裝置無法建立 PDF 畫布。");
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, viewport.width, viewport.height);
+
+      const activeTask = page.render({
+        canvasContext: context,
+        viewport,
+        background: "#ffffff"
+      });
+      slot._framePdfRenderTask = activeTask;
+      renderTasks.set(pageNumber, activeTask);
+      try {
+        await activeTask.promise;
+      } catch (error) {
+        if (error && error.name === "RenderingCancelledException") return;
+        throw error;
+      } finally {
+        if (renderTasks.get(pageNumber) === activeTask) renderTasks.delete(pageNumber);
+        if (slot._framePdfRenderTask === activeTask) slot._framePdfRenderTask = null;
+      }
+      if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
+
+      try {
+        const textContent = await page.getTextContent();
+        if (!destroyed && generation === layoutGeneration && slot.isConnected &&
+            typeof pdfjs.TextLayer === "function") {
+          const textLayer = new pdfjs.TextLayer({
+            textContentSource: textContent,
+            container: textLayerContainer,
+            viewport
+          });
+          slot._framePdfTextLayer = textLayer;
+          await textLayer.render();
+        }
+      } catch (error) {
+        textLayerContainer.replaceChildren();
+        status("PDF 第 " + pageNumber + " 頁已顯示，但文字選取層載入失敗：" +
+          (error.message || String(error)));
+      }
+      if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
+      slot.style.minHeight = "0";
+      slot.dataset.renderVersion = String(generation);
+      slot.dataset.rendered = "true";
+      page.cleanup();
+      slot._framePdfPage = null;
+    })();
+    slot._framePdfPromise = task;
+    try {
+      await task;
+    } finally {
+      if (slot._framePdfPromise === task) slot._framePdfPromise = null;
+    }
+  }
+
+  async function renderRow(rowIndex, generation) {
+    const row = rowElements.get(rowIndex);
+    if (!row) return;
+    const slots = Array.from(row.querySelectorAll(".frame-pdf-page-slot"));
+    for (const slot of slots) {
+      if (destroyed || generation !== layoutGeneration || !row.isConnected) return;
+      await renderPageSlot(Number(slot.dataset.pageNumber), slot, generation);
+    }
+  }
+
+  function reportCurrentPage(pageNumber, force = false) {
+    if (!pdf || destroyed) return;
+    const next = Math.max(1, Math.min(pdf.numPages, Math.trunc(Number(pageNumber) || 1)));
+    if (!force && lastReportedPage === next) return;
+    currentPage = next;
+    lastReportedPage = next;
+    const spread = getPdfSpreadPages(next, pdf.numPages, columns);
+    const label = columns === 2 && spread.length === 2
+      ? "第 " + spread[0] + "–" + spread[1] + " 頁"
+      : "第 " + next + " 頁";
+    pageLabel.textContent = label + " / " + pdf.numPages;
+    pageInput.value = String(next);
     pageInput.max = String(pdf.numPages);
     pageTotal.textContent = "/ " + pdf.numPages;
+    const spreadFirst = spread[0] || next;
+    const spreadLast = spread[spread.length - 1] || next;
     pageChanged({
-      index: pageNumber - 1,
+      index: next - 1,
       pageCount: pdf.numPages,
-      percent: pdf.numPages ? (pageNumber / pdf.numPages) * 100 : 0,
-      label: "第 " + pageNumber + " 頁"
+      percent: pdf.numPages ? (next / pdf.numPages) * 100 : 0,
+      label,
+      canPrevious: spreadFirst > 1,
+      canNext: spreadLast < pdf.numPages
     });
-    status("PDF 已載入 · 第 " + pageNumber + " / " + pdf.numPages + " 頁");
-    page.cleanup();
+    status("PDF 已載入 · " + label + " / " + pdf.numPages);
+  }
+
+  async function renderPaginatedRow(rowIndex, generation = layoutGeneration) {
+    pageWrap.scrollTop = 0;
+    clearWindowRows();
+    topSpacer.style.height = "0px";
+    bottomSpacer.style.height = "0px";
+    const row = createPageRow(rowIndex);
+    pageWindow.appendChild(row);
+    rowElements.set(rowIndex, row);
+    await renderRow(rowIndex, generation);
+    if (destroyed || generation !== layoutGeneration) return;
+    reportCurrentPage(currentPage, true);
+  }
+
+  function getCurrentAnchor() {
+    const row = findPdfVirtualRow(rowOffsets, pageWrap.scrollTop);
+    return {
+      row,
+      within: pageWrap.scrollTop - (rowOffsets[row] || 0)
+    };
+  }
+
+  async function updateContinuousWindow() {
+    if (!pdf || destroyed || flowMode !== "scrolled") return;
+    const visible = getPdfVirtualRowRange(
+      rowOffsets, pageWrap.scrollTop, pageWrap.clientHeight, 1
+    );
+    const start = visible.start;
+    const end = visible.end;
+    const generation = layoutGeneration;
+    insertWindowRows(start, end);
+    updateSpacers(start, end);
+
+    for (let rowIndex = start; rowIndex <= end; rowIndex += 1) {
+      if (destroyed || generation !== layoutGeneration) return;
+      await renderRow(rowIndex, generation);
+    }
+    if (destroyed || generation !== layoutGeneration) return;
+
+    const currentAnchor = getCurrentAnchor();
+    let changed = false;
+    for (let rowIndex = start; rowIndex <= end; rowIndex += 1) {
+      const row = rowElements.get(rowIndex);
+      if (!row) continue;
+      const measured = Math.max(120, row.getBoundingClientRect().height);
+      if (Math.abs((rowHeights[rowIndex] || 0) - measured) > 1) {
+        rowHeights[rowIndex] = measured;
+        changed = true;
+      }
+    }
+    if (changed) {
+      rebuildRowOffsets();
+      pageWrap.scrollTop = Math.max(0, (rowOffsets[currentAnchor.row] || 0) + currentAnchor.within);
+      updatePending = true;
+    }
+    updateSpacers(start, end);
+    const activeRow = findPdfVirtualRow(
+      rowOffsets,
+      pageWrap.scrollTop + Math.min(pageWrap.clientHeight * 0.35, 280)
+    );
+    reportCurrentPage(activeRow * columns + 1);
+  }
+
+  function requestContinuousWindowUpdate() {
+    if (!pdf || destroyed || flowMode !== "scrolled") return;
+    updatePending = true;
+    if (updateRunning || updateScheduled) return;
+    updateScheduled = true;
+    scheduledFrame = window.requestAnimationFrame(async () => {
+      updateScheduled = false;
+      updateRunning = true;
+      try {
+        while (updatePending && !destroyed) {
+          updatePending = false;
+          await updateContinuousWindow();
+        }
+      } catch (error) {
+        status("PDF 連續捲動載入失敗：" + (error.message || String(error)));
+      } finally {
+        updateRunning = false;
+        scheduledFrame = 0;
+        if (updatePending && !destroyed) requestContinuousWindowUpdate();
+      }
+    });
+  }
+
+  async function waitForContinuousUpdate() {
+    requestContinuousWindowUpdate();
+    while (!destroyed && (updateRunning || updateScheduled || updatePending)) {
+      await new Promise(resolve => window.requestAnimationFrame(resolve));
+    }
+  }
+
+  async function rebuildLayout() {
+    if (!pdf || destroyed) return;
+    const generation = ++layoutGeneration;
+    columns = pageLayout === "double" ? 2 : 1;
+    shell.dataset.flow = flowMode;
+    shell.dataset.layout = pageLayout;
+    updateZoomLabel();
+    updatePending = false;
+    if (scheduledFrame && typeof window.cancelAnimationFrame === "function") {
+      window.cancelAnimationFrame(scheduledFrame);
+    }
+    scheduledFrame = 0;
+    updateScheduled = false;
+    clearWindowRows();
+    while (updateRunning && !destroyed) {
+      await new Promise(resolve => window.requestAnimationFrame(resolve));
+    }
+    if (destroyed || generation !== layoutGeneration) return;
+
+    const estimatePage = await pdf.getPage(currentPage);
+    if (destroyed || generation !== layoutGeneration) {
+      estimatePage.cleanup();
+      return;
+    }
+    const estimateViewport = estimatePage.getViewport({
+      scale: getRenderScale(estimatePage, getPdfSpreadPages(currentPage, pdf.numPages, columns).length),
+      rotation: getPageRotation(estimatePage)
+    });
+    estimatedRowHeight = Math.max(180, estimateViewport.height + rowGap);
+    estimatePage.cleanup();
+
+    rowCount = Math.ceil(pdf.numPages / columns);
+    rowHeights = new Array(rowCount).fill(estimatedRowHeight);
+    rebuildRowOffsets();
+    if (flowMode === "scrolled") {
+      const targetRow = Math.floor((currentPage - 1) / columns);
+      pageWrap.scrollTop = rowOffsets[targetRow] || 0;
+      await waitForContinuousUpdate();
+    } else {
+      pageWrap.scrollTop = 0;
+      await renderPaginatedRow(Math.floor((currentPage - 1) / columns), generation);
+    }
   }
 
   async function goToPage(pageNumber) {
     if (!pdf || destroyed) return;
     const next = Math.max(1, Math.min(pdf.numPages, Math.trunc(Number(pageNumber) || 1)));
-    if (next === currentPage && lastRenderedPage === currentPage) return;
     currentPage = next;
-    pageWrap.scrollTop = 0;
-    await renderCurrentPage();
+    if (flowMode === "scrolled") {
+      const rowIndex = Math.floor((next - 1) / columns);
+      pageWrap.scrollTop = rowOffsets[rowIndex] || 0;
+      await waitForContinuousUpdate();
+      return;
+    }
+    await renderPaginatedRow(Math.floor((next - 1) / columns));
+  }
+
+  function renderAfterControlChange(message) {
+    void rebuildLayout().catch(error => status(message + (error.message || String(error))));
   }
 
   zoomOut.addEventListener("click", () => {
     const base = zoom === 0 ? 1 : zoom;
     zoom = Math.max(0.6, Math.round((base - 0.2) * 10) / 10);
     updateZoomLabel();
-    void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
+    renderAfterControlChange("PDF 重新排版失敗：");
   });
   zoomIn.addEventListener("click", () => {
     const base = zoom === 0 ? 1 : zoom;
     zoom = Math.min(2.4, Math.round((base + 0.2) * 10) / 10);
     updateZoomLabel();
-    void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
+    renderAfterControlChange("PDF 重新排版失敗：");
   });
   fitModeSelect.addEventListener("change", () => {
     const next = String(fitModeSelect.value || "");
@@ -443,14 +820,27 @@ export async function openPdfReader(options) {
     zoom = 0;
     updateZoomLabel();
     notifySettingsChanged();
-    void renderCurrentPage().catch(error => status("PDF 重新排版失敗：" + error.message));
+    renderAfterControlChange("PDF 重新排版失敗：");
   });
   rotationButton.addEventListener("click", () => {
     rotation = (rotation + 90) % 360;
     updateZoomLabel();
     notifySettingsChanged();
-    void renderCurrentPage().catch(error => status("PDF 旋轉失敗：" + error.message));
+    renderAfterControlChange("PDF 旋轉失敗：");
   });
+  flowModeSelect.addEventListener("change", () => {
+    flowMode = flowModeSelect.value === "scrolled" ? "scrolled" : "paginated";
+    updateZoomLabel();
+    notifySettingsChanged();
+    renderAfterControlChange("PDF 閱讀模式切換失敗：");
+  });
+  pageLayoutSelect.addEventListener("change", () => {
+    pageLayout = pageLayoutSelect.value === "double" ? "double" : "single";
+    updateZoomLabel();
+    notifySettingsChanged();
+    renderAfterControlChange("PDF 單／雙頁切換失敗：");
+  });
+
   const submitPageJump = () => {
     const target = Number(pageInput.value);
     if (!Number.isInteger(target) || target < 1 || (pdf && target > pdf.numPages)) {
@@ -482,7 +872,10 @@ export async function openPdfReader(options) {
     void moveSearch(-1).catch(error => status("PDF 搜尋跳轉失敗：" + error.message));
   });
 
+  pageWrap.addEventListener("scroll", requestContinuousWindowUpdate, { passive: true });
   updateZoomLabel();
+  shell.dataset.flow = flowMode;
+  shell.dataset.layout = pageLayout;
   status("正在取得 PDF 文件資訊與頁面索引……");
   try {
     pdf = await loadingTask.promise;
@@ -491,7 +884,7 @@ export async function openPdfReader(options) {
       return null;
     }
     currentPage = Math.max(1, Math.min(pdf.numPages, Math.trunc(Number(config.initialPage) || 1)));
-    status("PDF 文件已解析，共 " + pdf.numPages + " 頁，正在載入第一個閱讀頁面……");
+    status("PDF 文件已解析，共 " + pdf.numPages + " 頁，正在建立可視頁面……");
     try {
       const outline = await collectOutline();
       if (typeof config.onOutline === "function") config.onOutline(outline);
@@ -499,12 +892,13 @@ export async function openPdfReader(options) {
       status("PDF 已開啟，但無法讀取內嵌目錄：" + (error.message || String(error)));
       if (typeof config.onOutline === "function") config.onOutline([]);
     }
-    await renderCurrentPage();
+
+    await rebuildLayout();
 
     if (typeof ResizeObserver === "function") {
       resizeObserver = new ResizeObserver(() => {
-        if (destroyed || !pdf || zoom !== 0 || !lastRenderedPage) return;
-        void renderCurrentPage().catch(error => status("PDF 畫面調整失敗：" + error.message));
+        if (destroyed || !pdf || zoom !== 0) return;
+        renderAfterControlChange("PDF 畫面調整失敗：");
       });
       resizeObserver.observe(pageWrap);
     }
@@ -512,11 +906,31 @@ export async function openPdfReader(options) {
     return {
       get currentPage() { return currentPage; },
       get pageCount() { return pdf ? pdf.numPages : 0; },
+      get renderedPageCount() {
+        let count = 0;
+        for (const row of rowElements.values()) {
+          count += row.querySelectorAll('.frame-pdf-page-slot[data-rendered="true"]').length;
+        }
+        return count;
+      },
       async previous() {
-        if (currentPage > 1) await goToPage(currentPage - 1);
+        if (columns === 2) {
+          const spread = getPdfSpreadPages(currentPage, pdf ? pdf.numPages : 0, columns);
+          const target = (spread[0] || currentPage) - columns;
+          if (target >= 1) await goToPage(target);
+        } else if (currentPage > 1) {
+          await goToPage(currentPage - 1);
+        }
       },
       async next() {
-        if (pdf && currentPage < pdf.numPages) await goToPage(currentPage + 1);
+        if (!pdf) return;
+        if (columns === 2) {
+          const spread = getPdfSpreadPages(currentPage, pdf.numPages, columns);
+          const target = (spread[0] || currentPage) + columns;
+          if (target <= pdf.numPages) await goToPage(target);
+        } else if (currentPage < pdf.numPages) {
+          await goToPage(currentPage + 1);
+        }
       },
       async goTo(pageNumber) {
         await goToPage(pageNumber);
@@ -536,18 +950,20 @@ export async function openPdfReader(options) {
         destroyed = true;
         if (resizeObserver) resizeObserver.disconnect();
         resizeObserver = null;
+        if (scheduledFrame && typeof window.cancelAnimationFrame === "function") {
+          window.cancelAnimationFrame(scheduledFrame);
+        }
+        scheduledFrame = 0;
+        updatePending = false;
         searchGeneration += 1;
-        if (activeTextLayer && typeof activeTextLayer.cancel === "function") {
-          try { activeTextLayer.cancel(); } catch (_) {}
+        layoutGeneration += 1;
+        clearWindowRows();
+        for (const task of renderTasks.values()) {
+          try { task.cancel(); } catch (_) {}
         }
-        activeTextLayer = null;
-        if (renderTask) {
-          try { renderTask.cancel(); } catch (_) {}
-          renderTask = null;
-        }
+        renderTasks.clear();
         try { await loadingTask.destroy(); } catch (_) {}
         pdf = null;
-        textLayerContainer.replaceChildren();
         container.replaceChildren();
         delete container.dataset.pdfReader;
         delete container.dataset.readerMode;
@@ -555,6 +971,7 @@ export async function openPdfReader(options) {
     };
   } catch (error) {
     try { await loadingTask.destroy(); } catch (_) {}
+    clearWindowRows();
     container.replaceChildren();
     delete container.dataset.pdfReader;
     delete container.dataset.readerMode;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -90,12 +91,47 @@ assert.ok(stateApi.includes('"pdfFit"') && stateApi.includes('"pdfRotation"') &&
   stateApi.includes('["0", "90", "180", "270"]'),
   "D1 Reader state accepts only supported PDF fit and rotation values");
 
+assert.ok(pdfReader.includes('flowMode = config.initialFlow === "scrolled"') &&
+  pdfReader.includes('pageLayout = config.initialLayout === "double"') &&
+  pdfReader.includes("getPdfVirtualRowRange(") &&
+  pdfReader.includes("insertWindowRows(start, end)") &&
+  pdfReader.includes("releasePageSlot") &&
+  pdfReader.includes("canvas.width = 0"),
+  "PDF continuous mode virtualizes a bounded window and releases off-screen Canvas/TextLayer resources");
+assert.ok(pdfReader.includes("pageWrap.scrollTop = 0") && pdfReader.includes("getPdfSpreadPages(next, pdf.numPages, columns)") &&
+  pdfReader.includes("reportCurrentPage(activeRow * columns + 1)") &&
+  pdfReader.includes("canPrevious: spreadFirst > 1") &&
+  pdfReader.includes("canNext: spreadLast < pdf.numPages"),
+  "PDF single/double layouts and continuous scrolling report spread-aware reading position");
+assert.ok(reader.includes("initialFlow: appearance.pdfFlow") &&
+  reader.includes("initialLayout: appearance.pdfPageLayout") &&
+  reader.includes('appearance.pdfFlow = String(settings.pdfFlow)') &&
+  reader.includes('appearance.pdfPageLayout = String(settings.pdfPageLayout)'),
+  "PDF flow and page layout preferences restore and persist per book");
+assert.ok(reader.includes("typeof detail.canPrevious === 'boolean'"),
+  "Reader controls honor double-page spread navigation boundaries");
+assert.ok(stateApi.includes('"pdfFlow"') && stateApi.includes('"pdfPageLayout"') &&
+  stateApi.includes('["paginated", "scrolled"]') &&
+  stateApi.includes('["single", "double"]'),
+  "D1 Reader state validates PDF flow and page layout values");
+
+assert.deepEqual(getPdfSpreadPages(1, 5, 2), [1, 2], "double-page mode begins with pages 1 and 2");
+assert.deepEqual(getPdfSpreadPages(2, 5, 2), [1, 2], "either page resolves to its containing spread");
+assert.deepEqual(getPdfSpreadPages(5, 5, 2), [5], "an odd final page remains a single-page spread");
+assert.deepEqual(getPdfSpreadPages(3, 5, 1), [3], "single-page mode keeps pages independent");
+const rowOffsets = [0, 400, 820, 1240, 1660, 2080];
+assert.equal(findPdfVirtualRow(rowOffsets, 0), 0, "virtual scrolling starts at the first row");
+assert.equal(findPdfVirtualRow(rowOffsets, 419), 1, "virtual scrolling finds the row after the first boundary");
+assert.equal(findPdfVirtualRow(rowOffsets, 9999), 4, "virtual scrolling clamps to the last row");
+assert.deepEqual(getPdfVirtualRowRange(rowOffsets, 420, 400, 1), { start: 0, end: 3 },
+  "virtual window includes visible rows plus one row of overscan");
+
 assert.ok(reader.includes("frame-pdf:") && reader.includes("libraryStore.listAnnotations(pdfAnnotationBookId)"), "PDF bookmarks use and restore through D1 annotations");
 assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("pdfReader.goTo(bookmarkTarget(bookmark))"), "PDF outline and bookmarks navigate within the Reader");
 assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
 assert.ok(readerCss.includes("frame-pdf-text-layer"), "PDF text layer has selectable overlay styles");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-controls-r1"), "Reader HTML loads the updated stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-controls-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-controls-r1"), "Service Worker precaches the updated PDF module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-layout-r1"), "Reader HTML loads the updated stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-layout-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-layout-r1"), "Service Worker precaches the updated PDF module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
