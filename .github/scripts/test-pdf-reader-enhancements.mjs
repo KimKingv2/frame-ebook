@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mapPdfRectangleToViewport } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mapPdfRectangleToViewport, findPdfAnnotationAtPoint } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -152,6 +152,14 @@ assert.equal(findPdfVirtualRow(rowOffsets, 9999), 4, "virtual scrolling clamps t
 assert.deepEqual(getPdfVirtualRowRange(rowOffsets, 420, 400, 1), { start: 0, end: 3 },
   "virtual window includes visible rows plus one row of overscan");
 
+assert.equal(findPdfAnnotationAtPoint([
+  { id: "older", rect: { left: 10, top: 10, right: 60, bottom: 28 } },
+  { id: "newer", rect: { left: 35, top: 10, right: 85, bottom: 28 } }
+], 45, 18), "newer", "click hit-testing selects the topmost overlapping PDF annotation");
+assert.equal(findPdfAnnotationAtPoint([
+  { id: "ann-1", rect: { left: 10, top: 10, right: 60, bottom: 28 } }
+], 100, 100), "", "click hit-testing ignores points outside PDF annotation rectangles");
+assert.equal(findPdfAnnotationAtPoint([], 20, 20), "", "click hit-testing safely handles pages without annotations");
 assert.ok(reader.includes("frame-pdf:")&&reader.includes("libraryStore.listAnnotations(pdfAnnotationBookId)"),"PDF annotations use the existing D1 store");
 assert.ok(pdfReader.includes("convertToPdfPoint")&&pdfReader.includes("mapPdfRectangleToViewport(viewport,pdfRect)")&&pdfReader.includes("convertToViewportPoint")&&pdfReader.includes("setAnnotations(items)")&&pdfReader.includes("deleteAnnotation(id)"),
   "PDF annotations transform coordinates with PageViewport-compatible helpers and redraw through virtualized pages");
@@ -161,16 +169,32 @@ assert.ok(reader.includes("sidebar.classList.toggle('mobile-pane-toc', pane === 
   reader.includes("sidebar.classList.toggle('mobile-pane-notes', pane === 'notes')") &&
   reader.includes("sidebar.classList.toggle('mobile-pane-bookmarks', pane === 'bookmarks')"),
   "responsive Reader sidebar tabs switch the matching contents, notes and bookmarks panes");
-assert.ok(reader.includes("window.frameReaderShowAnnotations = showAnnotations") &&
-  reader.includes("setSidebar(true)") && reader.includes("selectPane('notes')"),
-  "annotation manager can reveal and open the sidebar notes pane");
-assert.ok(reader.includes("if (typeof window.frameReaderShowAnnotations === 'function') window.frameReaderShowAnnotations();"),
-  "new notes and highlights reveal the annotation list and its delete controls");
+assert.ok(reader.includes("function revealAnnotationManager()") &&
+  reader.includes("sidebar.classList.add('mobile-pane-notes')") &&
+  reader.includes("panel.hidden = false") &&
+  reader.includes("workspace.classList.remove('reader-sidebar-collapsed')"),
+  "annotation manager directly reveals the desktop/mobile sidebar notes pane without synthetic clicks");
+assert.ok(reader.includes("if (annotations.length) revealAnnotationManager();") &&
+  reader.includes("revealAnnotationManager();"),
+  "new and restored annotations reveal the populated management list");
 assert.ok(reader.includes("activeAnnotations.some(function (annotation) { return annotation.type !== 'bookmark'; })"),
   "restored saved annotations reveal the management pane when a book is reopened");
 assert.ok(reader.includes("await store.deleteAnnotation(annotation.id, currentBookId)") &&
   reader.includes("await pdfReader.deleteAnnotation(annotation.id)"),
   "deleting an annotation removes the D1 record and its PDF overlay");
+assert.ok(pdfReader.includes("findPdfAnnotationAtPoint") &&
+  pdfReader.includes('stage.addEventListener("click"') &&
+  pdfReader.includes("config.onAnnotationActivate") &&
+  pdfReader.includes("box.dataset.annotationId=String(annotation.id||"),
+  "clicking or tapping an existing PDF mark resolves its annotation identity from the visible rectangle");
+assert.ok(reader.includes("onAnnotationActivate: function (detail)") &&
+  reader.includes("showPdfAnnotationAction(detail)") &&
+  reader.includes("deleteAnnotationRecord(annotation)"),
+  "PDF body interaction opens a delete action and routes it through the existing D1 deletion path");
+assert.ok(readerHtml.includes('id="pdf-annotation-action-delete"') &&
+  readerHtml.includes('id="pdf-annotation-action-close"') &&
+  readerCss.includes(".pdf-annotation-action[hidden] { display:none; }"),
+  "the inline PDF annotation action is accessible and has an explicit cancel control");
 assert.ok(reader.includes("toolbar.addEventListener('pointerup'")&&reader.includes("event.detail !== 0")&&reader.includes("activateSelectionButton(button)"),
   "annotation toolbar supports pointer activation and keyboard click activation");
 assert.ok(reader.includes("pointerHandled")&&reader.includes("正在新增高亮並保存至雲端 D1"),
@@ -182,7 +206,7 @@ assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("p
 assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
 assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-pdf-annotation-layer")&&readerCss.includes(".frame-pdf-annotation-rect.is-underline"),"PDF text and annotation layers have separate styles");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-annotations-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-annotation-interaction-r1"),"Reader HTML loads the annotation stylesheet");
 assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-annotation-management-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotation-management-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotation-interaction-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");

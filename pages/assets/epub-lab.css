@@ -4455,3 +4455,53 @@ html[data-reader-format="pdf"] .reader-controls {
 /* Keep the selection toolbar above PDF.js layers and fully interactive. */
 .annotation-selection-toolbar { z-index:10050 !important; pointer-events:auto !important; }
 .annotation-selection-toolbar button { pointer-events:auto !important; touch-action:manipulation; }
+
+
+/* Inline action for an existing PDF highlight or underline. */
+.pdf-annotation-action {
+  position:fixed;
+  z-index:10070;
+  display:grid;
+  gap:7px;
+  width:min(280px,calc(100vw - 24px));
+  padding:10px;
+  border:1px solid rgba(183,157,231,.35);
+  border-radius:11px;
+  color:#f1eaf9;
+  background:rgba(29,24,41,.98);
+  box-shadow:0 12px 34px rgba(0,0,0,.48);
+  pointer-events:auto;
+}
+.pdf-annotation-action[hidden] { display:none; }
+.pdf-annotation-action-label {
+  display:-webkit-box;
+  overflow:hidden;
+  margin:0;
+  color:#d8cde8;
+  font-size:10px;
+  line-height:1.55;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+}
+.pdf-annotation-action-buttons {
+  display:flex;
+  justify-content:flex-end;
+  gap:7px;
+}
+.pdf-annotation-action-buttons button {
+  min-height:30px;
+  padding:0 10px;
+  border-radius:7px;
+  font-size:10px;
+  touch-action:manipulation;
+}
+.pdf-annotation-action-delete {
+  border:1px solid rgba(208,134,158,.38);
+  color:#f4dbe3;
+  background:rgba(132,61,86,.3);
+}
+.pdf-annotation-action-close {
+  border:1px solid rgba(190,166,229,.18);
+  color:#d8cde8;
+  background:rgba(255,255,255,.04);
+}

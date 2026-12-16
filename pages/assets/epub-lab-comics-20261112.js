@@ -470,13 +470,8 @@
     }
 
     // Expose shared sidebar controls so saved annotations can open their manager.
-    function showAnnotations() {
-      if (!sidebar) return;
-      setSidebar(true);
-      selectPane('notes');
-    }
     window.frameReaderCloseSidebar = closeSidebar;
-    window.frameReaderShowAnnotations = showAnnotations;
+    window.frameReaderShowAnnotations = revealAnnotationManager;
     selectPane('toc');
     if (isMobile() && sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'false');
 
@@ -652,6 +647,35 @@
     doc.addEventListener('touchend', function () { schedule(100); }, { passive: true });
   }
 
+  function revealAnnotationManager() {
+    var workspace = el('reading-workspace');
+    var sidebar = el('reader-sidebar');
+    var sidebarToggle = el('reader-sidebar-toggle');
+    var backdrop = el('reader-sidebar-backdrop');
+    var panel = el('annotation-panel');
+    var listToggle = el('annotation-list-toggle');
+    var mobile = isReaderDrawerLayout();
+
+    // Set the complete sidebar state directly, without a synthetic click.
+    if (workspace) workspace.classList.remove('reader-sidebar-collapsed');
+    if (sidebar) {
+      sidebar.classList.remove('mobile-pane-toc', 'mobile-pane-bookmarks');
+      sidebar.classList.add('mobile-pane-notes');
+      sidebar.classList.toggle('is-open', mobile);
+    }
+    if (backdrop) backdrop.hidden = !mobile;
+    document.body.classList.toggle('reader-drawer-open', mobile);
+    if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'true');
+    document.querySelectorAll('[data-reader-pane]').forEach(function (button) {
+      var active = button.getAttribute('data-reader-pane') === 'notes';
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (panel) panel.hidden = false;
+    if (listToggle) listToggle.setAttribute('aria-expanded', 'true');
+    return !!(sidebar && panel);
+  }
+
   function renderAnnotationList() {
     var list = el('annotation-list');
     var count = el('annotation-count');
@@ -718,6 +742,7 @@
       item.append(marker, content, remove);
       list.appendChild(item);
     });
+    if (annotations.length) revealAnnotationManager();
   }
 
   function pdfAnnotationPage(cfi) {
@@ -855,7 +880,7 @@
     else activeAnnotations.push(annotation);
     renderAnnotationList();
     renderBookmarkList();
-    if (typeof window.frameReaderShowAnnotations === 'function') window.frameReaderShowAnnotations();
+    revealAnnotationManager();
   }
 
   function drawAnnotation(annotation) {
@@ -962,6 +987,7 @@
     annotationBusy = true;
     setText('reader-status', asUnderline ? '正在新增下劃線並保存至雲端 D1……' : '正在新增高亮並保存至雲端 D1……');
     var toolbar = annotationToolbar();
+    closePdfAnnotationAction();
     if (toolbar) toolbar.querySelectorAll('button').forEach(function (button) { button.disabled = true; });
     try {
       var store = await libraryStorePromise;
@@ -995,8 +1021,41 @@
     }
   }
 
+  var activePdfAnnotationAction = null;
+
+  function closePdfAnnotationAction() {
+    var panel = el('pdf-annotation-action');
+    if (panel) panel.hidden = true;
+    activePdfAnnotationAction = null;
+  }
+
+  function showPdfAnnotationAction(detail) {
+    var id = String(detail && detail.annotationId || '');
+    var annotation = activeAnnotations.find(function (item) { return item.id === id; });
+    var panel = el('pdf-annotation-action');
+    var label = el('pdf-annotation-action-label');
+    var remove = el('pdf-annotation-action-delete');
+    if (!annotation || !panel || !label || !remove) return;
+    activePdfAnnotationAction = annotation;
+    var kind = annotation.type === 'note' ? '筆記' :
+      (annotation.color === 'underline' ? '下劃線' : '高亮');
+    label.textContent = kind + '：' + (annotation.quote || '這段文字已有標註');
+    remove.textContent = '刪除' + kind;
+    panel.hidden = false;
+    var x = Number(detail.clientX);
+    var y = Number(detail.clientY);
+    if (!Number.isFinite(x)) x = Math.round(window.innerWidth / 2);
+    if (!Number.isFinite(y)) y = Math.round(window.innerHeight / 2);
+    var bounds = panel.getBoundingClientRect();
+    var left = Math.max(12, Math.min(x + 12, window.innerWidth - bounds.width - 12));
+    var top = Math.max(12, Math.min(y + 12, window.innerHeight - bounds.height - 12));
+    panel.style.left = left + 'px';
+    panel.style.top = top + 'px';
+  }
+
   async function deleteAnnotationRecord(annotation) {
     if (!annotation || annotationBusy || !currentBookId) return;
+    if (activePdfAnnotationAction && activePdfAnnotationAction.id === annotation.id) closePdfAnnotationAction();
     if (!window.confirm(annotation.type === 'bookmark' ? '確定刪除這個書籤嗎？' : '確定刪除這筆標註嗎？')) return;
     annotationBusy = true;
     try {
@@ -1076,6 +1135,21 @@
       var item = editingAnnotation;
       closeNoteComposer();
       if (item) deleteAnnotationRecord(item);
+    });
+    var pdfActionPanel = el('pdf-annotation-action');
+    var pdfActionDelete = el('pdf-annotation-action-delete');
+    var pdfActionClose = el('pdf-annotation-action-close');
+    if (pdfActionDelete) pdfActionDelete.addEventListener('click', function () {
+      var annotation = activePdfAnnotationAction;
+      closePdfAnnotationAction();
+      if (annotation) deleteAnnotationRecord(annotation);
+    });
+    if (pdfActionClose) pdfActionClose.addEventListener('click', closePdfAnnotationAction);
+    document.addEventListener('pointerdown', function (event) {
+      if (pdfActionPanel && !pdfActionPanel.hidden && !pdfActionPanel.contains(event.target)) closePdfAnnotationAction();
+    }, true);
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') closePdfAnnotationAction();
     });
     el('annotation-list-toggle').addEventListener('click', function () {
       var panel = el('annotation-panel');
@@ -1951,7 +2025,7 @@
     updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-annotation-viewport-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-annotation-interaction-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
@@ -2021,7 +2095,11 @@
         });
       },
       onTextSelection: capturePdfTextSelection,
+      onAnnotationActivate: function (detail) {
+        showPdfAnnotationAction(detail);
+      },
       onPageChange: function (detail) {
+        closePdfAnnotationAction();
         if (currentBookId !== String(bookId || '')) return;
         var percent = Math.max(0, Math.min(100, Number(detail.percent) || 0));
         var rounded = Math.round(percent);
@@ -2061,9 +2139,8 @@
       renderAnnotationList();
       renderBookmarkList();
       pdfReader.setAnnotations(activeAnnotations);
-      if (activeAnnotations.some(function (annotation) { return annotation.type !== 'bookmark'; }) &&
-          typeof window.frameReaderShowAnnotations === 'function') {
-        window.frameReaderShowAnnotations();
+      if (activeAnnotations.some(function (annotation) { return annotation.type !== 'bookmark'; })) {
+        revealAnnotationManager();
       }
       syncBookmarkButton();
     }).catch(function (error) {
