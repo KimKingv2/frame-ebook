@@ -510,7 +510,7 @@ jobs:
           assert.ok((reader.match(/backdrop: 'slate'/g) || []).length === 2 && (reader.match(/theme: 'sepia'/g) || []).length === 2, "Reader fresh/default appearance uses deep slate background and warm paper theme in initial state and per-book fallback");
           assert.ok(reader.includes("appearance.backdrop = String(value.backdrop)") && reader.includes("appearance.theme = value.theme"), "Saved per-book appearance preferences still override the new defaults");
           assert.ok(readerHtml.includes('data-theme="sepia" aria-pressed="true"') && readerHtml.includes('data-theme="paper" aria-pressed="false"') && readerHtml.includes('data-backdrop="slate" aria-pressed="true"') && readerHtml.includes('data-backdrop="wood" aria-pressed="false"'), "Reader appearance controls display warm paper and deep slate as the selected defaults");
-          assert.ok(readerHtml.includes("20261213-pdf-range-r1") && worker.includes("20261213-pdf-range-r1"), "Reader appearance default changes are cache-busted in HTML and Service Worker");
+          assert.ok(readerHtml.includes("20261216-pdf-navigation-r1") && worker.includes("20261216-pdf-navigation-r1"), "Reader appearance default changes are cache-busted in HTML and Service Worker");
           assert.ok(reader.includes(".toLowerCase().endsWith('.cbz')") && !reader.includes("/\\\\.cbz$/i"), "CBZ detection uses a literal .cbz suffix and cannot fall through to the EPUB status branch");
           assert.ok(foliateView.includes("[Foliate] Navigation failed") && foliateView.includes("throw error"), "Foliate navigation failures propagate to the Reader instead of leaving a silent white page");
           assert.ok(reader.includes("正在定位並載入漫畫閱讀頁面"), "Comic first-page loading has its own visible stage");
