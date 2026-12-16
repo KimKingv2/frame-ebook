@@ -334,7 +334,7 @@ function filteredBooks() {
 function folderVolumeTitle(volume) {
   if (volume.manualTitle && volume.title) return volume.title;
   const fileName = String(volume.fileName || volume.title || "未命名檔案");
-  const fileStem = fileName.replace(/\.(epub|cbz)$/i, "");
+  const fileStem = fileName.replace(/\.(epub|cbz|pdf)$/i, "");
   const ownTitle = volume.bookTitle ||
     (volume.title && volume.title !== volume.folderTitle ? volume.title : "");
   if (getBookShelf(volume) === "comics") {
@@ -700,7 +700,7 @@ async function deleteCloudBook(book, button) {
   const accepted = window.confirm(
     "確定從 FRAME Ebook 刪除「" + title + "」？\n\n" +
     "將清除這本書在 FRAME 的 D1 書目索引、個人閱讀進度、閱讀外觀、閱讀統計、筆記、高亮、書籤及漫畫資料；不再被其他書目引用的 R2 封面也會一併清理。\n\n" +
-    "不會刪除或修改 Alist／OpenList 中的原始 EPUB／CBZ。若原始檔仍存在，日後重新掃描可能再次加入。若其他位置仍有相同檔名，為避免誤刪共用 Book ID 的資料，系統會保留共用的個人閱讀資料。確定繼續？"
+    "不會刪除或修改 Alist／OpenList 中的原始 EPUB／PDF／CBZ。若原始檔仍存在，日後重新掃描可能再次加入。若其他位置仍有相同檔名，為避免誤刪共用 Book ID 的資料，系統會保留共用的個人閱讀資料。確定繼續？"
   );
   if (!accepted) return;
 

@@ -32,5 +32,6 @@ jobs:
           node --check functions/api/device/sync/push.js
           node --check functions/api/reading/state.js
           node --input-type=module --check < functions/api/reading/delete-book.js
+          node --input-type=module --check < functions/api/reading/bookshelf.js
       - name: Verify D1 state merge and journal SQL
         run: python3 functions/tests/reader_state_sql_test.py

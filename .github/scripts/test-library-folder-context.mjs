@@ -122,3 +122,21 @@ test("Reader getBook and progress upsert preserve cloudSource.files from the cac
   assert.deepEqual(cacheApi.upserted[0].cloudSource.files, files, "the actual catalog upsert must keep cloudSource.files");
   assert.deepEqual(cacheApi.upserted[0].cloudSource.futureSourceMetadata, { keep: true });
 });
+
+const bookshelfUi = readFileSync(new URL("../../pages/assets/library.js", import.meta.url), "utf8");
+const folderVolumeTitleStart = bookshelfUi.indexOf("function folderVolumeTitle(volume)");
+const folderVolumeTitleEnd = bookshelfUi.indexOf("\nfunction folderVolumeAuthor(", folderVolumeTitleStart);
+assert.ok(folderVolumeTitleStart >= 0 && folderVolumeTitleEnd > folderVolumeTitleStart,
+  "folder volume title formatter is present");
+const folderVolumeTitleSource = bookshelfUi.slice(folderVolumeTitleStart, folderVolumeTitleEnd);
+const folderVolumeTitle = new Function("getBookShelf",
+  folderVolumeTitleSource + "\nreturn folderVolumeTitle;"
+)(book => book?.format === "CBZ" || book?.shelf === "comics" ? "comics" : "books");
+test("PDF volume titles remove the .pdf extension inside folder cards", () => {
+  assert.equal(folderVolumeTitle({
+    fileName: "新编日语 第1册.pdf",
+    format: "PDF",
+    title: "01 推理小說",
+    folderTitle: "01 推理小說"
+  }), "新编日语 第1册");
+});

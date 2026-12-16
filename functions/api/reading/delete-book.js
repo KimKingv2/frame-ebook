@@ -13,7 +13,9 @@ const R2_DELETE_BATCH = 500;
 
 function validBookFormat(library, format) {
   const value = String(format || "").toUpperCase();
-  return library === "books" ? value === "EPUB" : value === "EPUB" || value === "CBZ";
+  return library === "books"
+    ? value === "EPUB" || value === "PDF"
+    : value === "EPUB" || value === "CBZ";
 }
 
 async function findRows(db, sql, values) {
@@ -91,7 +93,7 @@ export async function onRequestPost({ request, env }) {
       db,
       "SELECT DISTINCT name,path,library,root_path FROM cloud_catalog " +
       "WHERE provider IN (" + CATALOG_PROVIDERS_SQL + ") AND is_dir=0 " +
-      "AND format IN ('EPUB','CBZ') AND name=? " +
+      "AND format IN ('EPUB','CBZ','PDF') AND name=? " +
       "AND NOT (library=? AND root_path=? AND path=?)",
       [fileName, library, rootPath, path]
     );
