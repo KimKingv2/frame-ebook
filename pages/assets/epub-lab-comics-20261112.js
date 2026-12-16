@@ -48,6 +48,8 @@
     comicImageFit: 'fit-page',
     pdfFit: 'width',
     pdfRotation: '0',
+    pdfFlow: 'paginated',
+    pdfPageLayout: 'single',
     backdrop: 'slate',
     theme: 'sepia'
   };
@@ -1451,7 +1453,7 @@
       fontScale: '1', lineHeight: '1.65', verticalMargin: '16', horizontalMargin: '7',
       fontFamily: 'original', fontWeight: 'original', paragraphSpacing: 'original', textAlign: 'original',
       readingMode: 'paginated', pageLayout: '2', comicReadingMode: 'paginated',
-      comicPageLayout: '2', comicReadingDirection: 'auto', comicImageFit: 'fit-page', pdfFit: 'width', pdfRotation: '0', backdrop: 'slate', theme: 'sepia'
+      comicPageLayout: '2', comicReadingDirection: 'auto', comicImageFit: 'fit-page', pdfFit: 'width', pdfRotation: '0', pdfFlow: 'paginated', pdfPageLayout: 'single', backdrop: 'slate', theme: 'sepia'
     });
     var value = savedValue && typeof savedValue === 'object' ? savedValue : {};
     if (value && typeof value === 'object') {
@@ -1471,6 +1473,8 @@
       if (['fit-page', 'fit-width'].indexOf(String(value.comicImageFit)) !== -1) appearance.comicImageFit = String(value.comicImageFit);
       if (['width', 'page', 'height'].indexOf(String(value.pdfFit)) !== -1) appearance.pdfFit = String(value.pdfFit);
       if (['0', '90', '180', '270'].indexOf(String(value.pdfRotation)) !== -1) appearance.pdfRotation = String(value.pdfRotation);
+      if (['paginated', 'scrolled'].indexOf(String(value.pdfFlow)) !== -1) appearance.pdfFlow = String(value.pdfFlow);
+      if (['single', 'double'].indexOf(String(value.pdfPageLayout)) !== -1) appearance.pdfPageLayout = String(value.pdfPageLayout);
       if (['wood', 'linen', 'slate'].indexOf(String(value.backdrop)) !== -1) appearance.backdrop = String(value.backdrop);
       if (!value.verticalMargin && !value.horizontalMargin && ['8', '16', '24'].indexOf(String(value.margin)) !== -1) {
         appearance.verticalMargin = String(value.margin);
@@ -1792,7 +1796,7 @@
     syncBookmarkButton();
     document.documentElement.dataset.readerFormat = 'pdf';
     setText('reader-status', '正在準備 PDF Range 閱讀……');
-    setText('engine-status', 'PDF.js · 按頁 Range 載入');
+    setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
     el('prev-page').disabled = true;
     el('next-page').disabled = true;
     el('toc-select').disabled = true;
@@ -1847,9 +1851,9 @@
       }
     });
     updateDeliveryLabel(source);
-    setText('engine-status', 'PDF.js · 按頁 Range 載入');
+    setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-controls-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261216-pdf-layout-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
@@ -1857,6 +1861,8 @@
       initialPage: initialPage,
       initialFit: appearance.pdfFit,
       initialRotation: appearance.pdfRotation,
+      initialFlow: appearance.pdfFlow,
+      initialLayout: appearance.pdfPageLayout,
       onSettingsChange: function (settings) {
         if (settings && ["width", "page", "height"].indexOf(String(settings.pdfFit)) !== -1) {
           appearance.pdfFit = String(settings.pdfFit);
@@ -1864,11 +1870,17 @@
         if (settings && ["0", "90", "180", "270"].indexOf(String(settings.pdfRotation)) !== -1) {
           appearance.pdfRotation = String(settings.pdfRotation);
         }
+        if (settings && ["paginated", "scrolled"].indexOf(String(settings.pdfFlow)) !== -1) {
+          appearance.pdfFlow = String(settings.pdfFlow);
+        }
+        if (settings && ["single", "double"].indexOf(String(settings.pdfPageLayout)) !== -1) {
+          appearance.pdfPageLayout = String(settings.pdfPageLayout);
+        }
         saveAppearance();
       },
       onStatus: function (message) {
         setText('reader-status', message);
-        setText('engine-status', 'PDF.js · 按頁 Range 載入');
+        setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
       },
       onOutline: function (entries) {
         var tree = el('toc-tree');
@@ -1923,8 +1935,8 @@
         setText('progress-detail', String(detail.label || 'PDF 閱讀位置'));
         setText('progress-percent', '全書 ' + rounded + '%');
         setReaderProgressMeter('reader-book-progress', percent);
-        el('prev-page').disabled = Number(detail.index) <= 0;
-        el('next-page').disabled = Number(detail.index) >= Number(detail.pageCount) - 1;
+        el('prev-page').disabled = typeof detail.canPrevious === 'boolean' ? !detail.canPrevious : Number(detail.index) <= 0;
+        el('next-page').disabled = typeof detail.canNext === 'boolean' ? !detail.canNext : Number(detail.index) >= Number(detail.pageCount) - 1;
         syncBookmarkButton();
         if (!restoring) {
           queueLibraryProgress({
@@ -1958,7 +1970,7 @@
       console.warn('FRAME Reader could not sync PDF metadata:', error);
     });
     setText('reader-status', 'PDF 已開啟。頁面會按需透過 HTTP Range 讀取，閱讀頁碼會同步保存至 D1。');
-    setText('engine-status', 'PDF.js · 按頁 Range 載入');
+    setText('engine-status', 'PDF.js · 按需 Range／可視頁面');
     await readingTrackerPromise.then(function (tracker) {
       return tracker.start({
         id: currentBookId,

@@ -9,7 +9,7 @@ import {
 const APPEARANCE_KEYS = new Set([
   "fontScale","lineHeight","verticalMargin","horizontalMargin","fontFamily","fontWeight",
   "paragraphSpacing","textAlign","readingMode","pageLayout","comicReadingMode",
-  "comicPageLayout","comicReadingDirection","comicImageFit","pdfFit","pdfRotation","backdrop","theme"
+  "comicPageLayout","comicReadingDirection","comicImageFit","pdfFit","pdfRotation","pdfFlow","pdfPageLayout","backdrop","theme"
 ]);
 
 function cleanText(value, max) { return String(value == null ? "" : value).slice(0, max); }
@@ -30,6 +30,8 @@ function cleanState(input) {
       if (!APPEARANCE_KEYS.has(key)) continue;
       if (key === "pdfFit" && !["width", "page", "height"].includes(String(value))) continue;
       if (key === "pdfRotation" && !["0", "90", "180", "270"].includes(String(value))) continue;
+      if (key === "pdfFlow" && !["paginated", "scrolled"].includes(String(value))) continue;
+      if (key === "pdfPageLayout" && !["single", "double"].includes(String(value))) continue;
       clean[key] = typeof value === "string" ? value.slice(0, 32) : value;
     }
     output.appearance = clean;
