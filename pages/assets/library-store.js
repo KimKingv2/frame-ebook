@@ -1060,12 +1060,13 @@ async function getBook(bookOrId) {
       manualTitle: !!metadata.manualTitle,
       manualAuthor: !!metadata.manualAuthor,
       cloudSource: {
+        ...(base.cloudSource || {}),
         provider: descriptor.provider,
         library: descriptor.library,
         rootPath: descriptor.rootPath,
         path: descriptor.path,
         folderPath: folderContext.folderPath,
-        profileId: descriptor.profileId,
+        profileId: descriptor.profileId || base.cloudSource?.profileId || "",
         sourceId: descriptor.sourceId || base.cloudSource?.sourceId || ""
       }
     });
