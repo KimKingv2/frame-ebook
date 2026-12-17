@@ -232,8 +232,8 @@ assert.ok(pdfReader.includes('textLayerContainer.style.setProperty("--total-scal
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-x", "1px")') &&
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-y", "1px")'),
   "PDF.js TextLayer receives the page-specific scale and CSS rounding variables without depending on the standalone PDF viewer");
-assert.ok(reader.includes(`pdf-reader.js?v=20261217-pdf-textlayer-transform-r1`) &&
-  worker.includes(`CACHE_VERSION = "20261217-pdf-textlayer-transform-r1"`),
+assert.ok(reader.includes(`pdf-reader.js?v=20261217-pdf-highlight-vertical-bounds-r1`) &&
+  worker.includes(`CACHE_VERSION = "20261217-pdf-highlight-vertical-bounds-r1"`),
   "PDF TextLayer geometry changes invalidate both the module URL and PWA asset cache");
 
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
@@ -366,7 +366,7 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-textlayer-transform-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-textlayer-transform-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-textlayer-transform-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-highlight-vertical-bounds-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-highlight-vertical-bounds-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-highlight-vertical-bounds-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
