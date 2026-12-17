@@ -32,7 +32,7 @@ const CORE_ASSETS = [
   "/assets/site.css?v=20261116-cloud-manager-r1",
   "/assets/cloud-manager-overlay.css?v=20261212-android-library-fit-r1",
   "/assets/cloud-library.css?v=20261213-live-folder-shelf-r1",
-  "/assets/epub-lab.css?v=20261217-pdf-textlayer-transform-r1",
+  "/assets/epub-lab.css?v=20261217-pdf-highlight-vertical-bounds-r1",
   "/assets/epub-lab-comics-20261112.js?v=20261217-pdf-highlight-vertical-bounds-r1",
   "/assets/flutter-reader-parity.css?v=20261216-font-persistent-cache-r1",
   "/assets/reading-stats.css",
