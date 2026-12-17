@@ -155,8 +155,12 @@ assert.deepEqual(overlappingAdjacentLines,[
 
 assert.deepEqual(adjustPdfAnnotationRectangleForGlyph(
   {left:10,top:20,right:30,bottom:60},"highlight"),
-  {left:10,top:21.6,right:30,bottom:52},
-  "PDF highlight geometry is vertically centered closer to visible glyphs");
+  {left:10,top:22.4,right:30,bottom:56},
+  "PDF highlight geometry is shifted slightly down and restores lower glyph coverage");
+assert.deepEqual(adjustPdfAnnotationRectangleForGlyph(
+  {left:0,top:0,right:100,bottom:20},"highlight"),
+  {left:0,top:1.2,right:100,bottom:18},
+  "PDF highlight uses proportional top and bottom insets on shorter text boxes");
 assert.deepEqual(adjustPdfAnnotationRectangleForGlyph(
   {left:10,top:20,right:30,bottom:60},"underline"),
   {left:10,top:20,right:30,bottom:50.8},
