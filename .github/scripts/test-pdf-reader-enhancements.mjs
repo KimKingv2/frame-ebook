@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mapPdfRectangleToViewport, findPdfAnnotationAtPoint } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -79,6 +79,38 @@ assert.deepEqual(parsePdfAnnotationAnchor(pdfAnchor),{pageNumber:3,rectangles:[[
 assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:{broken"),null,"malformed anchors are rejected");
 assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:"+JSON.stringify({p:0,r:[[0,0,1,1]]})),null,
   "anchors reject invalid page numbers");
+
+const sameColorOverlapPlan = buildPdfAnnotationRenderPlan([
+  { type:"highlight", color:"yellow", createdAt:1, rectangles:[
+    {left:0,top:0,right:40,bottom:20}, {left:20,top:0,right:60,bottom:20}
+  ] }
+]);
+const sameColorRects = sameColorOverlapPlan.fills.flatMap(group => group.rectangles);
+const sameColorArea = sameColorRects.reduce((sum,rect)=>sum+(rect.right-rect.left)*(rect.bottom-rect.top),0);
+assert.equal(sameColorArea,1200,"overlapping rectangles from one PDF selection are painted as a geometric union");
+for(let i=0;i<sameColorRects.length;i++)for(let j=i+1;j<sameColorRects.length;j++){
+  const a=sameColorRects[i],b=sameColorRects[j];
+  assert.ok(Math.min(a.right,b.right)<=Math.max(a.left,b.left) ||
+    Math.min(a.bottom,b.bottom)<=Math.max(a.top,b.top),
+    "PDF fill regions from one visual layer do not overlap");
+}
+const priorityPlan = buildPdfAnnotationRenderPlan([
+  { type:"highlight", color:"yellow", createdAt:1, rectangles:[{left:0,top:0,right:40,bottom:20}] },
+  { type:"highlight", color:"violet", createdAt:2, rectangles:[{left:20,top:0,right:60,bottom:20}] }
+]);
+const priorityAreas = Object.fromEntries(priorityPlan.fills.map(group => [
+  group.color,group.rectangles.reduce((sum,rect)=>sum+(rect.right-rect.left)*(rect.bottom-rect.top),0)
+]));
+assert.equal(priorityAreas.violet,800,"newer overlapping PDF highlight keeps its own color");
+assert.equal(priorityAreas.yellow,400,"older PDF highlight is clipped to the uncovered area");
+const underlinePlan = buildPdfAnnotationRenderPlan([
+  { type:"highlight", color:"underline", createdAt:1, rectangles:[
+    {left:0,top:0,right:20,bottom:10},{left:10,top:0,right:30,bottom:10}
+  ] }
+]);
+assert.deepEqual(underlinePlan.underlineSegments,[{left:0,right:30,y:10}],
+  "overlapping PDF underline segments are merged into one stroke");
+
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
 assert.ok(pdfReader.includes("useWasm: true") && pdfReader.includes("useWorkerFetch: true") &&
   pdfReader.includes('wasmUrl: PDFJS_BASE + "wasm/"') &&
@@ -205,8 +237,10 @@ assert.ok(readerCss.includes("z-index:10050 !important")&&readerCss.includes("po
 assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("pdfReader.goTo(bookmarkTarget(bookmark))"), "PDF outline and bookmarks navigate within the Reader");
 assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
 assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-pdf-annotation-layer")&&readerCss.includes(".frame-pdf-annotation-rect.is-underline"),"PDF text and annotation layers have separate styles");
+assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261216-pdf-annotation-interaction-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261216-pdf-annotation-management-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261216-pdf-annotation-interaction-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-annotation-union-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-annotation-union-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-annotation-union-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
