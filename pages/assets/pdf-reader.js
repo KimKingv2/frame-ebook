@@ -158,8 +158,11 @@ export function adjustPdfAnnotationRectangleForGlyph(rectangle, kind = "highligh
     const bottom = rect.bottom - Math.max(1, height * 0.23);
     return bottom > rect.top ? { ...rect, bottom } : rect;
   }
-  const top = rect.top + height * 0.04;
-  const bottom = rect.bottom - height * 0.20;
+  // TextLayer range boxes include extra leading below the visible glyphs.
+  // Keep a modest top inset, but do not over-trim the lower glyph area:
+  // this visual adjustment never rewrites the saved PDF-space annotation anchor.
+  const top = rect.top + height * 0.06;
+  const bottom = rect.bottom - height * 0.10;
   return bottom > top ? { ...rect, top, bottom } : rect;
 }
 
