@@ -261,6 +261,14 @@ export function buildPdfAnnotationRenderPlan(items) {
   };
 }
 
+export function getPdfTextLayerScaleFactor(viewport) {
+  const scale = Number(viewport && viewport.scale);
+  const userUnitValue = Number(viewport && viewport.userUnit);
+  const userUnit = Number.isFinite(userUnitValue) && userUnitValue > 0 ? userUnitValue : 1;
+  const factor = scale * userUnit;
+  return Number.isFinite(factor) && factor > 0 ? factor : 0;
+}
+
 export function mapPdfRectangleToViewport(viewport, rectangle){
   const rect=Array.isArray(rectangle)?rectangle.slice(0,4).map(Number):[];
   if(!viewport||rect.length!==4||!rect.every(Number.isFinite))return null;
@@ -1031,11 +1039,25 @@ export async function openPdfReader(options) {
         const textContent = await page.getTextContent();
         if (!destroyed && generation === layoutGeneration && slot.isConnected &&
             typeof pdfjs.TextLayer === "function") {
+          const textLayerScaleFactor = getPdfTextLayerScaleFactor(viewport);
+          if (!textLayerScaleFactor) {
+            throw new Error("PDF.js 文字層比例無效，無法建立可選取文字。");
+          }
+          // PDF.js TextLayer relies on its viewer CSS variables for the same
+          // scale used by PageViewport. This Reader owns the page layout, so
+          // provide those values explicitly rather than inheriting viewer CSS.
+          textLayerContainer.style.setProperty("--total-scale-factor", String(textLayerScaleFactor));
+          textLayerContainer.style.setProperty("--scale-round-x", "1px");
+          textLayerContainer.style.setProperty("--scale-round-y", "1px");
           const textLayer = new pdfjs.TextLayer({
             textContentSource: textContent,
             container: textLayerContainer,
             viewport
           });
+          // Keep the selectable layer exactly aligned with the stage dimensions.
+          // TextLayer's default setLayerDimensions uses viewer-level CSS vars.
+          textLayerContainer.style.width = Math.floor(viewport.width) + "px";
+          textLayerContainer.style.height = Math.floor(viewport.height) + "px";
           slot._framePdfTextLayer = textLayer;
           await textLayer.render();
           const lineIndices = buildPdfTextItemLineIndices(textContent.items);

@@ -30,6 +30,6 @@ assert.ok(library.includes("return matchesSearch(query, book.title"));
 assert.ok(cloudLibrary.includes("matchesSearch(query, item.name)"));
 assert.ok(home.includes("library.js?v=20261216-cloud-source-files-preserve-r1"));
 assert.ok(cloudPage.includes("cloud-library.js?v=20261216-pdf-cover-r1"));
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-trailing-whitespace-r1"') &&
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-textlayer-transform-r1"') &&
   worker.includes("/assets/search-normalization.js?v=20261214-bilingual-search-r1"));
 console.log("FRAME Reader bilingual search tests passed.");

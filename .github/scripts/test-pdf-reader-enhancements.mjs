@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, getPdfTextLayerScaleFactor, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -212,6 +212,26 @@ const underlinePlan = buildPdfAnnotationRenderPlan([
 assert.deepEqual(underlinePlan.underlineSegments,[{left:0,right:30,y:10}],
   "overlapping PDF underline segments are merged into one stroke");
 
+assert.equal(getPdfTextLayerScaleFactor({scale:1.25,userUnit:2}),2.5,
+  "PDF.js TextLayer uses viewport scale multiplied by PDF userUnit");
+assert.equal(getPdfTextLayerScaleFactor({scale:1.25}),1.25,
+  "PDF.js TextLayer defaults userUnit to one when absent");
+assert.equal(getPdfTextLayerScaleFactor({scale:0,userUnit:2}),0,
+  "PDF.js TextLayer rejects invalid viewport scales");
+assert.ok(readerCss.includes("--text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));") &&
+  readerCss.includes("font-size: calc(var(--text-scale-factor) * var(--font-height));") &&
+  readerCss.includes("transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));") &&
+  readerCss.includes(".frame-pdf-text-layer .markedContent") &&
+  readerCss.includes("display: contents;"),
+  "Reader includes the PDF.js 6.x TextLayer font sizing, horizontal scaling, rotation and marked-content layout rules");
+assert.ok(pdfReader.includes('textLayerContainer.style.setProperty("--total-scale-factor", String(textLayerScaleFactor))') &&
+  pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-x", "1px")') &&
+  pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-y", "1px")'),
+  "PDF.js TextLayer receives the page-specific scale and CSS rounding variables without depending on the standalone PDF viewer");
+assert.ok(reader.includes(`pdf-reader.js?v=20261217-pdf-textlayer-transform-r1`) &&
+  worker.includes(`CACHE_VERSION = "20261217-pdf-textlayer-transform-r1"`),
+  "PDF TextLayer geometry changes invalidate both the module URL and PWA asset cache");
+
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
 assert.ok(pdfReader.includes("useWasm: true") && pdfReader.includes("useWorkerFetch: true") &&
   pdfReader.includes('wasmUrl: PDFJS_BASE + "wasm/"') &&
@@ -342,7 +362,7 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-trailing-whitespace-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-trailing-whitespace-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-trailing-whitespace-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-textlayer-transform-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-textlayer-transform-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-textlayer-transform-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
