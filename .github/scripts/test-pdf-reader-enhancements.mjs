@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mergePdfSelectionClientRects, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -80,6 +80,33 @@ assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:{broken"),null,"malformed 
 assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:"+JSON.stringify({p:0,r:[[0,0,1,1]]})),null,
   "anchors reject invalid page numbers");
 
+const fragmentedFiveLines=[];
+for(let row=0;row<5;row++){
+  for(let fragment=0;fragment<18;fragment++){
+    const left=20+fragment*9;
+    fragmentedFiveLines.push({
+      left,top:30+row*24,right:left+8,bottom:48+row*24
+    });
+  }
+}
+const mergedFiveLines=mergePdfSelectionClientRects(fragmentedFiveLines);
+assert.equal(mergedFiveLines.length,5,"five selected PDF lines made from many text fragments merge into five complete line rectangles");
+assert.deepEqual(mergedFiveLines.map(rect=>[rect[0],rect[1],rect[2],rect[3]]),[
+  [20,30,181,48],[20,54,181,72],[20,78,181,96],[20,102,181,120],[20,126,181,144]
+],"merged multiline selection preserves the first and last fragments of all five lines");
+const twoColumnRects=mergePdfSelectionClientRects([
+  {left:10,top:10,right:55,bottom:28},{left:55.5,top:10,right:95,bottom:28},
+  {left:220,top:10,right:260,bottom:28},{left:260.5,top:10,right:300,bottom:28}
+]);
+assert.equal(twoColumnRects.length,2,"selection merging does not bridge distant text columns on the same baseline");
+const manyRectangles=Array.from({length:60},(_,i)=>[10,10+i*10,80,18+i*10]);
+const manyRectAnchor=createPdfAnnotationAnchor(2,[0,0,100,700],manyRectangles);
+assert.equal(parsePdfAnnotationAnchor(manyRectAnchor)?.rectangles.length,60,
+  "PDF annotation anchors preserve more than 48 valid line rectangles instead of silently truncating");
+assert.equal(createPdfAnnotationAnchor(2,[0,0,100,1400],Array.from({length:129},(_,i)=>[10,10+i*10,80,18+i*10])),"",
+  "PDF annotation anchor rejects an unsafe rectangle count instead of saving a partial annotation");
+
+
 const sameColorOverlapPlan = buildPdfAnnotationRenderPlan([
   { type:"highlight", color:"yellow", createdAt:1, rectangles:[
     {left:0,top:0,right:40,bottom:20}, {left:20,top:0,right:60,bottom:20}
@@ -122,6 +149,7 @@ assert.ok(pdfReader.includes("useSystemFonts: true") &&
   "PDF text rendering has explicit system-font fallback, CMaps and standard font resources");
 
 assert.ok(pdfReader.includes("replace(/\\s+/g"), "PDF selected-text quotes normalize whitespace");
+assert.ok(pdfReader.includes("mergePdfSelectionClientRects") && !pdfReader.includes("range.getClientRects()).slice(0,48)"), "PDF multiline selection merges text fragments before coordinate persistence without first-48 truncation");
 assert.ok(pdfReader.includes("textContentSource: textContent"), "TextLayer uses the PDF.js 6.x textContentSource API");
 assert.ok(pdfReader.includes("async function buildSearchResults("), "PDF full-text search scans text page by page");
 assert.ok(pdfReader.includes("pageNumber <= pdf.numPages"), "full-text search traverses the document");
@@ -240,7 +268,7 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-annotation-union-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-annotation-union-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-annotation-union-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-selection-merge-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-selection-merge-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-selection-merge-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");

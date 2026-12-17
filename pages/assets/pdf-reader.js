@@ -1,10 +1,75 @@
 const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
 
+const PDF_ANNOTATION_MAX_RECTANGLES = 128;
+
+export function mergePdfSelectionClientRects(rectangles) {
+  const items = (Array.isArray(rectangles) ? rectangles : [])
+    .map(rect => ({
+      left:Number(rect && rect.left),top:Number(rect && rect.top),
+      right:Number(rect && rect.right),bottom:Number(rect && rect.bottom)
+    }))
+    .filter(rect => [rect.left,rect.top,rect.right,rect.bottom].every(Number.isFinite) &&
+      rect.right > rect.left && rect.bottom > rect.top)
+    .sort((a,b) => a.top-b.top || a.left-b.left);
+  const lines = [];
+
+  for (const rect of items) {
+    const height = rect.bottom-rect.top;
+    const center = (rect.top+rect.bottom)/2;
+    let matched = null;
+    let bestScore = Infinity;
+    for (const line of lines) {
+      const lineHeight = line.bottom-line.top;
+      const minHeight = Math.max(1,Math.min(height,lineHeight));
+      const overlap = Math.max(0,Math.min(rect.bottom,line.bottom)-Math.max(rect.top,line.top));
+      const centerDistance = Math.abs(center-line.center);
+      const sameLine = overlap/minHeight >= 0.5 ||
+        centerDistance <= Math.max(2,minHeight*0.28);
+      if (!sameLine) continue;
+      const score = centerDistance - overlap/minHeight*minHeight*0.25;
+      if (score < bestScore) {
+        bestScore = score;
+        matched = line;
+      }
+    }
+    if (!matched) {
+      lines.push({top:rect.top,bottom:rect.bottom,center,centers:1,segments:[rect]});
+    } else {
+      matched.top = Math.min(matched.top,rect.top);
+      matched.bottom = Math.max(matched.bottom,rect.bottom);
+      matched.centers += 1;
+      matched.center += (center-matched.center)/matched.centers;
+      matched.segments.push(rect);
+    }
+  }
+
+  const output = [];
+  for (const line of lines.sort((a,b) => a.top-b.top || a.segments[0].left-b.segments[0].left)) {
+    const gapLimit = Math.max(3,Math.min(12,(line.bottom-line.top)*0.45));
+    const segments = line.segments.slice().sort((a,b) => a.left-b.left || a.top-b.top);
+    let current = null;
+    for (const segment of segments) {
+      if (current && segment.left <= current.right+gapLimit) {
+        current.right = Math.max(current.right,segment.right);
+        current.top = Math.min(current.top,segment.top);
+        current.bottom = Math.max(current.bottom,segment.bottom);
+      } else {
+        if (current) output.push([current.left,current.top,current.right,current.bottom]);
+        current = {...segment};
+      }
+    }
+    if (current) output.push([current.left,current.top,current.right,current.bottom]);
+  }
+  return output;
+}
+
 export function createPdfAnnotationAnchor(pageNumber,pageView,rectangles){
   const page=Math.trunc(Number(pageNumber)||0),bounds=Array.isArray(pageView)?pageView.map(Number):[];
   const width=bounds[2]-bounds[0],height=bounds[3]-bounds[1];
   if(page<1||bounds.length<4||!bounds.every(Number.isFinite)||width<=0||height<=0)return "";
-  const normalized=(Array.isArray(rectangles)?rectangles:[]).slice(0,48).map(rect=>{
+  const source=Array.isArray(rectangles)?rectangles:[];
+  if(!source.length||source.length>PDF_ANNOTATION_MAX_RECTANGLES)return "";
+  const normalized=source.map(rect=>{
     if(!Array.isArray(rect)||rect.length<4||!rect.slice(0,4).every(Number.isFinite))return null;
     const x1=Math.max(0,Math.min(10000,Math.round((Math.min(rect[0],rect[2])-bounds[0])/width*10000)));
     const y1=Math.max(0,Math.min(10000,Math.round((Math.min(rect[1],rect[3])-bounds[1])/height*10000)));
@@ -20,7 +85,7 @@ export function parsePdfAnnotationAnchor(value){
   try{
     const parsed=JSON.parse(raw.slice(prefix.length)),pageNumber=Math.trunc(Number(parsed&&parsed.p)||0);
     const rectangles=Array.isArray(parsed&&parsed.r)?parsed.r:[];
-    if(pageNumber<1||!rectangles.length||rectangles.length>48)return null;
+    if(pageNumber<1||!rectangles.length||rectangles.length>PDF_ANNOTATION_MAX_RECTANGLES)return null;
     const valid=rectangles.every(rect=>Array.isArray(rect)&&rect.length===4&&
       rect.every(value=>Number.isInteger(value)&&value>=0&&value<=10000)&&rect[2]>rect[0]&&rect[3]>rect[1]);
     return valid?{pageNumber,rectangles}:null;
@@ -962,12 +1027,14 @@ export async function openPdfReader(options) {
     const quote=String(selection.toString()||"").replace(/\s+/g," ").trim();
     if(!quote||quote.length>12000){textSelectionChanged(null);return;}
     const layerRect=textLayer.getBoundingClientRect(),pageNumber=Number(slot.dataset.pageNumber),rectangles=[];
-    for(const clientRect of Array.from(range.getClientRects()).slice(0,48)){
-      const left=Math.max(0,Math.min(layerRect.width,clientRect.left-layerRect.left));
-      const right=Math.max(0,Math.min(layerRect.width,clientRect.right-layerRect.left));
-      const top=Math.max(0,Math.min(layerRect.height,clientRect.top-layerRect.top));
-      const bottom=Math.max(0,Math.min(layerRect.height,clientRect.bottom-layerRect.top));
-      if(right<=left||bottom<=top)continue;
+    const selectionRects=mergePdfSelectionClientRects(Array.from(range.getClientRects()).map(clientRect=>({
+      left:Math.max(0,Math.min(layerRect.width,clientRect.left-layerRect.left)),
+      right:Math.max(0,Math.min(layerRect.width,clientRect.right-layerRect.left)),
+      top:Math.max(0,Math.min(layerRect.height,clientRect.top-layerRect.top)),
+      bottom:Math.max(0,Math.min(layerRect.height,clientRect.bottom-layerRect.top))
+    })));
+    for(const clientRect of selectionRects){
+      const [left,top,right,bottom]=clientRect;
       const points=[viewport.convertToPdfPoint(left,top),viewport.convertToPdfPoint(right,top),
         viewport.convertToPdfPoint(left,bottom),viewport.convertToPdfPoint(right,bottom)];
       if(!points.every(point=>Array.isArray(point)&&point.length>=2&&point.every(Number.isFinite)))continue;
@@ -975,7 +1042,7 @@ export async function openPdfReader(options) {
       rectangles.push([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]);
     }
     const cfi=createPdfAnnotationAnchor(pageNumber,pageView,rectangles);
-    if(!cfi||cfi.length>4000){status("這段選取範圍太長，請縮小選取區域後再新增標註。");textSelectionChanged(null);return;}
+    if(!cfi||cfi.length>4000){status("這段選取範圍的版面過於複雜，無法完整保存所有行的標註範圍；請縮小選取範圍後再試。");textSelectionChanged(null);return;}
     let rect=range.getBoundingClientRect();
     if((!rect||(!rect.width&&!rect.height))&&range.getClientRects().length)rect=range.getClientRects()[0];
     textSelectionChanged({cfi,quote,pageNumber,pageIndex:pageNumber-1,rect,range});
