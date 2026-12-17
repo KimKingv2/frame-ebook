@@ -21,24 +21,24 @@ export function mergePdfSelectionClientRects(rectangles) {
     for (const line of lines) {
       const lineHeight = line.bottom-line.top;
       const minHeight = Math.max(1,Math.min(height,lineHeight));
-      const overlap = Math.max(0,Math.min(rect.bottom,line.bottom)-Math.max(rect.top,line.top));
+      const baselineDistance = Math.abs(rect.bottom-line.baseline);
+      const baselineTolerance = Math.max(2.5,minHeight*0.3);
+      if (baselineDistance > baselineTolerance) continue;
       const centerDistance = Math.abs(center-line.center);
-      const sameLine = overlap/minHeight >= 0.5 ||
-        centerDistance <= Math.max(2,minHeight*0.28);
-      if (!sameLine) continue;
-      const score = centerDistance - overlap/minHeight*minHeight*0.25;
+      const score = baselineDistance + centerDistance*0.08;
       if (score < bestScore) {
         bestScore = score;
         matched = line;
       }
     }
     if (!matched) {
-      lines.push({top:rect.top,bottom:rect.bottom,center,centers:1,segments:[rect]});
+      lines.push({top:rect.top,bottom:rect.bottom,center,baseline:rect.bottom,centers:1,segments:[rect]});
     } else {
       matched.top = Math.min(matched.top,rect.top);
       matched.bottom = Math.max(matched.bottom,rect.bottom);
       matched.centers += 1;
       matched.center += (center-matched.center)/matched.centers;
+      matched.baseline += (rect.bottom-matched.baseline)/matched.centers;
       matched.segments.push(rect);
     }
   }
@@ -114,6 +114,19 @@ function normalizePdfRenderRectangle(rect) {
   const right = Number(rect.right), bottom = Number(rect.bottom);
   if (![left, top, right, bottom].every(Number.isFinite) || right <= left || bottom <= top) return null;
   return { left, top, right, bottom };
+}
+
+export function adjustPdfAnnotationRectangleForGlyph(rectangle, kind = "highlight") {
+  const rect = normalizePdfRenderRectangle(rectangle);
+  if (!rect || kind === "note") return rect;
+  const height = rect.bottom - rect.top;
+  if (kind === "underline") {
+    const bottom = rect.bottom - Math.max(1, height * 0.23);
+    return bottom > rect.top ? { ...rect, bottom } : rect;
+  }
+  const top = rect.top + height * 0.04;
+  const bottom = rect.bottom - height * 0.20;
+  return bottom > top ? { ...rect, top, bottom } : rect;
 }
 
 function subtractPdfRenderRectangle(rect, cover) {
@@ -825,11 +838,14 @@ export async function openPdfReader(options) {
           bounds[0]+rect[2]/10000*pageWidth,bounds[1]+rect[3]/10000*pageHeight];
         const mapped=mapPdfRectangleToViewport(viewport,pdfRect);
         if(!Array.isArray(mapped)||mapped.length<4||!mapped.every(Number.isFinite))continue;
-        const rectangle={
+        const mappedRectangle={
           left:Math.min(mapped[0],mapped[2]),top:Math.min(mapped[1],mapped[3]),
           right:Math.max(mapped[0],mapped[2]),bottom:Math.max(mapped[1],mapped[3])
         };
-        if(rectangle.right-rectangle.left<=0||rectangle.bottom-rectangle.top<=0)continue;
+        const renderKind=annotation.type==="note"?"note":
+          (annotation.type==="highlight"&&annotation.color==="underline"?"underline":"highlight");
+        const rectangle=adjustPdfAnnotationRectangleForGlyph(mappedRectangle,renderKind);
+        if(!rectangle||rectangle.right-rectangle.left<=0||rectangle.bottom-rectangle.top<=0)continue;
         rectangles.push(rectangle);
       }
       if(!rectangles.length)continue;
