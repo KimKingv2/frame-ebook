@@ -105,7 +105,7 @@ test("returning from Reader reuses the previous shelf history entry and flushes 
   assert.match(bootstrap, /\.finally\(\(\) => history\.back\(\)\)/);
   assert.match(reader, /window\.FRAME_READER_FLUSH_BEFORE_RETURN = flushLibraryProgress/);
   assert.match(readerHtml, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
-  assert.match(worker, /CACHE_VERSION = "20261217-pdf-selection-merge-r1"/);
+  assert.match(worker, /CACHE_VERSION = "20261217-pdf-annotation-baseline-r2"/);
   assert.match(worker, /epub-lab-bootstrap\.js\?v=20261214-return-home-r1/);
   assert.match(reader, /var progressFlushPromise = null/);
   assert.match(reader, /await progressFlushPromise/);
@@ -132,7 +132,7 @@ test("folder volume cards reserve two title lines and align actions across each 
   assert.ok(bookshelfCss.includes(".folder-books-grid .library-card-actions {\n  margin-top: auto;\n  padding-top: 8px;"), "card actions align at the bottom of the grid row");
   assert.ok(libraryHtml.includes("site.css?v=20261216-book-details-footer-r1"), "homepage links to the aligned bookshelf stylesheet");
   assert.ok(worker.includes("/assets/site.css?v=20261216-book-details-footer-r1"), "Service Worker precaches the aligned bookshelf stylesheet");
-  assert.match(worker, /CACHE_VERSION = "20261217-pdf-selection-merge-r1"/);
+  assert.match(worker, /CACHE_VERSION = "20261217-pdf-annotation-baseline-r2"/);
 });
 
 
@@ -152,5 +152,5 @@ test("folder-volume action change is delivered through the versioned homepage sc
   const worker = readFileSync(new URL("../../pages/service-worker.js", import.meta.url), "utf8");
   assert.ok(libraryHtml.includes("library.js?v=20261216-cloud-source-files-preserve-r1"), "homepage loads the updated library module");
   assert.ok(worker.includes("/assets/library.js?v=20261216-cloud-source-files-preserve-r1"), "Service Worker precaches the updated library module");
-  assert.match(worker, /CACHE_VERSION = "20261217-pdf-selection-merge-r1"/);
+  assert.match(worker, /CACHE_VERSION = "20261217-pdf-annotation-baseline-r2"/);
 });
