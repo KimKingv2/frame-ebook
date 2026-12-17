@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -80,12 +80,24 @@ assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:{broken"),null,"malformed 
 assert.equal(parsePdfAnnotationAnchor("frame-pdf:ann1:"+JSON.stringify({p:0,r:[[0,0,1,1]]})),null,
   "anchors reject invalid page numbers");
 
+const lineMap=buildPdfTextItemLineIndices([
+  {str:"日本語",hasEOL:false},
+  {str:"と中文",hasEOL:true},
+  {type:"beginMarkedContent",id:"mc-1"},
+  {str:"",hasEOL:true},
+  {str:"次の行",hasEOL:false},
+  {str:"の続き",hasEOL:true},
+  {str:"三行目",hasEOL:false}
+]);
+assert.deepEqual(lineMap,[0,0,1,2,2,3],
+  "PDF.js hasEOL maps ordinary and empty text items to TextLayer line indices while ignoring marked-content records");
+
 const fragmentedFiveLines=[];
 for(let row=0;row<5;row++){
   for(let fragment=0;fragment<18;fragment++){
     const left=20+fragment*9;
     fragmentedFiveLines.push({
-      left,top:30+row*24,right:left+8,bottom:48+row*24
+      left,top:30+row*24,right:left+8,bottom:48+row*24,lineIndex:row
     });
   }
 }
@@ -95,14 +107,14 @@ assert.deepEqual(mergedFiveLines.map(rect=>[rect[0],rect[1],rect[2],rect[3]]),[
   [20,30,181,48],[20,54,181,72],[20,78,181,96],[20,102,181,120],[20,126,181,144]
 ],"merged multiline selection preserves the first and last fragments of all five lines");
 const twoColumnRects=mergePdfSelectionClientRects([
-  {left:10,top:10,right:55,bottom:28},{left:55.5,top:10,right:95,bottom:28},
-  {left:220,top:10,right:260,bottom:28},{left:260.5,top:10,right:300,bottom:28}
+  {left:10,top:10,right:55,bottom:28,lineIndex:0},{left:55.5,top:10,right:95,bottom:28,lineIndex:0},
+  {left:220,top:10,right:260,bottom:28,lineIndex:0},{left:260.5,top:10,right:300,bottom:28,lineIndex:0}
 ]);
 assert.equal(twoColumnRects.length,2,"selection merging does not bridge distant text columns on the same baseline");
 
 const variableFontBaseline=mergePdfSelectionClientRects([
-  {left:10,top:4,right:60,bottom:40},
-  {left:62,top:15,right:80,bottom:40}
+  {left:10,top:4,right:60,bottom:40,lineIndex:0},
+  {left:62,top:15,right:80,bottom:40,lineIndex:0}
 ]);
 assert.equal(variableFontBaseline.length,1,
   "different text sizes on the same baseline still merge into one visual line");
@@ -110,10 +122,10 @@ assert.deepEqual(variableFontBaseline[0],[10,4,80,40],
   "same-baseline fragments preserve their actual outer edges");
 
 const overlappingAdjacentLines=mergePdfSelectionClientRects([
-  {left:10,top:0,right:100,bottom:48},
-  {left:10,top:24,right:60,bottom:72},
-  {left:110,top:24,right:130,bottom:48},
-  {left:65,top:48,right:150,bottom:72}
+  {left:10,top:0,right:100,bottom:48,lineIndex:0},
+  {left:10,top:24,right:60,bottom:72,lineIndex:1},
+  {left:110,top:24,right:130,bottom:48,lineIndex:0},
+  {left:65,top:48,right:150,bottom:72,lineIndex:1}
 ]);
 assert.equal(overlappingAdjacentLines.length,2,
   "adjacent PDF lines with overlapping boxes but different baselines remain separate");
@@ -133,9 +145,13 @@ assert.deepEqual(adjustPdfAnnotationRectangleForGlyph(
   {left:10,top:20,right:30,bottom:60},"note"),
   {left:10,top:20,right:30,bottom:60},
   "PDF note anchors retain their original position");
-assert.ok(pdfReader.includes("baselineTolerance") &&
-  pdfReader.includes("adjustPdfAnnotationRectangleForGlyph(mappedRectangle,renderKind)"),
-  "PDF renderer clusters by text baseline and applies glyph-centered annotation geometry");
+assert.ok(pdfReader.includes("buildPdfTextItemLineIndices(textContent.items)") &&
+  pdfReader.includes("textLayer.textDivs") &&
+  pdfReader.includes("textLayer.textContentItemsStr") &&
+  pdfReader.includes("range.intersectsNode(textNode)") &&
+  pdfReader.includes("adjustPdfAnnotationRectangleForGlyph(mappedRectangle,renderKind)") &&
+  !pdfReader.includes("baselineTolerance"),
+  "PDF selection fragments are captured per TextLayer span and grouped by PDF.js hasEOL line identity instead of heuristic baselines");
 
 const manyRectangles=Array.from({length:60},(_,i)=>[10,10+i*10,80,18+i*10]);
 const manyRectAnchor=createPdfAnnotationAnchor(2,[0,0,100,700],manyRectangles);
@@ -306,7 +322,7 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-annotation-baseline-r2"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-annotation-baseline-r2"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-annotation-baseline-r2"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-textline-selection-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-textline-selection-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-textline-selection-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
