@@ -272,6 +272,71 @@ export function getPdfTextLayerScaleFactor(viewport) {
   return Number.isFinite(factor) && factor > 0 ? factor : 0;
 }
 
+export function summarizePdfTextContent(items) {
+  const source = Array.isArray(items) ? items : [];
+  const textItems = source.filter(item => item && typeof item.str === "string");
+  const fontRefs = new Set();
+  let characterCount = 0;
+  let emptyStringCount = 0;
+  let replacementCharacterCount = 0;
+  let squareGlyphCount = 0;
+  let lineBreakCount = 0;
+  for (const item of textItems) {
+    const value = String(item.str || "");
+    characterCount += Array.from(value).length;
+    if (!value) emptyStringCount += 1;
+    replacementCharacterCount += (value.match(/\uFFFD/g) || []).length;
+    squareGlyphCount += (value.match(/[\u25A0-\u25A1\u25AA-\u25AB\u25FB-\u25FC]/gu) || []).length;
+    if (item.hasEOL) lineBreakCount += 1;
+    if (typeof item.fontName === "string" && item.fontName) fontRefs.add(item.fontName);
+  }
+  return {
+    sourceItemCount: source.length,
+    textItemCount: textItems.length,
+    characterCount,
+    emptyStringCount,
+    replacementCharacterCount,
+    squareGlyphCount,
+    lineBreakCount,
+    fontRefCount: fontRefs.size,
+    fontRefs: Array.from(fontRefs).sort().slice(0, 60)
+  };
+}
+
+export function summarizePdfOperatorList(operatorList, ops = {}) {
+  const fnArray = Array.isArray(operatorList && operatorList.fnArray) ? operatorList.fnArray : [];
+  const namesById = new Map(
+    Object.entries(ops || {})
+      .filter(([, id]) => Number.isInteger(Number(id)))
+      .map(([name, id]) => [Number(id), name])
+  );
+  const imageOperationNames = new Set([
+    "paintImageXObject",
+    "paintInlineImageXObject",
+    "paintInlineImageXObjectGroup",
+    "paintImageMaskXObject",
+    "paintImageMaskXObjectGroup",
+    "paintImageXObjectRepeat",
+    "paintImageMaskXObjectRepeat",
+    "paintJpegXObject",
+    "paintSolidColorImageMask"
+  ]);
+  const imageOperatorCounts = {};
+  for (const operator of fnArray) {
+    const name = namesById.get(Number(operator));
+    if (name && imageOperationNames.has(name)) {
+      imageOperatorCounts[name] = (imageOperatorCounts[name] || 0) + 1;
+    }
+  }
+  return {
+    operatorCount: fnArray.length,
+    imageOperatorCount: Object.values(imageOperatorCounts).reduce((sum, count) => sum + count, 0),
+    imageOperatorCounts: Object.fromEntries(
+      Object.entries(imageOperatorCounts).sort(([a], [b]) => a.localeCompare(b))
+    )
+  };
+}
+
 export function mapPdfRectangleToViewport(viewport, rectangle){
   const rect=Array.isArray(rectangle)?rectangle.slice(0,4).map(Number):[];
   if(!viewport||rect.length!==4||!rect.every(Number.isFinite))return null;
@@ -372,6 +437,35 @@ export async function openPdfReader(options) {
   let searchCursor = -1;
   let searchGeneration = 0;
   let annotations = [];
+  const pageDiagnostics = new Map();
+  const recentDiagnosticErrors = [];
+
+  function rememberDiagnosticError(pageNumber, stage, error) {
+    const message = String(error && error.message ? error.message : error || "Unknown error")
+      .replace(/https?:\/\/[^\s"'<>]+/g, value => {
+        try {
+          const url = new URL(value);
+          return url.origin + url.pathname;
+        } catch (_) {
+          return "[URL]";
+        }
+      })
+      .slice(0, 500);
+    const item = {
+      pageNumber: Number(pageNumber) > 0 ? Number(pageNumber) : null,
+      stage: String(stage || "unknown"),
+      name: String(error && error.name || "Error").slice(0, 80),
+      message,
+      at: new Date().toISOString()
+    };
+    recentDiagnosticErrors.unshift(item);
+    if (recentDiagnosticErrors.length > 20) recentDiagnosticErrors.length = 20;
+    const pageRecord = Number(pageNumber) > 0 ? pageDiagnostics.get(Number(pageNumber)) : null;
+    if (pageRecord) {
+      if (!Array.isArray(pageRecord.errors)) pageRecord.errors = [];
+      pageRecord.errors.push(item);
+    }
+  }
 
   const status = typeof config.onStatus === "function" ? config.onStatus : () => {};
   const pageChanged = typeof config.onPageChange === "function" ? config.onPageChange : () => {};
@@ -386,10 +480,14 @@ export async function openPdfReader(options) {
       this.rangeFile = rangeFile;
       this.cancelled = false;
       this.pending = new Set();
+      this.requestCount = 0;
+      this.receivedBytes = 0;
+      this.failureCount = 0;
     }
 
     requestDataRange(begin, end) {
       if (this.cancelled || destroyed) return;
+      this.requestCount += 1;
       const request = Promise.resolve()
         .then(() => this.rangeFile.slice(begin, end).arrayBuffer())
         .then(buffer => {
@@ -399,11 +497,14 @@ export async function openPdfReader(options) {
             throw new Error("PDF Range 長度不符：預期 " + (end - begin) +
               " bytes，實際 " + chunk.byteLength + " bytes。");
           }
+          this.receivedBytes += chunk.byteLength;
           this.onDataRange(begin, chunk);
         })
         .catch(error => {
           if (this.cancelled || destroyed) return;
+          this.failureCount += 1;
           rangeFailure = error instanceof Error ? error : new Error(String(error));
+          rememberDiagnosticError(0, "range", rangeFailure);
           this.cancelled = true;
           status("PDF Range 讀取失敗：" + rangeFailure.message);
           if (loadingTask) {
@@ -481,6 +582,13 @@ export async function openPdfReader(options) {
   zoomIn.type = "button";
   zoomIn.textContent = "+";
   zoomIn.setAttribute("aria-label", "放大 PDF");
+
+  const diagnosticsButton = document.createElement("button");
+  diagnosticsButton.type = "button";
+  diagnosticsButton.className = "frame-pdf-diagnostics-button";
+  diagnosticsButton.textContent = "診斷本頁";
+  diagnosticsButton.title = "複製目前 PDF 頁面的渲染診斷資訊，不包含正文或原始檔";
+  diagnosticsButton.setAttribute("aria-label", "複製目前 PDF 頁面的診斷資訊");
 
   const fitModeSelect = document.createElement("select");
   fitModeSelect.className = "frame-pdf-fit-select";
@@ -571,7 +679,7 @@ export async function openPdfReader(options) {
   searchLabel.setAttribute("role", "status");
   searchLabel.textContent = "輸入文字後按 Enter 搜尋";
   searchGroup.append(searchInput, searchPrevious, searchNext, searchLabel);
-  toolbar.append(zoomOut, zoomLabel, zoomIn, fitModeSelect, rotationButton, rotationLabel, flowModeSelect, pageLayoutSelect, pageJumpLabel, searchGroup);
+  toolbar.append(zoomOut, zoomLabel, zoomIn, fitModeSelect, rotationButton, rotationLabel, flowModeSelect, pageLayoutSelect, pageJumpLabel, searchGroup, diagnosticsButton);
 
   const pageWrap = document.createElement("div");
   pageWrap.className = "frame-pdf-page-wrap";
@@ -622,6 +730,169 @@ export async function openPdfReader(options) {
     }
     await visit(source || [], 0);
     return output;
+  }
+
+  function findRenderedPageSlot(pageNumber) {
+    for (const row of rowElements.values()) {
+      for (const slot of row.querySelectorAll(".frame-pdf-page-slot")) {
+        if (Number(slot.dataset.pageNumber) === Number(pageNumber)) return slot;
+      }
+    }
+    return null;
+  }
+
+  async function collectPdfDiagnostics() {
+    if (!pdf || destroyed) throw new Error("PDF 尚未載入完成。");
+    const pageNumber = currentPage;
+    const page = await pdf.getPage(pageNumber);
+    const slot = findRenderedPageSlot(pageNumber);
+    const record = pageDiagnostics.get(pageNumber) || {
+      pageNumber,
+      renderStatus: slot && slot.dataset.rendered === "true" ? "rendered" : "not-rendered",
+      textLayerStatus: "unknown",
+      errors: []
+    };
+    let textSummary = null;
+    let textContentError = "";
+    let operatorSummary = null;
+    let operatorListError = "";
+    let documentInfo = {};
+    let metadataError = "";
+
+    try {
+      try {
+        const textContent = await page.getTextContent();
+        textSummary = summarizePdfTextContent(textContent.items);
+      } catch (error) {
+        textContentError = String(error && error.message || error).slice(0, 300);
+      }
+
+      try {
+        const operatorList = await page.getOperatorList();
+        operatorSummary = summarizePdfOperatorList(operatorList, pdfjs.OPS);
+      } catch (error) {
+        operatorListError = String(error && error.message || error).slice(0, 300);
+      }
+
+      try {
+        const metadata = await pdf.getMetadata();
+        const info = metadata && metadata.info || {};
+        documentInfo = {
+          pdfFormatVersion: String(info.PDFFormatVersion || ""),
+          producer: String(info.Producer || "").slice(0, 160),
+          creator: String(info.Creator || "").slice(0, 160),
+          isAcroFormPresent: typeof info.IsAcroFormPresent === "boolean" ? info.IsAcroFormPresent : null,
+          isXFAPresent: typeof info.IsXFAPresent === "boolean" ? info.IsXFAPresent : null
+        };
+      } catch (error) {
+        metadataError = String(error && error.message || error).slice(0, 300);
+      }
+
+      const rowColumns = pageLayout === "double"
+        ? Math.max(1, getPdfSpreadPages(pageNumber, pdf.numPages, 2).length)
+        : 1;
+      const viewport = slot && slot._framePdfViewport
+        ? slot._framePdfViewport
+        : page.getViewport({
+          scale: getRenderScale(page, rowColumns),
+          rotation: getPageRotation(page)
+        });
+      const canvas = slot && slot.querySelector("canvas");
+      const textLayerInstance = slot && slot._framePdfTextLayer;
+      const textDivs = textLayerInstance && Array.isArray(textLayerInstance.textDivs)
+        ? textLayerInstance.textDivs
+        : [];
+      const lineIds = slot && Array.isArray(slot._framePdfTextDivLineIds)
+        ? slot._framePdfTextDivLineIds
+        : [];
+      const pageAnnotations = annotations.filter(annotation => {
+        const anchor = parsePdfAnnotationAnchor(annotation && annotation.cfi);
+        return anchor && anchor.pageNumber === pageNumber;
+      }).length;
+
+      return {
+        schemaVersion: 1,
+        capturedAt: new Date().toISOString(),
+        reader: {
+          engine: "PDF.js Canvas + TextLayer",
+          pdfjsVersion: String(pdfjs.version || "unknown"),
+          rangeChunkSize: 256 * 1024,
+          rangeMode: "on-demand"
+        },
+        source: {
+          fileName: String(file.name || "book.pdf").split(/[\\/]/).pop().slice(0, 180),
+          sizeBytes: Number(file.size) || 0
+        },
+        document: {
+          pageCount: Number(pdf.numPages) || 0,
+          info: documentInfo,
+          metadataError
+        },
+        transport: {
+          rangeRequestCount: rangeTransport.requestCount,
+          rangeBytesReceived: rangeTransport.receivedBytes,
+          rangeFailureCount: rangeTransport.failureCount,
+          rangeFailureMessage: rangeFailure ? String(rangeFailure.message || rangeFailure).slice(0, 300) : ""
+        },
+        page: {
+          pageNumber,
+          pdfPageRotation: Number(page.rotate) || 0,
+          userUnit: Number(page.userUnit) || 1,
+          pageView: Array.isArray(page.view) ? page.view.slice(0, 4).map(Number) : null,
+          viewport: {
+            width: Number(viewport.width) || 0,
+            height: Number(viewport.height) || 0,
+            scale: Number(viewport.scale) || 0,
+            rotation: Number(viewport.rotation) || 0
+          },
+          renderStatus: String(record.renderStatus || "unknown"),
+          renderError: String(record.renderError || ""),
+          canvas: canvas ? {
+            pixelWidth: Number(canvas.width) || 0,
+            pixelHeight: Number(canvas.height) || 0,
+            cssWidth: canvas.style.width || "",
+            cssHeight: canvas.style.height || ""
+          } : null,
+          textLayer: {
+            status: String(record.textLayerStatus || "unknown"),
+            divCount: textDivs.length,
+            lineCount: new Set(lineIds).size,
+            content: textSummary,
+            contentError: textContentError
+          },
+          imageOperators: operatorSummary,
+          imageOperatorError: operatorListError,
+          savedAnnotationCount: pageAnnotations
+        },
+        recentErrors: recentDiagnosticErrors.slice(0, 20)
+      };
+    } finally {
+      page.cleanup();
+    }
+  }
+
+  async function copyPdfDiagnostics() {
+    const report = await collectPdfDiagnostics();
+    const value = JSON.stringify(report, null, 2);
+    const clipboard = window.navigator && window.navigator.clipboard;
+    if (clipboard && typeof clipboard.writeText === "function") {
+      try {
+        await clipboard.writeText(value);
+        return report;
+      } catch (_) {}
+    }
+    const textarea = document.createElement("textarea");
+    textarea.value = value;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.left = "-10000px";
+    textarea.style.top = "0";
+    shell.appendChild(textarea);
+    textarea.select();
+    const copied = typeof document.execCommand === "function" && document.execCommand("copy");
+    textarea.remove();
+    if (!copied) throw new Error("瀏覽器未允許複製診斷資訊。");
+    return report;
   }
 
   async function buildSearchResults(query) {
@@ -980,6 +1251,12 @@ export async function openPdfReader(options) {
     if (slot.dataset.rendered === "true" && slot.dataset.renderVersion === String(generation)) return;
     if (slot._framePdfPromise) return slot._framePdfPromise;
 
+    pageDiagnostics.set(pageNumber, {
+      pageNumber,
+      renderStatus: "rendering",
+      textLayerStatus: "pending",
+      errors: []
+    });
     const task = (async () => {
       const page = await pdf.getPage(pageNumber);
       if (destroyed || !pdf || generation !== layoutGeneration || !slot.isConnected) {
@@ -992,6 +1269,18 @@ export async function openPdfReader(options) {
       const viewport = page.getViewport({ scale, rotation: getPageRotation(page) });
       slot._framePdfViewport = viewport;
       slot._framePdfPageView = Array.isArray(page.view) ? page.view.slice(0,4).map(Number) : null;
+      const pageDiagnostic = pageDiagnostics.get(pageNumber);
+      Object.assign(pageDiagnostic, {
+        pdfPageRotation: Number(page.rotate) || 0,
+        userUnit: Number(page.userUnit) || 1,
+        pageView: slot._framePdfPageView,
+        viewport: {
+          width: Number(viewport.width) || 0,
+          height: Number(viewport.height) || 0,
+          scale: Number(viewport.scale) || 0,
+          rotation: Number(viewport.rotation) || 0
+        }
+      });
       const pixelRatio = Math.min(1.75, Math.max(1, Number(window.devicePixelRatio) || 1));
       const pixelWidth = Math.max(1, Math.floor(viewport.width * pixelRatio));
       const pixelHeight = Math.max(1, Math.floor(viewport.height * pixelRatio));
@@ -1000,6 +1289,12 @@ export async function openPdfReader(options) {
       const textLayerContainer = slot.querySelector(".frame-pdf-text-layer");
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
+      pageDiagnostic.canvas = {
+        pixelWidth,
+        pixelHeight,
+        cssWidth: Math.floor(viewport.width) + "px",
+        cssHeight: Math.floor(viewport.height) + "px"
+      };
       canvas.style.width = Math.floor(viewport.width) + "px";
       canvas.style.height = Math.floor(viewport.height) + "px";
       canvas.style.maxWidth = "none";
@@ -1029,8 +1324,15 @@ export async function openPdfReader(options) {
       renderTasks.set(pageNumber, activeTask);
       try {
         await activeTask.promise;
+        pageDiagnostic.renderStatus = "success";
       } catch (error) {
-        if (error && error.name === "RenderingCancelledException") return;
+        if (error && error.name === "RenderingCancelledException") {
+          pageDiagnostic.renderStatus = "cancelled";
+          return;
+        }
+        pageDiagnostic.renderStatus = "failed";
+        pageDiagnostic.renderError = String(error && error.message || error).slice(0, 300);
+        rememberDiagnosticError(pageNumber, "canvas-render", error);
         throw error;
       } finally {
         if (renderTasks.get(pageNumber) === activeTask) renderTasks.delete(pageNumber);
@@ -1040,8 +1342,10 @@ export async function openPdfReader(options) {
 
       try {
         const textContent = await page.getTextContent();
+        pageDiagnostic.textContent = summarizePdfTextContent(textContent.items);
         if (!destroyed && generation === layoutGeneration && slot.isConnected &&
             typeof pdfjs.TextLayer === "function") {
+          pageDiagnostic.textLayerStatus = "rendering";
           const textLayerScaleFactor = getPdfTextLayerScaleFactor(viewport);
           if (!textLayerScaleFactor) {
             throw new Error("PDF.js 文字層比例無效，無法建立可選取文字。");
@@ -1064,6 +1368,9 @@ export async function openPdfReader(options) {
           slot._framePdfTextLayer = textLayer;
           await textLayer.render();
           const lineIndices = buildPdfTextItemLineIndices(textContent.items);
+          pageDiagnostic.textLayerStatus = "success";
+          pageDiagnostic.textDivCount = Array.isArray(textLayer.textDivs) ? textLayer.textDivs.length : 0;
+          pageDiagnostic.lineCount = new Set(lineIndices).size;
           const textDivs = textLayer.textDivs;
           const textStrings = textLayer.textContentItemsStr;
           slot._framePdfTextDivLineIds =
@@ -1075,6 +1382,9 @@ export async function openPdfReader(options) {
               : null;
         }
       } catch (error) {
+        pageDiagnostic.textLayerStatus = "failed";
+        pageDiagnostic.textLayerError = String(error && error.message || error).slice(0, 300);
+        rememberDiagnosticError(pageNumber, "text-layer", error);
         textLayerContainer.replaceChildren();
         slot._framePdfTextDivLineIds = null;
         status("PDF 第 " + pageNumber + " 頁已顯示，但文字選取層載入失敗：" +
@@ -1091,6 +1401,16 @@ export async function openPdfReader(options) {
     slot._framePdfPromise = task;
     try {
       await task;
+    } catch (error) {
+      const diagnostic = pageDiagnostics.get(pageNumber) || { pageNumber, errors: [] };
+      if (diagnostic.renderStatus !== "cancelled") {
+        diagnostic.renderStatus = "failed";
+        diagnostic.renderError = String(error && error.message || error).slice(0, 300);
+        pageDiagnostics.set(pageNumber, diagnostic);
+        rememberDiagnosticError(pageNumber, "page-render", error);
+        status("PDF 第 " + pageNumber + " 頁渲染失敗：" + (error.message || String(error)));
+      }
+      throw error;
     } finally {
       if (slot._framePdfPromise === task) slot._framePdfPromise = null;
     }
@@ -1446,6 +1766,22 @@ export async function openPdfReader(options) {
     void moveSearch(-1).catch(error => status("PDF 搜尋跳轉失敗：" + error.message));
   });
 
+  diagnosticsButton.addEventListener("click", async () => {
+    const previousLabel = diagnosticsButton.textContent;
+    diagnosticsButton.disabled = true;
+    diagnosticsButton.textContent = "整理中…";
+    try {
+      const report = await copyPdfDiagnostics();
+      diagnosticsButton.textContent = "已複製";
+      status("已複製 PDF 第 " + report.page.pageNumber + " 頁診斷資訊；報告不包含正文或原始 PDF。");
+    } catch (error) {
+      status("PDF 診斷資訊產生／複製失敗：" + (error.message || String(error)));
+    } finally {
+      diagnosticsButton.disabled = false;
+      diagnosticsButton.textContent = previousLabel || "診斷本頁";
+    }
+  });
+
   const scheduleTextSelection=delay=>window.setTimeout(capturePdfTextSelection,delay);
   pageWrap.addEventListener("mouseup",()=>scheduleTextSelection(20));
   pageWrap.addEventListener("keyup",()=>scheduleTextSelection(20));
@@ -1526,6 +1862,9 @@ export async function openPdfReader(options) {
       deleteAnnotation(id) {
         annotations=annotations.filter(item=>item.id!==String(id||""));
         renderVisiblePdfAnnotations();
+      },
+      async diagnostics() {
+        return collectPdfDiagnostics();
       },
       async search(query, direction = 1) {
         searchInput.value = String(query || "");
