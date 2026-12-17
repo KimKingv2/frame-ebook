@@ -42,6 +42,113 @@ export function findPdfAnnotationAtPoint(entries, clientX, clientY) {
   return "";
 }
 
+
+function normalizePdfRenderRectangle(rect) {
+  if (!rect || typeof rect !== "object") return null;
+  const left = Number(rect.left), top = Number(rect.top);
+  const right = Number(rect.right), bottom = Number(rect.bottom);
+  if (![left, top, right, bottom].every(Number.isFinite) || right <= left || bottom <= top) return null;
+  return { left, top, right, bottom };
+}
+
+function subtractPdfRenderRectangle(rect, cover) {
+  const left = Math.max(rect.left, cover.left);
+  const top = Math.max(rect.top, cover.top);
+  const right = Math.min(rect.right, cover.right);
+  const bottom = Math.min(rect.bottom, cover.bottom);
+  if (right <= left || bottom <= top) return [rect];
+  return [
+    { left: rect.left, top: rect.top, right: rect.right, bottom: top },
+    { left: rect.left, top: bottom, right: rect.right, bottom: rect.bottom },
+    { left: rect.left, top, right: left, bottom },
+    { left: right, top, right: rect.right, bottom }
+  ].filter(part => part.right - part.left > 0.25 && part.bottom - part.top > 0.25);
+}
+
+function mergePdfAnnotationLineSegments(segments) {
+  const sorted = (Array.isArray(segments) ? segments : [])
+    .filter(segment => segment && [segment.left, segment.right, segment.y].every(Number.isFinite) &&
+      segment.right > segment.left)
+    .map(segment => ({ left: segment.left, right: segment.right, y: segment.y }))
+    .sort((a, b) => a.y - b.y || a.left - b.left);
+  const merged = [];
+  for (const segment of sorted) {
+    let match = null;
+    for (let index = merged.length - 1; index >= 0; index -= 1) {
+      const candidate = merged[index];
+      if (segment.y - candidate.y > 0.75) break;
+      if (Math.abs(segment.y - candidate.y) <= 0.75 &&
+          segment.left <= candidate.right + 0.5 && segment.right >= candidate.left - 0.5) {
+        match = candidate;
+        break;
+      }
+    }
+    if (match) {
+      match.left = Math.min(match.left, segment.left);
+      match.right = Math.max(match.right, segment.right);
+      match.y = (match.y + segment.y) / 2;
+    } else {
+      merged.push(segment);
+    }
+  }
+  return merged;
+}
+
+export function buildPdfAnnotationRenderPlan(items) {
+  const ordered = (Array.isArray(items) ? items : [])
+    .map((annotation, index) => ({ annotation: annotation || {}, index }))
+    .sort((a, b) => {
+      const aTime = Number(a.annotation.createdAt) || 0;
+      const bTime = Number(b.annotation.createdAt) || 0;
+      return bTime - aTime || b.index - a.index;
+    });
+  const fills = new Map();
+  const occupied = [];
+  const underlineSegments = [];
+  const noteSegments = [];
+
+  for (const entry of ordered) {
+    const annotation = entry.annotation;
+    const color = String(annotation.color || "yellow");
+    const kind = annotation.type === "note"
+      ? "note"
+      : (annotation.type === "highlight" && color === "underline" ? "underline" : "highlight");
+    const rectangles = (Array.isArray(annotation.rectangles) ? annotation.rectangles : [])
+      .map(normalizePdfRenderRectangle).filter(Boolean);
+
+    if (kind === "underline") {
+      rectangles.forEach(rect => underlineSegments.push({
+        left: rect.left, right: rect.right, y: rect.bottom
+      }));
+      continue;
+    }
+
+    const key = kind + "|" + color;
+    if (!fills.has(key)) fills.set(key, { kind, color, rectangles: [] });
+    const group = fills.get(key);
+    for (const rectangle of rectangles) {
+      let remaining = [rectangle];
+      for (const cover of occupied) {
+        remaining = remaining.flatMap(part => subtractPdfRenderRectangle(part, cover));
+        if (!remaining.length) break;
+      }
+      for (const part of remaining) {
+        group.rectangles.push(part);
+        occupied.push(part);
+        if (kind === "note") noteSegments.push({
+          left: part.left, right: part.right, y: part.bottom
+        });
+      }
+    }
+  }
+
+  return {
+    fills: Array.from(fills.values()),
+    underlineSegments: mergePdfAnnotationLineSegments(underlineSegments),
+    noteSegments: mergePdfAnnotationLineSegments(noteSegments)
+  };
+}
+
 export function mapPdfRectangleToViewport(viewport, rectangle){
   const rect=Array.isArray(rectangle)?rectangle.slice(0,4).map(Number):[];
   if(!viewport||rect.length!==4||!rect.every(Number.isFinite))return null;
@@ -629,9 +736,11 @@ export async function openPdfReader(options) {
   }
 
 
+
   const pdfAnnotationColors={yellow:"rgba(242,201,76,.42)",violet:"rgba(167,139,250,.40)",
     mint:"rgba(101,201,165,.38)",rose:"rgba(232,142,175,.38)",sky:"rgba(111,185,232,.38)",
     underline:"rgba(167,139,250,.92)"};
+  const pdfAnnotationSvgNamespace="http://www.w3.org/2000/svg";
   function renderPdfAnnotations(slot){
     const layer=slot&&slot.querySelector(".frame-pdf-annotation-layer");
     const viewport=slot&&slot._framePdfViewport,bounds=slot&&slot._framePdfPageView;
@@ -639,34 +748,102 @@ export async function openPdfReader(options) {
     layer.replaceChildren();
     const pageWidth=bounds[2]-bounds[0],pageHeight=bounds[3]-bounds[1];
     if(!(pageWidth>0&&pageHeight>0))return;
+
+    const mappedAnnotations=[];
+    const planInputs=[];
     for(const annotation of annotations){
       const anchor=parsePdfAnnotationAnchor(annotation&&annotation.cfi);
       if(!anchor||anchor.pageNumber!==Number(slot.dataset.pageNumber))continue;
-      const color=pdfAnnotationColors[String(annotation.color||"yellow")]||pdfAnnotationColors.yellow;
-      let firstBox=null;
+      const rectangles=[];
       for(const rect of anchor.rectangles){
         const pdfRect=[bounds[0]+rect[0]/10000*pageWidth,bounds[1]+rect[1]/10000*pageHeight,
           bounds[0]+rect[2]/10000*pageWidth,bounds[1]+rect[3]/10000*pageHeight];
         const mapped=mapPdfRectangleToViewport(viewport,pdfRect);
         if(!Array.isArray(mapped)||mapped.length<4||!mapped.every(Number.isFinite))continue;
+        const rectangle={
+          left:Math.min(mapped[0],mapped[2]),top:Math.min(mapped[1],mapped[3]),
+          right:Math.max(mapped[0],mapped[2]),bottom:Math.max(mapped[1],mapped[3])
+        };
+        if(rectangle.right-rectangle.left<=0||rectangle.bottom-rectangle.top<=0)continue;
+        rectangles.push(rectangle);
+      }
+      if(!rectangles.length)continue;
+      mappedAnnotations.push({annotation,rectangles});
+      planInputs.push({
+        id:String(annotation.id||""),type:annotation.type,color:annotation.color,
+        createdAt:annotation.createdAt,rectangles
+      });
+    }
+
+    const plan=buildPdfAnnotationRenderPlan(planInputs);
+    const svg=document.createElementNS(pdfAnnotationSvgNamespace,"svg");
+    const svgWidth=Math.max(1,Number(viewport.width)||1),svgHeight=Math.max(1,Number(viewport.height)||1);
+    svg.setAttribute("class","frame-pdf-annotation-svg");
+    svg.setAttribute("viewBox","0 0 "+svgWidth+" "+svgHeight);
+    svg.setAttribute("width",String(svgWidth));
+    svg.setAttribute("height",String(svgHeight));
+    svg.setAttribute("preserveAspectRatio","none");
+    svg.setAttribute("aria-hidden","true");
+
+    function rectanglePath(rectangle){
+      const width=rectangle.right-rectangle.left,height=rectangle.bottom-rectangle.top;
+      return "M"+rectangle.left+" "+rectangle.top+"h"+width+"v"+height+"h-"+width+"z";
+    }
+    function appendStrokePath(segments,color,width,className){
+      if(!segments.length)return;
+      const path=document.createElementNS(pdfAnnotationSvgNamespace,"path");
+      path.setAttribute("class",className);
+      path.setAttribute("d",segments.map(segment=>"M"+segment.left+" "+segment.y+"L"+segment.right+" "+segment.y).join(""));
+      path.setAttribute("fill","none");
+      path.setAttribute("stroke",color);
+      path.setAttribute("stroke-width",String(width));
+      path.setAttribute("stroke-linecap","round");
+      path.setAttribute("stroke-linejoin","round");
+      svg.appendChild(path);
+    }
+
+    for(const group of plan.fills){
+      if(!group.rectangles.length)continue;
+      const path=document.createElementNS(pdfAnnotationSvgNamespace,"path");
+      path.setAttribute("class","frame-pdf-annotation-fill "+(group.kind==="note"?"is-note":"is-highlight"));
+      path.setAttribute("d",group.rectangles.map(rectanglePath).join(""));
+      path.setAttribute("fill",group.kind==="note"?"rgba(152,115,214,.16)":(pdfAnnotationColors[group.color]||pdfAnnotationColors.yellow));
+      path.setAttribute("fill-rule","nonzero");
+      svg.appendChild(path);
+    }
+    appendStrokePath(plan.noteSegments,"rgba(152,115,214,.9)",1.5,"frame-pdf-annotation-stroke is-note");
+    appendStrokePath(plan.underlineSegments,pdfAnnotationColors.underline,2,"frame-pdf-annotation-stroke is-underline");
+    layer.appendChild(svg);
+
+    // Transparent hit targets preserve per-annotation click/delete behavior. The
+    // visible SVG paths are painted once per disjoint region, so alpha never stacks.
+    mappedAnnotations.slice().sort((a,b)=>
+      (Number(a.annotation.createdAt)||0)-(Number(b.annotation.createdAt)||0)
+    ).forEach(entry=>{
+      const annotation=entry.annotation;
+      let firstBox=null;
+      for(const rect of entry.rectangles){
         const box=document.createElement("span");
         box.className="frame-pdf-annotation-rect"+(annotation.type==="note"?" is-note":"")+
           (annotation.color==="underline"?" is-underline":"");
         box.dataset.annotationId=String(annotation.id||"");
-        box.style.left=Math.min(mapped[0],mapped[2])+"px";box.style.top=Math.min(mapped[1],mapped[3])+"px";
-        box.style.width=Math.max(1,Math.abs(mapped[2]-mapped[0]))+"px";
-        box.style.height=Math.max(1,Math.abs(mapped[3]-mapped[1]))+"px";
-        box.style.setProperty("--pdf-annotation-color",color);
+        box.style.left=rect.left+"px";box.style.top=rect.top+"px";
+        box.style.width=Math.max(1,rect.right-rect.left)+"px";
+        box.style.height=Math.max(1,rect.bottom-rect.top)+"px";
         if(annotation.type==="note")box.title=String(annotation.text||annotation.quote||"PDF 筆記");
-        layer.appendChild(box);if(!firstBox)firstBox=box;
+        layer.appendChild(box);
+        if(!firstBox)firstBox=box;
       }
       if(annotation.type==="note"&&firstBox){
-        const marker=document.createElement("span");marker.className="frame-pdf-note-marker";marker.textContent="✎";
+        const marker=document.createElement("span");
+        marker.className="frame-pdf-note-marker";marker.textContent="✎";
         marker.title=String(annotation.text||annotation.quote||"PDF 筆記");
-        marker.style.left=firstBox.style.left;marker.style.top=firstBox.style.top;layer.appendChild(marker);
+        marker.style.left=firstBox.style.left;marker.style.top=firstBox.style.top;
+        layer.appendChild(marker);
       }
-    }
+    });
   }
+
   function renderVisiblePdfAnnotations(){
     for(const row of rowElements.values())for(const slot of row.querySelectorAll(".frame-pdf-page-slot"))renderPdfAnnotations(slot);
   }
