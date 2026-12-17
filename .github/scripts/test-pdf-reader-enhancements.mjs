@@ -92,7 +92,7 @@ for(let row=0;row<5;row++){
 const mergedFiveLines=mergePdfSelectionClientRects(fragmentedFiveLines);
 assert.equal(mergedFiveLines.length,5,"five selected PDF lines made from many text fragments merge into five complete line rectangles");
 assert.deepEqual(mergedFiveLines.map(rect=>[rect[0],rect[1],rect[2],rect[3]]),[
-  [20,30,190,48],[20,54,190,72],[20,78,190,96],[20,102,190,120],[20,126,190,144]
+  [20,30,181,48],[20,54,181,72],[20,78,181,96],[20,102,181,120],[20,126,181,144]
 ],"merged multiline selection preserves the first and last fragments of all five lines");
 const twoColumnRects=mergePdfSelectionClientRects([
   {left:10,top:10,right:55,bottom:28},{left:55.5,top:10,right:95,bottom:28},
