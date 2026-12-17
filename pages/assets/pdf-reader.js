@@ -2,67 +2,65 @@ const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
 
 const PDF_ANNOTATION_MAX_RECTANGLES = 128;
 
+export function buildPdfTextItemLineIndices(items) {
+  const lineIndices = [];
+  let lineIndex = 0;
+  for (const item of Array.isArray(items) ? items : []) {
+    // PDF.js marked-content records have no string and are omitted from textDivs.
+    if (!item || item.str === undefined) continue;
+    lineIndices.push(lineIndex);
+    if (item.hasEOL) lineIndex += 1;
+  }
+  return lineIndices;
+}
+
 export function mergePdfSelectionClientRects(rectangles) {
   const items = (Array.isArray(rectangles) ? rectangles : [])
-    .map(rect => ({
-      left:Number(rect && rect.left),top:Number(rect && rect.top),
-      right:Number(rect && rect.right),bottom:Number(rect && rect.bottom)
+    .map((rect, index) => ({
+      left: Number(rect && rect.left),
+      top: Number(rect && rect.top),
+      right: Number(rect && rect.right),
+      bottom: Number(rect && rect.bottom),
+      lineIndex: Number(rect && rect.lineIndex),
+      order: index
     }))
-    .filter(rect => [rect.left,rect.top,rect.right,rect.bottom].every(Number.isFinite) &&
-      rect.right > rect.left && rect.bottom > rect.top)
-    .sort((a,b) => a.top-b.top || a.left-b.left);
-  const lines = [];
+    .filter(rect =>
+      [rect.left, rect.top, rect.right, rect.bottom].every(Number.isFinite) &&
+      rect.right > rect.left && rect.bottom > rect.top
+    );
 
-  for (const rect of items) {
-    const height = rect.bottom-rect.top;
-    const center = (rect.top+rect.bottom)/2;
-    let matched = null;
-    let bestScore = Infinity;
-    for (const line of lines) {
-      const lineHeight = line.bottom-line.top;
-      const minHeight = Math.max(1,Math.min(height,lineHeight));
-      const baselineDistance = Math.abs(rect.bottom-line.baseline);
-      const baselineTolerance = Math.max(2.5,minHeight*0.3);
-      if (baselineDistance > baselineTolerance) continue;
-      const centerDistance = Math.abs(center-line.center);
-      const score = baselineDistance + centerDistance*0.08;
-      if (score < bestScore) {
-        bestScore = score;
-        matched = line;
-      }
-    }
-    if (!matched) {
-      lines.push({top:rect.top,bottom:rect.bottom,center,baseline:rect.bottom,centers:1,segments:[rect]});
-    } else {
-      matched.top = Math.min(matched.top,rect.top);
-      matched.bottom = Math.max(matched.bottom,rect.bottom);
-      matched.centers += 1;
-      matched.center += (center-matched.center)/matched.centers;
-      matched.baseline += (rect.bottom-matched.baseline)/matched.centers;
-      matched.segments.push(rect);
-    }
+  // Never infer line membership from CSS rectangle heights or baselines.
+  // A fragment without a trusted PDF.js line index stays separate.
+  const lineGroups = new Map();
+  for (const item of items) {
+    const key = Number.isSafeInteger(item.lineIndex) && item.lineIndex >= 0
+      ? "line:" + item.lineIndex
+      : "fragment:" + item.order;
+    if (!lineGroups.has(key)) lineGroups.set(key, []);
+    lineGroups.get(key).push(item);
   }
 
   const output = [];
-  for (const line of lines.sort((a,b) => a.top-b.top || a.segments[0].left-b.segments[0].left)) {
-    const gapLimit = Math.max(3,Math.min(12,(line.bottom-line.top)*0.45));
-    const segments = line.segments.slice().sort((a,b) => a.left-b.left || a.top-b.top);
+  for (const segmentsForLine of lineGroups.values()) {
+    const segments = segmentsForLine.slice().sort((x, y) => x.left - y.left || x.top - y.top);
+    const heights = segments.map(segment => segment.bottom - segment.top).sort((x, y) => x - y);
+    const medianHeight = heights.length ? heights[Math.floor(heights.length / 2)] : 0;
+    const gapLimit = Math.max(2, Math.min(10, medianHeight * 0.45));
     let current = null;
     for (const segment of segments) {
-      if (current && segment.left <= current.right+gapLimit) {
-        current.right = Math.max(current.right,segment.right);
-        current.top = Math.min(current.top,segment.top);
-        current.bottom = Math.max(current.bottom,segment.bottom);
+      if (current && segment.left <= current.right + gapLimit) {
+        current.right = Math.max(current.right, segment.right);
+        current.top = Math.min(current.top, segment.top);
+        current.bottom = Math.max(current.bottom, segment.bottom);
       } else {
-        if (current) output.push([current.left,current.top,current.right,current.bottom]);
-        current = {...segment};
+        if (current) output.push([current.left, current.top, current.right, current.bottom]);
+        current = {left:segment.left,top:segment.top,right:segment.right,bottom:segment.bottom};
       }
     }
     if (current) output.push([current.left,current.top,current.right,current.bottom]);
   }
   return output;
 }
-
 export function createPdfAnnotationAnchor(pageNumber,pageView,rectangles){
   const page=Math.trunc(Number(pageNumber)||0),bounds=Array.isArray(pageView)?pageView.map(Number):[];
   const width=bounds[2]-bounds[0],height=bounds[3]-bounds[1];
@@ -712,6 +710,7 @@ export async function openPdfReader(options) {
       try { slot._framePdfTextLayer.cancel(); } catch (_) {}
     }
     slot._framePdfTextLayer = null;
+    slot._framePdfTextDivLineIds = null;
     if (slot._framePdfPage && typeof slot._framePdfPage.cleanup === "function") {
       try { slot._framePdfPage.cleanup(); } catch (_) {}
     }
@@ -1003,9 +1002,20 @@ export async function openPdfReader(options) {
           });
           slot._framePdfTextLayer = textLayer;
           await textLayer.render();
+          const lineIndices = buildPdfTextItemLineIndices(textContent.items);
+          const textDivs = textLayer.textDivs;
+          const textStrings = textLayer.textContentItemsStr;
+          slot._framePdfTextDivLineIds =
+            Array.isArray(textDivs) &&
+            Array.isArray(textStrings) &&
+            textDivs.length === lineIndices.length &&
+            textStrings.length === lineIndices.length
+              ? lineIndices
+              : null;
         }
       } catch (error) {
         textLayerContainer.replaceChildren();
+        slot._framePdfTextDivLineIds = null;
         status("PDF 第 " + pageNumber + " 頁已顯示，但文字選取層載入失敗：" +
           (error.message || String(error)));
       }
@@ -1043,12 +1053,47 @@ export async function openPdfReader(options) {
     const quote=String(selection.toString()||"").replace(/\s+/g," ").trim();
     if(!quote||quote.length>12000){textSelectionChanged(null);return;}
     const layerRect=textLayer.getBoundingClientRect(),pageNumber=Number(slot.dataset.pageNumber),rectangles=[];
-    const selectionRects=mergePdfSelectionClientRects(Array.from(range.getClientRects()).map(clientRect=>({
-      left:Math.max(0,Math.min(layerRect.width,clientRect.left-layerRect.left)),
-      right:Math.max(0,Math.min(layerRect.width,clientRect.right-layerRect.left)),
-      top:Math.max(0,Math.min(layerRect.height,clientRect.top-layerRect.top)),
-      bottom:Math.max(0,Math.min(layerRect.height,clientRect.bottom-layerRect.top))
-    })));
+    const textLayerInstance=slot._framePdfTextLayer;
+    const textDivs=textLayerInstance&&textLayerInstance.textDivs;
+    const textStrings=textLayerInstance&&textLayerInstance.textContentItemsStr;
+    const lineIndices=slot._framePdfTextDivLineIds;
+    if(!Array.isArray(textDivs)||!Array.isArray(textStrings)||!Array.isArray(lineIndices)||
+      textDivs.length!==textStrings.length||textDivs.length!==lineIndices.length){
+      status("PDF 文字層與原始文字行索引未能一一對應，為避免右側邊界錯位，本次未建立標註；請重新載入此頁後再試。");
+      textSelectionChanged(null);return;
+    }
+    const doc=textLayer.ownerDocument||document;
+    const showText=doc.defaultView&&doc.defaultView.NodeFilter
+      ?doc.defaultView.NodeFilter.SHOW_TEXT:4;
+    const selectedFragments=[];
+    for(let itemIndex=0;itemIndex<textDivs.length;itemIndex++){
+      const textDiv=textDivs[itemIndex];
+      if(!textDiv||!textDiv.isConnected||!range.intersectsNode(textDiv))continue;
+      const walker=doc.createTreeWalker(textDiv,showText);
+      let textNode;
+      while((textNode=walker.nextNode())){
+        const textLength=String(textNode.nodeValue||"").length;
+        if(!textLength||!range.intersectsNode(textNode))continue;
+        const localRange=doc.createRange();
+        const startOffset=range.startContainer===textNode?Math.max(0,Math.min(textLength,range.startOffset)):0;
+        const endOffset=range.endContainer===textNode?Math.max(0,Math.min(textLength,range.endOffset)):textLength;
+        if(endOffset<=startOffset)continue;
+        localRange.setStart(textNode,startOffset);
+        localRange.setEnd(textNode,endOffset);
+        for(const clientRect of localRange.getClientRects()){
+          const left=Math.max(0,Math.min(layerRect.width,clientRect.left-layerRect.left));
+          const right=Math.max(0,Math.min(layerRect.width,clientRect.right-layerRect.left));
+          const top=Math.max(0,Math.min(layerRect.height,clientRect.top-layerRect.top));
+          const bottom=Math.max(0,Math.min(layerRect.height,clientRect.bottom-layerRect.top));
+          if(right>left&&bottom>top)selectedFragments.push({left,top,right,bottom,lineIndex:lineIndices[itemIndex]});
+        }
+      }
+    }
+    if(!selectedFragments.length){
+      status("未能從 PDF 文字層取得這段選取的有效文字範圍，請重新選取後再試。");
+      textSelectionChanged(null);return;
+    }
+    const selectionRects=mergePdfSelectionClientRects(selectedFragments);
     for(const clientRect of selectionRects){
       const [left,top,right,bottom]=clientRect;
       const points=[viewport.convertToPdfPoint(left,top),viewport.convertToPdfPoint(right,top),
