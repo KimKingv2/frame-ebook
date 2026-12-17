@@ -4528,3 +4528,14 @@ html[data-reader-format="pdf"] .reader-controls {
   color:#d8cde8;
   background:rgba(255,255,255,.04);
 }
+
+
+/* Keep the opt-in PDF page diagnostics action compact beside the reading controls. */
+.frame-pdf-toolbar .frame-pdf-diagnostics-button {
+  min-width: auto;
+  padding-inline: 10px;
+  border-color: rgba(196,177,225,.34);
+  background: rgba(119,91,157,.30);
+  color: #f3edf9;
+  font-size: 11px;
+}
