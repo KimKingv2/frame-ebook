@@ -227,8 +227,8 @@ test("preloads the bundled Reader font and avoids a visible swap", () => {
   const typographyAt = readerHtmlSource.indexOf("flutter-reader-parity.css?v=20261216-font-persistent-cache-r1");
   assert.ok(preloadAt >= 0 && typographyAt > preloadAt, "the bundled font is preloaded before its stylesheet is applied");
   assert.ok(readerTypographyCss.includes("font-display: block;") && !readerTypographyCss.includes("font-display: swap;"), "the Reader chrome does not immediately paint a fallback face and swap later");
-  assert.ok(readerHtmlSource.includes("epub-lab-comics-20261112.js?v=20261217-pdf-selection-merge-r1"), "the Reader entry module is cache-busted");
-  assert.ok(serviceWorkerSource.includes('CACHE_VERSION = "20261217-pdf-selection-merge-r1"') && serviceWorkerSource.includes("/vendor/foliate-js/paginator.js?v=20261216-font-first-render-r1"), "the Service Worker refreshes the updated typography renderer");
+  assert.ok(readerHtmlSource.includes("epub-lab-comics-20261112.js?v=20261217-pdf-annotation-baseline-r2"), "the Reader entry module is cache-busted");
+  assert.ok(serviceWorkerSource.includes('CACHE_VERSION = "20261217-pdf-annotation-baseline-r2"') && serviceWorkerSource.includes("/vendor/foliate-js/paginator.js?v=20261216-font-first-render-r1"), "the Service Worker refreshes the updated typography renderer");
 });
 
 
