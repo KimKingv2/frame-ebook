@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
+import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -91,6 +91,26 @@ const lineMap=buildPdfTextItemLineIndices([
 ]);
 assert.deepEqual(lineMap,[0,0,1,2,2,3],
   "PDF.js hasEOL maps ordinary and empty text items to TextLayer line indices while ignoring marked-content records");
+
+const whitespaceCandidates=trimPdfTrailingWhitespaceCandidates([
+  {lineIndex:0,startOffset:0,endOffset:3,value:"日本語"},
+  {lineIndex:0,startOffset:0,endOffset:1,value:" "},
+  {lineIndex:1,startOffset:0,endOffset:4,value:"句読点 "},
+  {lineIndex:1,startOffset:0,endOffset:1,value:"　"},
+  {lineIndex:2,startOffset:0,endOffset:3,value:"one"},
+  {lineIndex:2,startOffset:0,endOffset:1,value:" "},
+  {lineIndex:2,startOffset:0,endOffset:3,value:"two"}
+]);
+assert.deepEqual(whitespaceCandidates.map(item=>[item.lineIndex,item.value,item.endOffset]),[
+  [0,"日本語",3],
+  [1,"句読点 ",3],
+  [2,"one",3],
+  [2," ",1],
+  [2,"two",3]
+],"PDF annotations remove trailing whitespace-only TextLayer items and trim a final text span without removing spaces between selected words");
+assert.ok(!pdfReader.includes('path.setAttribute("stroke-linecap","round")') &&
+  pdfReader.includes('appendStrokePath(plan.underlineSegments,pdfAnnotationColors.underline,2,"frame-pdf-annotation-stroke is-underline","butt")'),
+  "PDF underline SVG paths use butt caps so the painted right endpoint does not extend beyond the saved geometry");
 
 const fragmentedFiveLines=[];
 for(let row=0;row<5;row++){
@@ -322,7 +342,7 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-textline-selection-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-textline-selection-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-textline-selection-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-trailing-whitespace-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-trailing-whitespace-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-trailing-whitespace-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");

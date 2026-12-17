@@ -14,6 +14,42 @@ export function buildPdfTextItemLineIndices(items) {
   return lineIndices;
 }
 
+export function trimPdfTrailingWhitespaceCandidates(candidates) {
+  const items = (Array.isArray(candidates) ? candidates : [])
+    .map(item => ({
+      ...item,
+      lineIndex: Number(item && item.lineIndex),
+      startOffset: Math.max(0, Math.trunc(Number(item && item.startOffset) || 0)),
+      endOffset: Math.max(0, Math.trunc(Number(item && item.endOffset) || 0)),
+      value: String(item && item.value || "")
+    }))
+    .filter(item =>
+      Number.isSafeInteger(item.lineIndex) &&
+      item.lineIndex >= 0 &&
+      item.endOffset > item.startOffset &&
+      item.value.length === item.endOffset - item.startOffset
+    );
+
+  // OCR PDFs may append whitespace-only TextContent items at the far edge
+  // of a line. They are part of text flow, but are not visible glyphs.
+  const lastContentIndexByLine = new Map();
+  items.forEach((item, index) => {
+    if (/\S/u.test(item.value)) lastContentIndexByLine.set(item.lineIndex, index);
+  });
+
+  return items.flatMap((item, index) => {
+    const lastContentIndex = lastContentIndexByLine.get(item.lineIndex);
+    if (lastContentIndex === undefined || index > lastContentIndex) return [];
+
+    let endOffset = item.endOffset;
+    if (index === lastContentIndex) {
+      const trailingWhitespace = item.value.match(/\s+$/u);
+      if (trailingWhitespace) endOffset -= trailingWhitespace[0].length;
+    }
+    return endOffset > item.startOffset ? [{ ...item, endOffset }] : [];
+  });
+}
+
 export function mergePdfSelectionClientRects(rectangles) {
   const items = (Array.isArray(rectangles) ? rectangles : [])
     .map((rect, index) => ({
@@ -869,7 +905,7 @@ export async function openPdfReader(options) {
       const width=rectangle.right-rectangle.left,height=rectangle.bottom-rectangle.top;
       return "M"+rectangle.left+" "+rectangle.top+"h"+width+"v"+height+"h-"+width+"z";
     }
-    function appendStrokePath(segments,color,width,className){
+    function appendStrokePath(segments,color,width,className,lineCap="round"){
       if(!segments.length)return;
       const path=document.createElementNS(pdfAnnotationSvgNamespace,"path");
       path.setAttribute("class",className);
@@ -877,7 +913,7 @@ export async function openPdfReader(options) {
       path.setAttribute("fill","none");
       path.setAttribute("stroke",color);
       path.setAttribute("stroke-width",String(width));
-      path.setAttribute("stroke-linecap","round");
+      path.setAttribute("stroke-linecap",lineCap);
       path.setAttribute("stroke-linejoin","round");
       svg.appendChild(path);
     }
@@ -892,7 +928,7 @@ export async function openPdfReader(options) {
       svg.appendChild(path);
     }
     appendStrokePath(plan.noteSegments,"rgba(152,115,214,.9)",1.5,"frame-pdf-annotation-stroke is-note");
-    appendStrokePath(plan.underlineSegments,pdfAnnotationColors.underline,2,"frame-pdf-annotation-stroke is-underline");
+    appendStrokePath(plan.underlineSegments,pdfAnnotationColors.underline,2,"frame-pdf-annotation-stroke is-underline","butt");
     layer.appendChild(svg);
 
     // Transparent hit targets preserve per-annotation click/delete behavior. The
@@ -1065,28 +1101,40 @@ export async function openPdfReader(options) {
     const doc=textLayer.ownerDocument||document;
     const showText=doc.defaultView&&doc.defaultView.NodeFilter
       ?doc.defaultView.NodeFilter.SHOW_TEXT:4;
-    const selectedFragments=[];
+    const selectedTextCandidates=[];
     for(let itemIndex=0;itemIndex<textDivs.length;itemIndex++){
       const textDiv=textDivs[itemIndex];
       if(!textDiv||!textDiv.isConnected||!range.intersectsNode(textDiv))continue;
       const walker=doc.createTreeWalker(textDiv,showText);
       let textNode;
       while((textNode=walker.nextNode())){
-        const textLength=String(textNode.nodeValue||"").length;
+        const textValue=String(textNode.nodeValue||"");
+        const textLength=textValue.length;
         if(!textLength||!range.intersectsNode(textNode))continue;
-        const localRange=doc.createRange();
         const startOffset=range.startContainer===textNode?Math.max(0,Math.min(textLength,range.startOffset)):0;
         const endOffset=range.endContainer===textNode?Math.max(0,Math.min(textLength,range.endOffset)):textLength;
         if(endOffset<=startOffset)continue;
-        localRange.setStart(textNode,startOffset);
-        localRange.setEnd(textNode,endOffset);
-        for(const clientRect of localRange.getClientRects()){
-          const left=Math.max(0,Math.min(layerRect.width,clientRect.left-layerRect.left));
-          const right=Math.max(0,Math.min(layerRect.width,clientRect.right-layerRect.left));
-          const top=Math.max(0,Math.min(layerRect.height,clientRect.top-layerRect.top));
-          const bottom=Math.max(0,Math.min(layerRect.height,clientRect.bottom-layerRect.top));
-          if(right>left&&bottom>top)selectedFragments.push({left,top,right,bottom,lineIndex:lineIndices[itemIndex]});
-        }
+        selectedTextCandidates.push({
+          textNode,
+          lineIndex:lineIndices[itemIndex],
+          startOffset,
+          endOffset,
+          value:textValue.slice(startOffset,endOffset)
+        });
+      }
+    }
+    const selectedFragments=[];
+    const drawableTextCandidates=trimPdfTrailingWhitespaceCandidates(selectedTextCandidates);
+    for(const candidate of drawableTextCandidates){
+      const localRange=doc.createRange();
+      localRange.setStart(candidate.textNode,candidate.startOffset);
+      localRange.setEnd(candidate.textNode,candidate.endOffset);
+      for(const clientRect of localRange.getClientRects()){
+        const left=Math.max(0,Math.min(layerRect.width,clientRect.left-layerRect.left));
+        const right=Math.max(0,Math.min(layerRect.width,clientRect.right-layerRect.left));
+        const top=Math.max(0,Math.min(layerRect.height,clientRect.top-layerRect.top));
+        const bottom=Math.max(0,Math.min(layerRect.height,clientRect.bottom-layerRect.top));
+        if(right>left&&bottom>top)selectedFragments.push({left,top,right,bottom,lineIndex:candidate.lineIndex});
       }
     }
     if(!selectedFragments.length){
