@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { readVerifiedRange } from "../../pages/assets/cloud-book-source.js";
 import { fetchRangeWithFreshUrl } from "../../pages/assets/local-openlist-range.js";
+import { fetchPdfRangeWithRetry } from "../../pages/assets/pdf-reader.js";
 
 const original = Uint8Array.from({ length: 64 }, (_, index) => index);
 const totalSize = original.byteLength;
@@ -25,6 +26,83 @@ const exact = await readVerifiedRange(
   totalSize
 );
 assert.deepEqual(new Uint8Array(exact), original.slice(7, 23), "exact 206 range is returned byte-for-byte");
+
+{
+  let attempts = 0;
+  const result = await fetchPdfRangeWithRetry(async (start, end, options = {}) => {
+    attempts += 1;
+    assert.ok(options.signal, "each PDF Range attempt receives an AbortSignal");
+    if (attempts === 1) throw new TypeError("Failed to fetch");
+    return original.slice(start, end).buffer;
+  }, 7, 23, { timeoutMs: 100, maxAttempts: 2, retryDelayMs: 0 });
+  assert.deepEqual(new Uint8Array(result.buffer), original.slice(7, 23),
+    "a transient network failure is retried and returns the exact requested bytes");
+  assert.equal(result.attempts, 2, "the recovery result reports the number of attempts");
+  assert.equal(attempts, 2, "the transient failure is retried once, not indefinitely");
+}
+
+{
+  let attempts = 0;
+  let timedOutSignalAborted = false;
+  const result = await fetchPdfRangeWithRetry((start, end, options = {}) => {
+    attempts += 1;
+    if (attempts === 1) {
+      return new Promise((resolve, reject) => {
+        options.signal.addEventListener("abort", () => {
+          timedOutSignalAborted = true;
+          const error = new Error("aborted after timeout");
+          error.name = "AbortError";
+          reject(error);
+        }, { once: true });
+      });
+    }
+    return Promise.resolve(original.slice(start, end).buffer);
+  }, 3, 13, { timeoutMs: 100, maxAttempts: 2, retryDelayMs: 0 });
+  assert.deepEqual(new Uint8Array(result.buffer), original.slice(3, 13),
+    "a timed-out PDF Range is aborted and recovered by one fresh attempt");
+  assert.equal(result.attempts, 2);
+  assert.equal(timedOutSignalAborted, true, "timeout actively aborts the underlying fetch signal");
+}
+
+{
+  let attempts = 0;
+  await assert.rejects(
+    () => fetchPdfRangeWithRetry(async () => {
+      attempts += 1;
+      const error = new Error("HTTP 404");
+      error.status = 404;
+      throw error;
+    }, 0, 8, { timeoutMs: 100, maxAttempts: 2, retryDelayMs: 0 }),
+    /HTTP 404/,
+    "permanent missing-file responses are reported without pointless retries"
+  );
+  assert.equal(attempts, 1, "HTTP 404 is not retried by the generic network recovery layer");
+}
+
+{
+  const abortController = new AbortController();
+  const pending = fetchPdfRangeWithRetry((start, end, options = {}) =>
+    new Promise((resolve, reject) => {
+      options.signal.addEventListener("abort", () => {
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        reject(error);
+      }, { once: true });
+    }), 0, 8, { signal: abortController.signal, timeoutMs: 2000, maxAttempts: 2, retryDelayMs: 0 });
+  await Promise.resolve();
+  abortController.abort();
+  await assert.rejects(pending, /已取消/,
+    "destroying a PDF transport aborts an in-flight Range instead of retrying it");
+}
+
+
+let signalSeen = null;
+const signalled = await readVerifiedRange(async (start, end, options = {}) => {
+  signalSeen = options.signal;
+  return partialResponse(start, end - 1);
+}, 1, 5, totalSize, { signal: new AbortController().signal });
+assert.deepEqual(new Uint8Array(signalled), original.slice(1, 5));
+assert.ok(signalSeen instanceof AbortSignal, "readVerifiedRange forwards the transport signal to fetchRange");
 
 const requests = [];
 const clamped = await readVerifiedRange(async (start, end) => {
@@ -236,6 +314,24 @@ await assert.rejects(
     () => readVerifiedRange(async () => new Response(original, { status: 200 }), 0, 8, totalSize),
     /忽略了 HTTP Range/
   );
+}
+
+{
+  const controller = new AbortController();
+  controller.abort();
+  let requests = 0;
+  let refreshes = 0;
+  await assert.rejects(
+    () => fetchRangeWithFreshUrl({
+      signal: controller.signal,
+      getInfo: async () => { requests += 1; return { rawUrl: "https://cached.invalid/file" }; },
+      refreshInfo: async () => { refreshes += 1; return { rawUrl: "https://fresh.invalid/file" }; },
+      fetchRange: async () => new Response(original, { status: 206 })
+    }),
+    /已取消/,
+    "a cancelled Local OpenList Range request does not start a fresh-URL lookup"
+  );
+  assert.deepEqual([requests, refreshes], [0, 0]);
 }
 
 const localOpenListSource = fs.readFileSync("pages/assets/local-openlist.js", "utf8");

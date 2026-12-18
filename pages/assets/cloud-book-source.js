@@ -300,7 +300,7 @@ export async function fetchCloudBookFile(record, options = {}) {
   }
 
   if (String(source.provider || "") === "local") {
-    const local = await import("/assets/local-openlist.js?v=20261215-range-recovery-r1");
+    const local = await import("/assets/local-openlist.js?v=20261218-pdf-range-recovery-r1");
     const info = await local.getLocalFileDetails(String(source.path || ""));
     const size = Number(info && info.size) || Number(record.size) || 0;
     if (!Number.isSafeInteger(size) || size <= 0) {

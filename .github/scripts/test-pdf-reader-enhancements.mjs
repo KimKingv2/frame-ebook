@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildPdfSearchMatches, normalizePdfSearchText, sanitizePdfExternalLink, normalizePdfLinkAnnotation, getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, getPdfTextLayerScaleFactor, summarizePdfTextContent, summarizePdfOperatorList, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
+import { buildPdfSearchMatches, normalizePdfSearchText, fetchPdfRangeWithRetry, sanitizePdfExternalLink, normalizePdfLinkAnnotation, getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, getPdfTextLayerScaleFactor, summarizePdfTextContent, summarizePdfOperatorList, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -8,6 +8,8 @@ const readerCss = fs.readFileSync("pages/assets/epub-lab.css", "utf8");
 const readerHtml = fs.readFileSync("pages/epub-lab/index.html", "utf8");
 const worker = fs.readFileSync("pages/service-worker.js", "utf8");
 const annotationsApi = fs.readFileSync("functions/api/reading/annotations.js", "utf8");
+const cloudBookSource = fs.readFileSync("pages/assets/cloud-book-source.js", "utf8");
+const localOpenListSource = fs.readFileSync("pages/assets/local-openlist.js", "utf8");
 
 function makePdfFixture() {
   const stream = "BT /F1 18 Tf 72 720 Td (FRAME Reader searchable PDF fixture) Tj ET";
@@ -345,9 +347,25 @@ assert.ok(pdfReader.includes('textLayerContainer.style.setProperty("--total-scal
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-x", "1px")') &&
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-y", "1px")'),
   "PDF.js TextLayer receives the page-specific scale and CSS rounding variables without depending on the standalone PDF viewer");
-assert.ok(reader.includes(`pdf-reader.js?v=20261218-pdf-link-annotations-r1`) &&
-  worker.includes(`CACHE_VERSION = "20261218-pdf-link-annotations-r1"`),
+assert.ok(reader.includes(`pdf-reader.js?v=20261218-pdf-range-recovery-r1`) &&
+  worker.includes(`CACHE_VERSION = "20261218-pdf-range-recovery-r1"`),
   "PDF TextLayer geometry changes invalidate both the module URL and PWA asset cache");
+
+const renderStart = pdfReader.indexOf("async function renderPageSlot(");
+const renderEnd = pdfReader.indexOf("function closestPdfPageSlot", renderStart);
+const renderSource = pdfReader.slice(renderStart, renderEnd);
+assert.ok(renderSource.includes("const linkPromise = renderPdfLinks(slot, page, viewport, generation)") &&
+  !renderSource.includes("await renderPdfLinks(") &&
+  renderSource.indexOf('slot.dataset.rendered = "true"') < renderSource.indexOf("const linkPromise = renderPdfLinks("),
+  "optional PDF link annotations cannot block the page's rendered state or page-turn completion");
+assert.ok(pdfReader.includes("PDF_RANGE_REQUEST_TIMEOUT_MS = 30000") &&
+  pdfReader.includes("PDF_RANGE_MAX_ATTEMPTS = 2") &&
+  pdfReader.includes("fetchPdfRangeWithRetry") &&
+  pdfReader.includes("rangeRetryCount"),
+  "PDF Range reads have a bounded timeout, one automatic retry and diagnostic retry count");
+assert.ok(cloudBookSource.includes("signal: options.signal") &&
+  localOpenListSource.includes("signal: options.signal || undefined"),
+  "PDF Range cancellation is forwarded into server and Local OpenList fetches");
 
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
 assert.ok(pdfReader.includes("useWasm: true") && pdfReader.includes("useWorkerFetch: true") &&
@@ -500,6 +518,14 @@ assert.ok(pdfReader.includes("summarizePdfTextContent") && pdfReader.includes("s
 assert.ok(pdfReader.includes("不包含正文或原始 PDF") && pdfReader.includes("replacementCharacterCount") &&
   pdfReader.includes("imageOperatorCounts"), "PDF diagnostic export summarizes rendering signals without exporting book contents");
 assert.ok(readerHtml.includes("epub-lab.css?v=20261218-pdf-link-annotations-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261218-pdf-link-annotations-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261218-pdf-link-annotations-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab-comics-20261112.js?v=20261218-pdf-range-recovery-r1") &&
+  reader.includes("pdf-reader.js?v=20261218-pdf-range-recovery-r1") &&
+  cloudBookSource.includes("local-openlist.js?v=20261218-pdf-range-recovery-r1") &&
+  localOpenListSource.includes("local-openlist-range.js?v=20261218-pdf-range-recovery-r1") &&
+  worker.includes("cloud-book-source.js?v=20261218-pdf-range-recovery-r1") &&
+  worker.includes("local-openlist.js?v=20261218-pdf-range-recovery-r1") &&
+  worker.includes("local-openlist-range.js?v=20261218-pdf-range-recovery-r1"),
+  "the Reader entry, PDF engine and source Range chain load the same recovery build");
+assert.ok(worker.includes('CACHE_VERSION = "20261218-pdf-range-recovery-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261218-pdf-range-recovery-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
