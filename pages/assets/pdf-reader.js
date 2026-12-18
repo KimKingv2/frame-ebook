@@ -378,8 +378,11 @@ export function mapPdfRectangleToViewport(viewport, rectangle){
 
 export function sanitizePdfExternalLink(value) {
   const raw = String(value || "").trim();
-  if (!raw || raw.length > 4096 || /[\\u0000-\\u001f\\u007f]/u.test(raw) ||
-      /%(?:0d|0a)/i.test(raw)) return "";
+  if (!raw || raw.length > 4096 ||
+      Array.from(raw).some(character => {
+        const code = character.charCodeAt(0);
+        return code <= 0x1f || code === 0x7f;
+      }) || /%(?:0d|0a)/i.test(raw)) return "";
   const match = raw.match(/^([a-z][a-z0-9+.-]*):/i);
   if (!match) return "";
   const protocol = match[1].toLowerCase() + ":";
