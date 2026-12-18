@@ -37,9 +37,9 @@ const saveSource = manager.slice(saveStart, saveEnd);
 assert.ok(!saveSource.includes("await local.logoutLocalOpenList()"), "Switching to a server provider does not silently delete the saved Local OpenList credential");
 
 assert.ok(manager.includes('local-openlist-logout-r2'), "The manager uses the current Local OpenList asset version");
-assert.ok(worker.includes('CACHE_VERSION = "20261218-pdf-link-annotations-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes('CACHE_VERSION = "20261218-pdf-range-recovery-r1"'), "Service Worker cache namespace is renewed");
 assert.ok(worker.includes('/assets/cloud-library.js?v=20261216-pdf-cover-r1'), "Service Worker precaches the current manager script");
-assert.ok(worker.includes('/assets/local-openlist.js?v=20261215-range-recovery-r1'), "Service Worker precaches the current local credential module");
-assert.ok(worker.includes('/assets/local-openlist-range.js?v=20261215-range-recovery-r1'), "Service Worker precaches the Local OpenList Range recovery helper");
+assert.ok(worker.includes('/assets/local-openlist.js?v=20261218-pdf-range-recovery-r1'), "Service Worker precaches the current local credential module");
+assert.ok(worker.includes('/assets/local-openlist-range.js?v=20261218-pdf-range-recovery-r1'), "Service Worker precaches the Local OpenList Range recovery helper");
 
 console.log("FRAME Reader independent Local OpenList logout checks passed.");
