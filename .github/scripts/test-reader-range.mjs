@@ -99,7 +99,7 @@ assert.deepEqual(new Uint8Array(exact), original.slice(7, 23), "exact 206 range 
 let signalSeen = null;
 const signalled = await readVerifiedRange(async (start, end, options = {}) => {
   signalSeen = options.signal;
-  return partialResponse(start, end - 1);
+  return partialResponse(start, end);
 }, 1, 5, totalSize, { signal: new AbortController().signal });
 assert.deepEqual(new Uint8Array(signalled), original.slice(1, 5));
 assert.ok(signalSeen instanceof AbortSignal, "readVerifiedRange forwards the transport signal to fetchRange");
