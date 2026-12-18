@@ -440,7 +440,7 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
-assert.ok(pdfReader.includes("buildPdfSearchMatches(content.items,") && pdfReader.includes("renderPdfSearchHighlights(slot)") &&
+assert.ok(pdfReader.includes("buildPdfSearchMatches(") && pdfReader.includes("content.items, normalized,") && pdfReader.includes("renderPdfSearchHighlights(slot)") &&
   pdfReader.includes("getPdfTextSegmentClientRects") && pdfReader.includes("PDF_SEARCH_MAX_RESULTS"),
   "PDF search stores every hit, maps it to TextLayer offsets and highlights visible matches");
 assert.ok(pdfReader.includes("summarizePdfTextContent") && pdfReader.includes("summarizePdfOperatorList") &&
