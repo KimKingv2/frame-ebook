@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buildPdfSearchMatches, normalizePdfSearchText, getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, getPdfTextLayerScaleFactor, summarizePdfTextContent, summarizePdfOperatorList, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
+import { buildPdfSearchMatches, normalizePdfSearchText, sanitizePdfExternalLink, normalizePdfLinkAnnotation, getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, getPdfTextLayerScaleFactor, summarizePdfTextContent, summarizePdfOperatorList, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -14,9 +14,12 @@ function makePdfFixture() {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /Annots [6 0 R 7 0 R 8 0 R] >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "\nendstream"
+    "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "\nendstream",
+    "<< /Type /Annot /Subtype /Link /Rect [72 700 280 724] /Border [0 0 0] /A << /S /URI /URI (https://example.com/frame-reader) >> >>",
+    "<< /Type /Annot /Subtype /Link /Rect [72 660 280 684] /Border [0 0 0] /Dest [3 0 R /Fit] >>",
+    "<< /Type /Annot /Subtype /Link /Rect [72 620 280 644] /Border [0 0 0] /A << /S /URI /URI (javascript:alert%281%29) >> >>"
   ];
   let body = "%PDF-1.4\n";
   const offsets = [0];
@@ -106,6 +109,27 @@ assert.equal(normalizePdfSearchText(" ＦＲＡＭＥ　Reader ").text, "framere
 assert.equal(buildPdfSearchMatches([{ str: "日本語", hasEOL: false }], "不存在").totalMatches, 0,
   "PDF search handles queries with no match");
 
+assert.equal(sanitizePdfExternalLink("https://example.com/path?q=reader"), "https://example.com/path?q=reader",
+  "PDF external links allow HTTPS URLs");
+assert.equal(sanitizePdfExternalLink("http://example.com/reader"), "http://example.com/reader",
+  "PDF external links allow HTTP URLs");
+assert.equal(sanitizePdfExternalLink("mailto:reader@example.com?subject=FRAME"), "mailto:reader@example.com?subject=FRAME",
+  "PDF external links allow mailto URLs");
+for (const blocked of ["javascript:alert(1)", "data:text/html,hello", "file:///etc/passwd",
+  "//example.com/path", "https://user:password@example.com/", "https://example.com/%0d%0aInjected:yes"]) {
+  assert.equal(sanitizePdfExternalLink(blocked), "", "unsafe or unsupported PDF URI is rejected: " + blocked);
+}
+assert.equal(normalizePdfLinkAnnotation({ subtype:"Link", rect:[10,20,30,40],
+  url:"https://example.com", title:"Reader documentation" }).kind, "external",
+  "PDF Link annotation normalizes a safe external URI and viewport rectangle");
+assert.deepEqual(normalizePdfLinkAnnotation({ subtype:"Link", rect:[30,40,10,20], dest:"chapter-2" }),
+  { kind:"internal", destination:"chapter-2", rect:[10,20,30,40], label:"" },
+  "PDF Link annotation normalizes named internal destinations and reversed rectangle bounds");
+assert.equal(normalizePdfLinkAnnotation({ subtype:"Link", rect:[0,0,0,20], url:"https://example.com" }), null,
+  "PDF Link annotation rejects zero-area rectangles");
+assert.equal(normalizePdfLinkAnnotation({ subtype:"Widget", rect:[0,0,10,10], url:"https://example.com" }), null,
+  "PDF link layer ignores form widgets and non-Link annotation types");
+
 const fixture = makePdfFixture();
 const fixtureBytes = new TextEncoder().encode(fixture);
 const xrefOffset = Number(fixture.split("startxref\n")[1].split("\n")[0]);
@@ -137,6 +161,21 @@ try {
   const pointOnlyViewport = { convertToViewportPoint: (x, y) => [y, -x] };
   assert.deepEqual(mapPdfRectangleToViewport(pointOnlyViewport, [1, 2, 3, 4]), [2, -3, 4, -1],
     "PDF annotation rendering supports PageViewport implementations with point conversion only");
+  const parsedAnnotations = await parsedPage.getAnnotations({ intent: "display" });
+  const parsedExternal = parsedAnnotations.find(item => item.subtype === "Link" && item.url);
+  assert.ok(parsedExternal, "PDF.js extracts the external Link annotation from the PDF fixture");
+  assert.equal(normalizePdfLinkAnnotation(parsedExternal)?.href, "https://example.com/frame-reader",
+    "the real PDF.js external annotation is normalized through the strict URI allowlist");
+  const parsedInternal = parsedAnnotations.find(item => item.subtype === "Link" && item.dest);
+  assert.ok(parsedInternal, "PDF.js extracts the explicit internal destination from the PDF fixture");
+  const normalizedInternal = normalizePdfLinkAnnotation(parsedInternal);
+  assert.equal(normalizedInternal?.kind, "internal", "the real PDF.js internal Link annotation is accepted");
+  assert.equal(await parsedDocument.getPageIndex(normalizedInternal.destination[0]), 0,
+    "the internal PDF destination resolves to the correct zero-based page index");
+  const parsedUnsafe = parsedAnnotations.find(item => item.subtype === "Link" &&
+    /^javascript:/i.test(String(item.unsafeUrl || item.url || "")));
+  assert.ok(!parsedUnsafe || !sanitizePdfExternalLink(parsedUnsafe.unsafeUrl || parsedUnsafe.url),
+    "PDF.js unsafe JavaScript URI annotations are never accepted as external links");
   const parsedText = await parsedPage.getTextContent();
   assert.match(parsedText.items.map(item => item.str || "").join(" "), /FRAME Reader searchable PDF fixture/,
     "PDF.js extracts searchable text from the fixture");
@@ -306,8 +345,8 @@ assert.ok(pdfReader.includes('textLayerContainer.style.setProperty("--total-scal
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-x", "1px")') &&
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-y", "1px")'),
   "PDF.js TextLayer receives the page-specific scale and CSS rounding variables without depending on the standalone PDF viewer");
-assert.ok(reader.includes(`pdf-reader.js?v=20261217-pdf-search-hit-highlights-r1`) &&
-  worker.includes(`CACHE_VERSION = "20261217-pdf-search-hit-highlights-r1"`),
+assert.ok(reader.includes(`pdf-reader.js?v=20261218-pdf-link-annotations-r1`) &&
+  worker.includes(`CACHE_VERSION = "20261218-pdf-link-annotations-r1"`),
   "PDF TextLayer geometry changes invalidate both the module URL and PWA asset cache");
 
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
@@ -437,6 +476,17 @@ assert.ok(readerCss.includes("z-index:10050 !important")&&readerCss.includes("po
 assert.ok(reader.includes("onOutline: function (entries)") && reader.includes("pdfReader.goTo(bookmarkTarget(bookmark))"), "PDF outline and bookmarks navigate within the Reader");
 assert.ok(annotationsApi.includes('"bookmark"'), "PDF bookmarks reuse the existing cloud annotation endpoint");
 assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-pdf-annotation-layer")&&readerCss.includes(".frame-pdf-annotation-rect.is-underline"),"PDF text and annotation layers have separate styles");
+assert.ok(readerCss.includes(".frame-pdf-link-layer") && readerCss.includes("pointer-events:none;") &&
+  readerCss.includes(".frame-pdf-link {") && readerCss.includes("pointer-events:auto;") &&
+  readerCss.includes(".frame-pdf-link:focus-visible"),
+  "PDF links use an accessible transparent overlay that does not block text selection outside link rectangles");
+assert.ok(pdfReader.includes('page.getAnnotations({ intent: "display" })') &&
+  pdfReader.includes("normalizePdfLinkAnnotation(raw)") &&
+  pdfReader.includes("sanitizePdfExternalLink") &&
+  pdfReader.includes("goToPage(targetPageNumber)") &&
+  pdfReader.includes('anchor.rel = "noopener noreferrer"') &&
+  pdfReader.includes('anchor.referrerPolicy = "no-referrer"'),
+  "PDF native Link annotations render safe external anchors and navigate internal destinations without executing PDF actions");
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
@@ -449,7 +499,7 @@ assert.ok(pdfReader.includes("summarizePdfTextContent") && pdfReader.includes("s
   pdfReader.includes("pageDiagnostics"), "PDF Reader can copy a current-page diagnostic report with font, image, render, and Range summaries");
 assert.ok(pdfReader.includes("不包含正文或原始 PDF") && pdfReader.includes("replacementCharacterCount") &&
   pdfReader.includes("imageOperatorCounts"), "PDF diagnostic export summarizes rendering signals without exporting book contents");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-search-hit-highlights-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-search-hit-highlights-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-search-hit-highlights-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261218-pdf-link-annotations-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261218-pdf-link-annotations-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261218-pdf-link-annotations-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
