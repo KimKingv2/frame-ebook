@@ -2025,7 +2025,7 @@
     updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261217-pdf-search-hit-highlights-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261218-pdf-link-annotations-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
