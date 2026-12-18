@@ -173,8 +173,8 @@ try {
   assert.equal(await parsedDocument.getPageIndex(normalizedInternal.destination[0]), 0,
     "the internal PDF destination resolves to the correct zero-based page index");
   const parsedUnsafe = parsedAnnotations.find(item => item.subtype === "Link" &&
-    (item.unsafeUrl || String(item.url || "").startsWith("javascript:")));
-  assert.ok(!parsedUnsafe || !sanitizePdfExternalLink(parsedUnsafe.url),
+    /^javascript:/i.test(String(item.unsafeUrl || item.url || "")));
+  assert.ok(!parsedUnsafe || !sanitizePdfExternalLink(parsedUnsafe.unsafeUrl || parsedUnsafe.url),
     "PDF.js unsafe JavaScript URI annotations are never accepted as external links");
   const parsedText = await parsedPage.getTextContent();
   assert.match(parsedText.items.map(item => item.str || "").join(" "), /FRAME Reader searchable PDF fixture/,
