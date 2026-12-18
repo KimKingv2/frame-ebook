@@ -2,6 +2,7 @@ const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
 
 const PDF_ANNOTATION_MAX_RECTANGLES = 128;
 const PDF_SEARCH_MAX_RESULTS = 3000;
+const PDF_LINK_MAX_PER_PAGE = 250;
 
 export function buildPdfTextItemLineIndices(items) {
   const lineIndices = [];
@@ -373,6 +374,48 @@ export function mapPdfRectangleToViewport(viewport, rectangle){
   if(points.some(point=>point.length!==2||!point.every(Number.isFinite)))return null;
   const xs=points.map(point=>point[0]),ys=points.map(point=>point[1]);
   return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+}
+
+export function sanitizePdfExternalLink(value) {
+  const raw = String(value || "").trim();
+  if (!raw || raw.length > 4096 || /[\\u0000-\\u001f\\u007f]/u.test(raw) ||
+      /%(?:0d|0a)/i.test(raw)) return "";
+  const match = raw.match(/^([a-z][a-z0-9+.-]*):/i);
+  if (!match) return "";
+  const protocol = match[1].toLowerCase() + ":";
+  if (!["http:", "https:", "mailto:"].includes(protocol)) return "";
+  let url;
+  try { url = new URL(raw); } catch (_) { return ""; }
+  if (protocol === "http:" || protocol === "https:") {
+    if (!url.hostname || url.username || url.password) return "";
+  } else {
+    const recipient = String(url.pathname || "").split("?")[0];
+    if (!recipient || !recipient.includes("@")) return "";
+  }
+  return url.href;
+}
+
+export function normalizePdfLinkAnnotation(annotation) {
+  if (!annotation || annotation.subtype !== "Link") return null;
+  const source = Array.isArray(annotation.rect) ? annotation.rect.slice(0, 4).map(Number) : [];
+  if (source.length !== 4 || !source.every(Number.isFinite)) return null;
+  const rect = [
+    Math.min(source[0], source[2]),
+    Math.min(source[1], source[3]),
+    Math.max(source[0], source[2]),
+    Math.max(source[1], source[3])
+  ];
+  if (rect[2] <= rect[0] || rect[3] <= rect[1]) return null;
+  const label = String(annotation.alternativeText || annotation.title || annotation.contents || "")
+    .trim().slice(0, 160);
+  const href = sanitizePdfExternalLink(annotation.url);
+  if (href) return { kind: "external", href, rect, label };
+  const destination = annotation.dest;
+  if ((typeof destination === "string" && destination.trim() && destination.length <= 2048) ||
+      (Array.isArray(destination) && destination.length > 0 && destination.length <= 8)) {
+    return { kind: "internal", destination, rect, label };
+  }
+  return null;
 }
 
 export function getPdfSpreadPages(pageNumber, pageCount, columns = 1) {
@@ -1133,6 +1176,8 @@ export async function openPdfReader(options) {
     if (annotationLayer) annotationLayer.replaceChildren();
     const searchLayer = slot.querySelector(".frame-pdf-search-highlight-layer");
     if (searchLayer) searchLayer.replaceChildren();
+    const linkLayer = slot.querySelector(".frame-pdf-link-layer");
+    if (linkLayer) linkLayer.replaceChildren();
     delete slot.dataset.rendered;
     slot._framePdfPromise = null;
   }
@@ -1161,6 +1206,7 @@ export async function openPdfReader(options) {
     for (let pageNumber = firstPage; pageNumber <= lastPage; pageNumber += 1) {
       const slot = document.createElement("div");
       slot.className = "frame-pdf-page-slot";
+      slot.id = "frame-pdf-page-" + pageNumber;
       slot.dataset.pageNumber = String(pageNumber);
       slot.style.minHeight = Math.max(120, estimatedRowHeight - rowGap) + "px";
       const stage = document.createElement("div");
@@ -1177,6 +1223,9 @@ export async function openPdfReader(options) {
       const textLayer = document.createElement("div");
       textLayer.className = "frame-pdf-text-layer textLayer";
       textLayer.setAttribute("aria-label", "第 " + pageNumber + " 頁可選取文字");
+      const linkLayer = document.createElement("div");
+      linkLayer.className = "frame-pdf-link-layer";
+      linkLayer.setAttribute("aria-label", "第 " + pageNumber + " 頁的 PDF 連結");
       stage.addEventListener("click", event => {
         const selection = window.getSelection && window.getSelection();
         if (selection && !selection.isCollapsed) return;
@@ -1193,7 +1242,7 @@ export async function openPdfReader(options) {
           clientY: event.clientY
         });
       });
-      stage.append(canvas, annotationLayer, searchLayer, textLayer);
+      stage.append(canvas, annotationLayer, searchLayer, textLayer, linkLayer);
       slot.appendChild(stage);
       row.appendChild(slot);
     }
@@ -1405,6 +1454,88 @@ export async function openPdfReader(options) {
     }
   }
 
+  async function resolvePdfDestinationPageNumber(destination) {
+    if (!pdf || !destination) return 0;
+    let resolved = destination;
+    if (typeof resolved === "string") resolved = await pdf.getDestination(resolved);
+    if (!Array.isArray(resolved) || !resolved.length) return 0;
+    const pageReference = resolved[0];
+    let pageIndex = Number.isInteger(pageReference) ? pageReference : -1;
+    if (pageIndex < 0 && pageReference && typeof pdf.getPageIndex === "function") {
+      pageIndex = await pdf.getPageIndex(pageReference);
+    }
+    return Number.isInteger(pageIndex) && pageIndex >= 0 && pageIndex < pdf.numPages
+      ? pageIndex + 1 : 0;
+  }
+
+  async function renderPdfLinks(slot, page, viewport, generation) {
+    const layer = slot && slot.querySelector(".frame-pdf-link-layer");
+    if (!layer || !page || typeof page.getAnnotations !== "function") return;
+    layer.replaceChildren();
+    try {
+      const source = await page.getAnnotations({ intent: "display" });
+      if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
+      let rendered = 0;
+      for (const raw of Array.isArray(source) ? source : []) {
+        const link = normalizePdfLinkAnnotation(raw);
+        if (!link) continue;
+        let targetPageNumber = 0;
+        if (link.kind === "internal") {
+          try {
+            targetPageNumber = await resolvePdfDestinationPageNumber(link.destination);
+          } catch (_) {
+            continue;
+          }
+          if (!targetPageNumber) continue;
+        }
+        const mapped = mapPdfRectangleToViewport(viewport, link.rect);
+        if (!mapped || mapped.length !== 4 || !mapped.every(Number.isFinite)) continue;
+        const left = Math.max(0, Math.min(Number(viewport.width) || 0, Math.min(mapped[0], mapped[2])));
+        const top = Math.max(0, Math.min(Number(viewport.height) || 0, Math.min(mapped[1], mapped[3])));
+        const right = Math.max(0, Math.min(Number(viewport.width) || 0, Math.max(mapped[0], mapped[2])));
+        const bottom = Math.max(0, Math.min(Number(viewport.height) || 0, Math.max(mapped[1], mapped[3])));
+        if (right - left < 1 || bottom - top < 1) continue;
+        const anchor = document.createElement("a");
+        anchor.className = "frame-pdf-link";
+        anchor.style.left = left + "px";
+        anchor.style.top = top + "px";
+        anchor.style.width = (right - left) + "px";
+        anchor.style.height = (bottom - top) + "px";
+        anchor.dataset.linkKind = link.kind;
+        if (link.kind === "external") {
+          anchor.href = link.href;
+          anchor.target = "_blank";
+          anchor.rel = "noopener noreferrer";
+          anchor.referrerPolicy = "no-referrer";
+          let hostLabel = "";
+          try { hostLabel = new URL(link.href).hostname; } catch (_) {}
+          const label = link.label || (hostLabel ? "開啟外部連結 " + hostLabel : "開啟外部連結");
+          anchor.setAttribute("aria-label", label);
+          anchor.title = label;
+          anchor.addEventListener("click", event => event.stopPropagation());
+        } else {
+          anchor.href = "#frame-pdf-page-" + targetPageNumber;
+          const label = link.label || "跳轉至第 " + targetPageNumber + " 頁";
+          anchor.setAttribute("aria-label", label);
+          anchor.title = label;
+          anchor.addEventListener("click", event => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            event.stopPropagation();
+            void goToPage(targetPageNumber).catch(error =>
+              status("PDF 內部連結跳轉失敗：" + (error.message || String(error)))
+            );
+          });
+        }
+        layer.appendChild(anchor);
+        rendered += 1;
+        if (rendered >= PDF_LINK_MAX_PER_PAGE) break;
+      }
+    } catch (error) {
+      rememberDiagnosticError(Number(slot.dataset.pageNumber), "link-layer", error);
+    }
+  }
+
   function renderVisiblePdfSearchHighlights() {
     for (const row of rowElements.values()) {
       for (const slot of row.querySelectorAll(".frame-pdf-page-slot")) renderPdfSearchHighlights(slot);
@@ -1471,6 +1602,11 @@ export async function openPdfReader(options) {
       if (annotationLayer) {
         annotationLayer.style.width = Math.floor(viewport.width) + "px";
         annotationLayer.style.height = Math.floor(viewport.height) + "px";
+      }
+      const linkLayer = slot.querySelector(".frame-pdf-link-layer");
+      if (linkLayer) {
+        linkLayer.style.width = Math.floor(viewport.width) + "px";
+        linkLayer.style.height = Math.floor(viewport.height) + "px";
       }
       textLayerContainer.replaceChildren();
 
@@ -1555,6 +1691,8 @@ export async function openPdfReader(options) {
         status("PDF 第 " + pageNumber + " 頁已顯示，但文字選取層載入失敗：" +
           (error.message || String(error)));
       }
+      if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
+      await renderPdfLinks(slot, page, viewport, generation);
       if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
       renderPdfAnnotations(slot);
       renderPdfSearchHighlights(slot);
