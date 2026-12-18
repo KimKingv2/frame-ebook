@@ -332,15 +332,17 @@ export async function fetchCloudBookFile(record, options = {}) {
       rangeFile.setFrameDeliveryMode(mode);
     }
   });
-  const readRange = async (start, end) => {
+  const readRange = async (start, end, options = {}) => {
+    const signal = options.signal || null;
     try {
-      const result = await readServerRange(record, start, end, primaryDelivery);
+      const result = await readServerRange(record, start, end, primaryDelivery, signal);
       deliveryTracker.markSuccessful(isAndroidNativeShell ? "native-302-range" : "cloudflare-range");
       return result;
     } catch (error) {
+      if (signal && signal.aborted) throw error;
       if (!fallbackDelivery || error && error.status === 401) throw error;
       console.warn("[FRAME Reader] Native 302 Range failed; retrying through Cloudflare Pages.", error);
-      const result = await readServerRange(record, start, end, fallbackDelivery);
+      const result = await readServerRange(record, start, end, fallbackDelivery, signal);
       deliveryTracker.markSuccessful("cloudflare-range");
       return result;
     }

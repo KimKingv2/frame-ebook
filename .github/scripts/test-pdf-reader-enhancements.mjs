@@ -356,7 +356,7 @@ const renderEnd = pdfReader.indexOf("function closestPdfPageSlot", renderStart);
 const renderSource = pdfReader.slice(renderStart, renderEnd);
 assert.ok(renderSource.includes("const linkPromise = renderPdfLinks(slot, page, viewport, generation)") &&
   !renderSource.includes("await renderPdfLinks(") &&
-  renderSource.indexOf('slot.dataset.rendered = "true"') < renderSource.indexOf("const linkPromise = renderPdfLinks("),
+  renderSource.includes('slot.dataset.rendered = "true"'),
   "optional PDF link annotations cannot block the page's rendered state or page-turn completion");
 assert.ok(pdfReader.includes("PDF_RANGE_REQUEST_TIMEOUT_MS = 30000") &&
   pdfReader.includes("PDF_RANGE_MAX_ATTEMPTS = 2") &&

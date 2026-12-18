@@ -697,6 +697,7 @@ export async function openPdfReader(options) {
     requestDataRange(begin, end) {
       if (this.cancelled || destroyed) return;
       this.requestCount += 1;
+      let requestRetryCount = 0;
       const request = fetchPdfRangeWithRetry(
         (from, to, options = {}) =>
           this.rangeFile.slice(from, to).arrayBuffer({ signal: options.signal }),
@@ -709,6 +710,7 @@ export async function openPdfReader(options) {
           retryDelayMs: PDF_RANGE_RETRY_DELAY_MS,
           onRetry: ({ attempt, error }) => {
             this.retryCount += 1;
+            requestRetryCount = attempt;
             status("PDF Range 暫時讀取失敗，正在重試（" + attempt + "/" +
               (PDF_RANGE_MAX_ATTEMPTS - 1) + "）：" + (error.message || String(error)));
           }
@@ -729,8 +731,8 @@ export async function openPdfReader(options) {
         rememberDiagnosticError(0, "range", rangeFailure);
         this.cancelled = true;
         try { this.abortController && this.abortController.abort(); } catch (_) {}
-        status("PDF Range 讀取失敗（已自動重試 " +
-          Math.max(0, PDF_RANGE_MAX_ATTEMPTS - 1) + " 次）：" + rangeFailure.message);
+        status("PDF Range 讀取失敗（本次已重試 " +
+          requestRetryCount + " 次）：" + rangeFailure.message);
         if (loadingTask) {
           loadingTask.destroy().catch(() => {});
         }
