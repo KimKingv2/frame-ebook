@@ -24,7 +24,7 @@
   var libraryStorePromise = import('/assets/library-store.js?v=20261216-cloud-source-files-preserve-r1');
   var readerProgressPromise = import('/assets/reader-progress.js?v=20261215-toc-warm-paper-r1');
   var readingTrackerPromise = import('/assets/reading-tracker.js?v=20261213-pdf-range-r2');
-  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261215-range-recovery-r1');
+  var cloudBookSourcePromise = import('/assets/cloud-book-source.js?v=20261218-pdf-range-recovery-r1');
   var overlayerModulePromise = import('/vendor/foliate-js/overlayer.js');
   var THEMES = {
     paper: { background: '#fffefa', foreground: '#29262d', colorScheme: 'light' },
@@ -2025,7 +2025,7 @@
     updateDeliveryLabel(source);
     setText('engine-status', 'PDF.js · 按頁 Range 載入');
 
-    var pdfModule = await import('/assets/pdf-reader.js?v=20261218-pdf-link-annotations-r1');
+    var pdfModule = await import('/assets/pdf-reader.js?v=20261218-pdf-range-recovery-r1');
     setText('reader-status', '正在讀取 PDF 文件資訊與頁面索引……');
     pdfReader = await pdfModule.openPdfReader({
       container: el('reader-viewport'),
@@ -2813,7 +2813,7 @@
     if (document.hidden) flushLibraryProgress();
   });
   async function ensureLocalReaderLogin() {
-    var local = await import('/assets/local-openlist.js?v=20261215-range-recovery-r1');
+    var local = await import('/assets/local-openlist.js?v=20261218-pdf-range-recovery-r1');
     await local.restoreLocalOpenListSession();
     if (local.isLocalOpenListReady()) return;
     var panel = el('local-reader-login');

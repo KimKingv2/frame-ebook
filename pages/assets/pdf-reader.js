@@ -3,6 +3,96 @@ const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
 const PDF_ANNOTATION_MAX_RECTANGLES = 128;
 const PDF_SEARCH_MAX_RESULTS = 3000;
 const PDF_LINK_MAX_PER_PAGE = 250;
+const PDF_RANGE_REQUEST_TIMEOUT_MS = 30000;
+const PDF_RANGE_MAX_ATTEMPTS = 2;
+const PDF_RANGE_RETRY_DELAY_MS = 350;
+
+function isRetryablePdfRangeError(error) {
+  const status = Number(error && error.status);
+  return error && (
+    error.name === "TimeoutError" ||
+    error.name === "TypeError" ||
+    error.name === "NetworkError" ||
+    status === 408 || status === 429 ||
+    (status >= 500 && status <= 599)
+  );
+}
+
+export async function fetchPdfRangeWithRetry(readRange, begin, end, options = {}) {
+  if (typeof readRange !== "function") {
+    throw new TypeError("PDF Range retry requires a readRange callback.");
+  }
+  const timeoutMs = Math.max(100, Math.trunc(Number(options.timeoutMs) || PDF_RANGE_REQUEST_TIMEOUT_MS));
+  const maxAttempts = Math.max(1, Math.min(3,
+    Math.trunc(Number(options.maxAttempts) || PDF_RANGE_MAX_ATTEMPTS)));
+  const retryDelayMs = Math.max(0, Math.min(5000,
+    Math.trunc(Number(options.retryDelayMs) ?? PDF_RANGE_RETRY_DELAY_MS)));
+  const parentSignal = options.signal || null;
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (parentSignal && parentSignal.aborted) {
+      const cancelled = new Error("PDF Range 請求已取消。");
+      cancelled.name = "AbortError";
+      throw cancelled;
+    }
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    let timeoutId = 0;
+    let parentAbortHandler = null;
+    const races = [
+      Promise.resolve().then(() =>
+        readRange(begin, end, { signal: controller ? controller.signal : parentSignal })
+      )
+    ];
+
+    if (parentSignal) {
+      races.push(new Promise((_, reject) => {
+        parentAbortHandler = () => {
+          try { controller && controller.abort(); } catch (_) {}
+          const error = new Error("PDF Range 請求已取消。");
+          error.name = "AbortError";
+          reject(error);
+        };
+        parentSignal.addEventListener("abort", parentAbortHandler, { once: true });
+        if (parentSignal.aborted) parentAbortHandler();
+      }));
+    }
+
+    races.push(new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        const error = new Error("PDF Range 請求等待超過 " +
+          Math.round(timeoutMs / 1000) + " 秒。");
+        error.name = "TimeoutError";
+        reject(error);
+        try { controller && controller.abort(); } catch (_) {}
+      }, timeoutMs);
+    }));
+
+    try {
+      const buffer = await Promise.race(races);
+      return { buffer, attempts: attempt };
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      if (parentSignal && parentSignal.aborted) throw lastError;
+      if (attempt >= maxAttempts || !isRetryablePdfRangeError(lastError)) throw lastError;
+      if (typeof options.onRetry === "function") {
+        try { options.onRetry({ attempt, error: lastError }); } catch (_) {}
+      }
+      if (retryDelayMs > 0) {
+        await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+      }
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (parentSignal && parentAbortHandler) {
+        parentSignal.removeEventListener("abort", parentAbortHandler);
+      }
+      if (controller) {
+        try { controller.abort(); } catch (_) {}
+      }
+    }
+  }
+  throw lastError || new Error("PDF Range 請求失敗。");
+}
 
 export function buildPdfTextItemLineIndices(items) {
   const lineIndices = [];
@@ -597,43 +687,62 @@ export async function openPdfReader(options) {
       this.rangeFile = rangeFile;
       this.cancelled = false;
       this.pending = new Set();
+      this.abortController = typeof AbortController === "function" ? new AbortController() : null;
       this.requestCount = 0;
       this.receivedBytes = 0;
       this.failureCount = 0;
+      this.retryCount = 0;
     }
 
     requestDataRange(begin, end) {
       if (this.cancelled || destroyed) return;
       this.requestCount += 1;
-      const request = Promise.resolve()
-        .then(() => this.rangeFile.slice(begin, end).arrayBuffer())
-        .then(buffer => {
-          if (this.cancelled || destroyed) return;
-          const chunk = new Uint8Array(buffer);
-          if (chunk.byteLength !== end - begin) {
-            throw new Error("PDF Range 長度不符：預期 " + (end - begin) +
-              " bytes，實際 " + chunk.byteLength + " bytes。");
+      let requestRetryCount = 0;
+      const request = fetchPdfRangeWithRetry(
+        (from, to, options = {}) =>
+          this.rangeFile.slice(from, to).arrayBuffer({ signal: options.signal }),
+        begin,
+        end,
+        {
+          signal: this.abortController ? this.abortController.signal : null,
+          timeoutMs: PDF_RANGE_REQUEST_TIMEOUT_MS,
+          maxAttempts: PDF_RANGE_MAX_ATTEMPTS,
+          retryDelayMs: PDF_RANGE_RETRY_DELAY_MS,
+          onRetry: ({ attempt, error }) => {
+            this.retryCount += 1;
+            requestRetryCount = attempt;
+            status("PDF Range 暫時讀取失敗，正在重試（" + attempt + "/" +
+              (PDF_RANGE_MAX_ATTEMPTS - 1) + "）：" + (error.message || String(error)));
           }
-          this.receivedBytes += chunk.byteLength;
-          this.onDataRange(begin, chunk);
-        })
-        .catch(error => {
-          if (this.cancelled || destroyed) return;
-          this.failureCount += 1;
-          rangeFailure = error instanceof Error ? error : new Error(String(error));
-          rememberDiagnosticError(0, "range", rangeFailure);
-          this.cancelled = true;
-          status("PDF Range 讀取失敗：" + rangeFailure.message);
-          if (loadingTask) {
-            loadingTask.destroy().catch(() => {});
-          }
-        })
-        .finally(() => this.pending.delete(request));
+        }
+      ).then(({ buffer, attempts }) => {
+        if (this.cancelled || destroyed) return;
+        const chunk = new Uint8Array(buffer);
+        if (chunk.byteLength !== end - begin) {
+          throw new Error("PDF Range 長度不符：預期 " + (end - begin) +
+            " bytes，實際 " + chunk.byteLength + " bytes。");
+        }
+        this.receivedBytes += chunk.byteLength;
+        this.onDataRange(begin, chunk);
+      }).catch(error => {
+        if (this.cancelled || destroyed) return;
+        this.failureCount += 1;
+        rangeFailure = error instanceof Error ? error : new Error(String(error));
+        rememberDiagnosticError(0, "range", rangeFailure);
+        this.cancelled = true;
+        try { this.abortController && this.abortController.abort(); } catch (_) {}
+        status("PDF Range 讀取失敗（本次已重試 " +
+          requestRetryCount + " 次）：" + rangeFailure.message);
+        if (loadingTask) {
+          loadingTask.destroy().catch(() => {});
+        }
+      }).finally(() => this.pending.delete(request));
       this.pending.add(request);
     }
 
     abort() {
       this.cancelled = true;
+      try { this.abortController && this.abortController.abort(); } catch (_) {}
     }
   }
 
@@ -948,6 +1057,7 @@ export async function openPdfReader(options) {
         transport: {
           rangeRequestCount: rangeTransport.requestCount,
           rangeBytesReceived: rangeTransport.receivedBytes,
+          rangeRetryCount: rangeTransport.retryCount,
           rangeFailureCount: rangeTransport.failureCount,
           rangeFailureMessage: rangeFailure ? String(rangeFailure.message || rangeFailure).slice(0, 300) : ""
         },
@@ -1166,6 +1276,7 @@ export async function openPdfReader(options) {
       try { slot._framePdfPage.cleanup(); } catch (_) {}
     }
     slot._framePdfPage = null;
+    slot._framePdfLinkPromise = null;
     slot._framePdfViewport = null;
     slot._framePdfPageView = null;
     const canvas = slot.querySelector("canvas");
@@ -1695,15 +1806,26 @@ export async function openPdfReader(options) {
           (error.message || String(error)));
       }
       if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
-      await renderPdfLinks(slot, page, viewport, generation);
-      if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
+      const linkPromise = renderPdfLinks(slot, page, viewport, generation);
+      slot._framePdfLinkPromise = linkPromise;
+      void linkPromise.then(() => {
+        if (slot._framePdfLinkPromise === linkPromise) slot._framePdfLinkPromise = null;
+        if (slot._framePdfPage === page) {
+          try { page.cleanup(); } catch (_) {}
+          slot._framePdfPage = null;
+        }
+      }, () => {
+        if (slot._framePdfLinkPromise === linkPromise) slot._framePdfLinkPromise = null;
+        if (slot._framePdfPage === page) {
+          try { page.cleanup(); } catch (_) {}
+          slot._framePdfPage = null;
+        }
+      });
       renderPdfAnnotations(slot);
       renderPdfSearchHighlights(slot);
       slot.style.minHeight = "0";
       slot.dataset.renderVersion = String(generation);
       slot.dataset.rendered = "true";
-      page.cleanup();
-      slot._framePdfPage = null;
     })();
     slot._framePdfPromise = task;
     try {

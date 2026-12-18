@@ -69,8 +69,8 @@ function makeRangeFile(record, readRange, deliveryMode, onDeliveryModeChange) {
         onDeliveryModeChange(currentDeliveryMode);
       }
     },
-    async arrayBuffer() {
-      return readRange(0, size);
+    async arrayBuffer(options = {}) {
+      return readRange(0, size, options);
     },
     slice(start = 0, end = size) {
       const from = normalizeIndex(start, 0);
@@ -78,9 +78,9 @@ function makeRangeFile(record, readRange, deliveryMode, onDeliveryModeChange) {
       return {
         size: to - from,
         type: getMimeType(format),
-        async arrayBuffer() {
+        async arrayBuffer(options = {}) {
           if (to <= from) return new ArrayBuffer(0);
-          return readRange(from, to);
+          return readRange(from, to, options);
         }
       };
     }
@@ -106,7 +106,12 @@ export async function readVerifiedRange(fetchRange, start, end, totalSize, optio
         " 次）；已停止讀取，避免無限制請求。");
     }
 
-    const response = await fetchRange(position, end - 1);
+    if (options.signal && options.signal.aborted) {
+      const error = new Error("Reader Range 讀取已取消。");
+      error.name = "AbortError";
+      throw error;
+    }
+    const response = await fetchRange(position, end - 1, { signal: options.signal });
     if (response.status !== 206) {
       const error = new Error(
         response.status === 200
@@ -204,15 +209,16 @@ function buildServerFileUrl(record, delivery) {
   return "/api/cloud/file?" + query.toString();
 }
 
-async function readServerRange(record, start, end, delivery) {
+async function readServerRange(record, start, end, delivery, signal) {
   const url = buildServerFileUrl(record, delivery);
-  return readVerifiedRange(async (from, to) => fetch(url, {
+  return readVerifiedRange(async (from, to, options = {}) => fetch(url, {
     method: "GET",
     mode: "same-origin",
     credentials: "same-origin",
     cache: "no-store",
+    signal: options.signal || signal,
     headers: { Range: "bytes=" + from + "-" + to }
-  }), start, end, Number(record.size));
+  }), start, end, Number(record.size), { signal });
 }
 
 function makeWebDavRangeFile(record, profileId, size) {
@@ -220,11 +226,16 @@ function makeWebDavRangeFile(record, profileId, size) {
   const format = getRecordFormat(record);
   return makeRangeFile(
     { ...record, size },
-    async (start, end) => {
+    async (start, end, options = {}) => {
       const length = end - start;
       const output = new Uint8Array(length);
       let offset = 0;
       while (offset < length) {
+        if (options.signal && options.signal.aborted) {
+          const error = new Error("WebDAV Range 讀取已取消。");
+          error.name = "AbortError";
+          throw error;
+        }
         const count = Math.min(CHUNK_SIZE, length - offset);
         const raw = await window.__TAURI__.core.invoke("webdav_read_range", {
           profileId: String(profileId),
@@ -289,7 +300,7 @@ export async function fetchCloudBookFile(record, options = {}) {
   }
 
   if (String(source.provider || "") === "local") {
-    const local = await import("/assets/local-openlist.js?v=20261215-range-recovery-r1");
+    const local = await import("/assets/local-openlist.js?v=20261218-pdf-range-recovery-r1");
     const info = await local.getLocalFileDetails(String(source.path || ""));
     const size = Number(info && info.size) || Number(record.size) || 0;
     if (!Number.isSafeInteger(size) || size <= 0) {
@@ -297,12 +308,12 @@ export async function fetchCloudBookFile(record, options = {}) {
     }
     return makeRangeFile(
       { ...record, size },
-      async (start, end) => readVerifiedRange(
-        (from, to) => local.fetchLocalFileRange(String(source.path || ""), from, to),
+      async (start, end, options = {}) => readVerifiedRange(
+        (from, to) => local.fetchLocalFileRange(String(source.path || ""), from, to, options),
         start,
         end,
         size,
-        { allowMissingContentRangeFromCors: true }
+        { allowMissingContentRangeFromCors: true, signal: options.signal }
       ),
       "local-openlist-range"
     );
@@ -321,15 +332,17 @@ export async function fetchCloudBookFile(record, options = {}) {
       rangeFile.setFrameDeliveryMode(mode);
     }
   });
-  const readRange = async (start, end) => {
+  const readRange = async (start, end, options = {}) => {
+    const signal = options.signal || null;
     try {
-      const result = await readServerRange(record, start, end, primaryDelivery);
+      const result = await readServerRange(record, start, end, primaryDelivery, signal);
       deliveryTracker.markSuccessful(isAndroidNativeShell ? "native-302-range" : "cloudflare-range");
       return result;
     } catch (error) {
+      if (signal && signal.aborted) throw error;
       if (!fallbackDelivery || error && error.status === 401) throw error;
       console.warn("[FRAME Reader] Native 302 Range failed; retrying through Cloudflare Pages.", error);
-      const result = await readServerRange(record, start, end, fallbackDelivery);
+      const result = await readServerRange(record, start, end, fallbackDelivery, signal);
       deliveryTracker.markSuccessful("cloudflare-range");
       return result;
     }

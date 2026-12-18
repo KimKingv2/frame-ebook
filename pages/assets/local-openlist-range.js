@@ -19,7 +19,7 @@ async function cancelResponseBody(response) {
  * fetch. HTTP 200 is never treated as a valid range and is left to the strict
  * readVerifiedRange validator.
  */
-export async function fetchRangeWithFreshUrl({ getInfo, refreshInfo, fetchRange }) {
+export async function fetchRangeWithFreshUrl({ getInfo, refreshInfo, fetchRange, signal = null }) {
   if (typeof getInfo !== "function" ||
       typeof refreshInfo !== "function" ||
       typeof fetchRange !== "function") {
@@ -28,9 +28,15 @@ export async function fetchRangeWithFreshUrl({ getInfo, refreshInfo, fetchRange 
 
   let response;
   let firstFailure = null;
+  if (signal && signal.aborted) {
+    const error = new Error("本地 OpenList Range 請求已取消。");
+    error.name = "AbortError";
+    throw error;
+  }
   try {
     response = await fetchRange(await getInfo());
   } catch (error) {
+    if (signal && signal.aborted) throw error;
     if (!isTransientFetchFailure(error)) throw error;
     firstFailure = error;
   }
@@ -41,6 +47,11 @@ export async function fetchRangeWithFreshUrl({ getInfo, refreshInfo, fetchRange 
     await cancelResponseBody(response);
   }
 
+  if (signal && signal.aborted) {
+    const error = new Error("本地 OpenList Range 請求已取消。");
+    error.name = "AbortError";
+    throw error;
+  }
   let freshInfo;
   try {
     freshInfo = await refreshInfo();
