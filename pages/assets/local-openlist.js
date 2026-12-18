@@ -1,4 +1,4 @@
-import { fetchRangeWithFreshUrl } from "./local-openlist-range.js?v=20261215-range-recovery-r1";
+import { fetchRangeWithFreshUrl } from "./local-openlist-range.js?v=20261218-pdf-range-recovery-r1";
 
 const STORAGE_KEY = "frame-reader-local-openlist-base-url";
 const ANDROID_BRIDGE_NAME = "FrameLocalOpenListSecure";
@@ -418,11 +418,12 @@ export async function getLocalFileUrl(path) {
   const info = await getLocalFileInfo(path);
   return info.rawUrl;
 }
-export async function fetchLocalFileRange(path, start, end) {
+export async function fetchLocalFileRange(path, start, end, options = {}) {
   const key = String(path || "");
   return fetchRangeWithFreshUrl({
     getInfo: () => getLocalFileInfo(key),
     refreshInfo: () => getLocalFileInfo(key, { refresh: true }),
+    signal: options.signal || null,
     fetchRange: info => fetch(info.rawUrl, {
       method: "GET",
       mode: "cors",
@@ -430,7 +431,8 @@ export async function fetchLocalFileRange(path, start, end) {
       redirect: "follow",
       headers: { Range: "bytes=" + start + "-" + end },
       ...fetchAddressOptions(info.rawUrl),
-      cache: "no-store"
+      cache: "no-store",
+      signal: options.signal || undefined
     })
   });
 }

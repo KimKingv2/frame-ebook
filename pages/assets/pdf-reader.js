@@ -720,7 +720,6 @@ export async function openPdfReader(options) {
           throw new Error("PDF Range 長度不符：預期 " + (end - begin) +
             " bytes，實際 " + chunk.byteLength + " bytes。");
         }
-        this.retryCount += Math.max(0, attempts - 1);
         this.receivedBytes += chunk.byteLength;
         this.onDataRange(begin, chunk);
       }).catch(error => {
@@ -1275,6 +1274,7 @@ export async function openPdfReader(options) {
       try { slot._framePdfPage.cleanup(); } catch (_) {}
     }
     slot._framePdfPage = null;
+    slot._framePdfLinkPromise = null;
     slot._framePdfViewport = null;
     slot._framePdfPageView = null;
     const canvas = slot.querySelector("canvas");
