@@ -1037,60 +1037,6 @@ export async function openPdfReader(options) {
   }
 
 
-    const normalized = String(query || "").trim().slice(0, 200);
-    if (!normalized) {
-      searchLabel.textContent = "請先輸入搜尋文字";
-      searchResults = [];
-      searchCursor = -1;
-      return false;
-    }
-    if (normalized === searchQuery) return true;
-    const generation = ++searchGeneration;
-    searchQuery = normalized;
-    searchResults = [];
-    searchCursor = -1;
-    const needle = normalized.toLocaleLowerCase();
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-      if (destroyed || generation !== searchGeneration) return false;
-      const page = await pdf.getPage(pageNumber);
-      try {
-        const content = await page.getTextContent();
-        const text = (content.items || []).map(item => String(item.str || "")).join(" ").toLocaleLowerCase();
-        let offset = 0;
-        let count = 0;
-        while ((offset = text.indexOf(needle, offset)) !== -1) {
-          count += 1;
-          offset += Math.max(1, needle.length);
-        }
-        if (count) searchResults.push({ pageNumber, count });
-      } finally {
-        page.cleanup();
-      }
-      if (pageNumber === 1 || pageNumber === pdf.numPages || pageNumber % 8 === 0) {
-        status("全文搜尋中 · " + pageNumber + " / " + pdf.numPages + " 頁");
-        await Promise.resolve();
-      }
-    }
-    searchPrevious.disabled = searchResults.length === 0;
-    searchNext.disabled = searchResults.length === 0;
-    searchLabel.textContent = searchResults.length
-      ? "找到 " + searchResults.reduce((sum, item) => sum + item.count, 0) +
-        " 處，分布於 " + searchResults.length + " 頁"
-      : "沒有找到「" + normalized + "」";
-    return true;
-  }
-
-  async function moveSearch(direction) {
-    if (!pdf || destroyed) return;
-    const ready = await buildSearchResults(searchInput.value);
-    if (!ready || !searchResults.length) return;
-    if (searchCursor < 0) searchCursor = direction < 0 ? searchResults.length - 1 : 0;
-    else searchCursor = (searchCursor + direction + searchResults.length) % searchResults.length;
-    const result = searchResults[searchCursor];
-    await goToPage(result.pageNumber);
-    searchLabel.textContent = "第 " + result.pageNumber + " 頁 · " + result.count +
-      " 處 · " + (searchCursor + 1) + " / " + searchResults.length;
-  }
 
   const fitModeLabels = {
     width: "適合寬度",
