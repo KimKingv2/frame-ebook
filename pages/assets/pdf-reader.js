@@ -1,6 +1,7 @@
 const PDFJS_BASE = "/vendor/pdfjs/6.5.438/";
 
 const PDF_ANNOTATION_MAX_RECTANGLES = 128;
+const PDF_SEARCH_MAX_RESULTS = 3000;
 
 export function buildPdfTextItemLineIndices(items) {
   const lineIndices = [];
@@ -413,6 +414,74 @@ export function getPdfVirtualRowRange(rowOffsets, scrollTop, viewportHeight, ove
   };
 }
 
+
+export function normalizePdfSearchText(value) {
+  const source = String(value == null ? "" : value);
+  let text = "";
+  const offsets = [];
+  for (let cursor = 0; cursor < source.length;) {
+    const codePoint = source.codePointAt(cursor);
+    const character = String.fromCodePoint(codePoint);
+    const end = cursor + character.length;
+    // Ignore whitespace so phrases can span PDF.js text-item and line breaks.
+    if (!/\s/u.test(character)) {
+      const folded = character.normalize("NFKC").toLocaleLowerCase();
+      text += folded;
+      for (let index = 0; index < folded.length; index += 1) offsets.push({ start: cursor, end });
+    }
+    cursor = end;
+  }
+  return { text, offsets };
+}
+
+export function buildPdfSearchMatches(items, query, maxResults = PDF_SEARCH_MAX_RESULTS) {
+  const needle = normalizePdfSearchText(String(query == null ? "" : query).trim());
+  if (!needle.text) return { matches: [], totalMatches: 0, truncated: false };
+  const textItems = (Array.isArray(items) ? items : [])
+    .filter(item => item && typeof item.str === "string")
+    .map(item => ({ str: String(item.str), hasEOL: !!item.hasEOL }));
+  let sourceText = "";
+  const itemRanges = [];
+  for (let index = 0; index < textItems.length; index += 1) {
+    const start = sourceText.length;
+    sourceText += textItems[index].str;
+    if (sourceText.length > start) itemRanges.push({ itemIndex: index, start, end: sourceText.length });
+    if (textItems[index].hasEOL) sourceText += "\n";
+  }
+  const normalized = normalizePdfSearchText(sourceText);
+  if (!normalized.text || normalized.offsets.length !== normalized.text.length) {
+    return { matches: [], totalMatches: 0, truncated: false };
+  }
+  const limit = Math.max(0, Math.trunc(Number(maxResults) || 0));
+  const matches = [];
+  let totalMatches = 0;
+  let cursor = 0;
+  while (cursor <= normalized.text.length - needle.text.length) {
+    const found = normalized.text.indexOf(needle.text, cursor);
+    if (found < 0) break;
+    const first = normalized.offsets[found];
+    const last = normalized.offsets[found + needle.text.length - 1];
+    if (first && last && last.end > first.start) {
+      const segments = [];
+      for (const item of itemRanges) {
+        const start = Math.max(first.start, item.start);
+        const end = Math.min(last.end, item.end);
+        if (end > start) segments.push({
+          itemIndex: item.itemIndex,
+          startOffset: start - item.start,
+          endOffset: end - item.start
+        });
+      }
+      if (segments.length) {
+        totalMatches += 1;
+        if (matches.length < limit) matches.push({ segments });
+      }
+    }
+    cursor = found + Math.max(1, needle.text.length);
+  }
+  return { matches, totalMatches, truncated: totalMatches > matches.length };
+}
+
 export async function openPdfReader(options) {
   const config = options && typeof options === "object" ? options : {};
   const container = config.container;
@@ -436,6 +505,8 @@ export async function openPdfReader(options) {
   let searchResults = [];
   let searchCursor = -1;
   let searchGeneration = 0;
+  let searchResultTotal = 0;
+  let searchTruncated = false;
   let annotations = [];
   const pageDiagnostics = new Map();
   const recentDiagnosticErrors = [];
@@ -901,6 +972,11 @@ export async function openPdfReader(options) {
       searchLabel.textContent = "請先輸入搜尋文字";
       searchResults = [];
       searchCursor = -1;
+      searchResultTotal = 0;
+      searchTruncated = false;
+      searchPrevious.disabled = true;
+      searchNext.disabled = true;
+      renderVisiblePdfSearchHighlights();
       return false;
     }
     if (normalized === searchQuery) return true;
@@ -908,33 +984,40 @@ export async function openPdfReader(options) {
     searchQuery = normalized;
     searchResults = [];
     searchCursor = -1;
-    const needle = normalized.toLocaleLowerCase();
+    searchResultTotal = 0;
+    searchTruncated = false;
+    searchPrevious.disabled = true;
+    searchNext.disabled = true;
+    renderVisiblePdfSearchHighlights();
+
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       if (destroyed || generation !== searchGeneration) return false;
       const page = await pdf.getPage(pageNumber);
       try {
         const content = await page.getTextContent();
-        const text = (content.items || []).map(item => String(item.str || "")).join(" ").toLocaleLowerCase();
-        let offset = 0;
-        let count = 0;
-        while ((offset = text.indexOf(needle, offset)) !== -1) {
-          count += 1;
-          offset += Math.max(1, needle.length);
-        }
-        if (count) searchResults.push({ pageNumber, count });
+        if (destroyed || generation !== searchGeneration) return false;
+        const indexed = buildPdfSearchMatches(
+          content.items, normalized, Math.max(0, PDF_SEARCH_MAX_RESULTS - searchResults.length)
+        );
+        searchResultTotal += indexed.totalMatches;
+        for (const match of indexed.matches) searchResults.push({ pageNumber, segments: match.segments });
       } finally {
         page.cleanup();
       }
       if (pageNumber === 1 || pageNumber === pdf.numPages || pageNumber % 8 === 0) {
+        searchLabel.textContent = "全文搜尋中 · " + pageNumber + " / " + pdf.numPages + " 頁";
         status("全文搜尋中 · " + pageNumber + " / " + pdf.numPages + " 頁");
-        await Promise.resolve();
+        await new Promise(resolve => window.setTimeout(resolve, 0));
       }
     }
+    if (destroyed || generation !== searchGeneration) return false;
+    searchTruncated = searchResultTotal > searchResults.length;
     searchPrevious.disabled = searchResults.length === 0;
     searchNext.disabled = searchResults.length === 0;
-    searchLabel.textContent = searchResults.length
-      ? "找到 " + searchResults.reduce((sum, item) => sum + item.count, 0) +
-        " 處，分布於 " + searchResults.length + " 頁"
+    const matchedPages = new Set(searchResults.map(item => item.pageNumber)).size;
+    searchLabel.textContent = searchResultTotal
+      ? "找到 " + searchResultTotal + " 處，分布於 " + matchedPages + " 頁" +
+        (searchTruncated ? " · 僅可逐筆瀏覽前 " + searchResults.length + " 筆" : "")
       : "沒有找到「" + normalized + "」";
     return true;
   }
@@ -947,9 +1030,13 @@ export async function openPdfReader(options) {
     else searchCursor = (searchCursor + direction + searchResults.length) % searchResults.length;
     const result = searchResults[searchCursor];
     await goToPage(result.pageNumber);
-    searchLabel.textContent = "第 " + result.pageNumber + " 頁 · " + result.count +
-      " 處 · " + (searchCursor + 1) + " / " + searchResults.length;
+    renderVisiblePdfSearchHighlights();
+    searchLabel.textContent = "命中 " + (searchCursor + 1) + " / " + searchResults.length +
+      (searchTruncated ? "（共 " + searchResultTotal + " 筆）" : "") +
+      " · 第 " + result.pageNumber + " 頁";
   }
+
+
 
   const fitModeLabels = {
     width: "適合寬度",
@@ -1044,6 +1131,8 @@ export async function openPdfReader(options) {
     if (textLayer) textLayer.replaceChildren();
     const annotationLayer = slot.querySelector(".frame-pdf-annotation-layer");
     if (annotationLayer) annotationLayer.replaceChildren();
+    const searchLayer = slot.querySelector(".frame-pdf-search-highlight-layer");
+    if (searchLayer) searchLayer.replaceChildren();
     delete slot.dataset.rendered;
     slot._framePdfPromise = null;
   }
@@ -1082,6 +1171,9 @@ export async function openPdfReader(options) {
       const annotationLayer = document.createElement("div");
       annotationLayer.className = "frame-pdf-annotation-layer";
       annotationLayer.setAttribute("aria-hidden", "true");
+      const searchLayer = document.createElement("div");
+      searchLayer.className = "frame-pdf-search-highlight-layer";
+      searchLayer.setAttribute("aria-hidden", "true");
       const textLayer = document.createElement("div");
       textLayer.className = "frame-pdf-text-layer textLayer";
       textLayer.setAttribute("aria-label", "第 " + pageNumber + " 頁可選取文字");
@@ -1101,7 +1193,7 @@ export async function openPdfReader(options) {
           clientY: event.clientY
         });
       });
-      stage.append(canvas, annotationLayer, textLayer);
+      stage.append(canvas, annotationLayer, searchLayer, textLayer);
       slot.appendChild(stage);
       row.appendChild(slot);
     }
@@ -1244,6 +1336,79 @@ export async function openPdfReader(options) {
 
   function renderVisiblePdfAnnotations(){
     for(const row of rowElements.values())for(const slot of row.querySelectorAll(".frame-pdf-page-slot"))renderPdfAnnotations(slot);
+  }
+
+
+  function getPdfTextSegmentClientRects(textDiv, startOffset, endOffset) {
+    if (!textDiv || !textDiv.ownerDocument) return [];
+    const doc = textDiv.ownerDocument;
+    const walker = doc.createTreeWalker(textDiv, 4);
+    const rectangles = [];
+    let cursor = 0;
+    let node;
+    while ((node = walker.nextNode())) {
+      const length = String(node.nodeValue || "").length;
+      const nodeStart = cursor;
+      const nodeEnd = cursor + length;
+      cursor = nodeEnd;
+      const start = Math.max(startOffset, nodeStart);
+      const end = Math.min(endOffset, nodeEnd);
+      if (end <= start) continue;
+      const range = doc.createRange();
+      range.setStart(node, start - nodeStart);
+      range.setEnd(node, end - nodeStart);
+      for (const rectangle of range.getClientRects()) {
+        if (rectangle && rectangle.width > 0 && rectangle.height > 0) rectangles.push(rectangle);
+      }
+    }
+    return rectangles;
+  }
+
+  function renderPdfSearchHighlights(slot) {
+    const layer = slot && slot.querySelector(".frame-pdf-search-highlight-layer");
+    if (!layer) return;
+    layer.replaceChildren();
+    const pageNumber = Number(slot.dataset.pageNumber);
+    const instance = slot._framePdfTextLayer;
+    const textDivs = instance && instance.textDivs;
+    if (!Array.isArray(textDivs)) return;
+    const pageMatches = [];
+    searchResults.forEach((match, index) => {
+      if (Number(match.pageNumber) === pageNumber) pageMatches.push({ match, index });
+    });
+    pageMatches.sort((a, b) =>
+      (a.index === searchCursor ? 1 : 0) - (b.index === searchCursor ? 1 : 0) || a.index - b.index
+    );
+    const layerRect = layer.getBoundingClientRect();
+    for (const entry of pageMatches.slice(0, 400)) {
+      for (const segment of entry.match.segments || []) {
+        const textDiv = textDivs[Number(segment.itemIndex)];
+        if (!textDiv) continue;
+        const rectangles = getPdfTextSegmentClientRects(textDiv,
+          Number(segment.startOffset) || 0, Number(segment.endOffset) || 0);
+        for (const rectangle of rectangles) {
+          const left = Math.max(0, rectangle.left - layerRect.left);
+          const top = Math.max(0, rectangle.top - layerRect.top);
+          const right = Math.min(layerRect.width, rectangle.right - layerRect.left);
+          const bottom = Math.min(layerRect.height, rectangle.bottom - layerRect.top);
+          if (right <= left || bottom <= top) continue;
+          const marker = document.createElement("span");
+          marker.className = "frame-pdf-search-hit" + (entry.index === searchCursor ? " is-current" : "");
+          marker.style.left = left + "px";
+          marker.style.top = top + "px";
+          marker.style.width = (right - left) + "px";
+          marker.style.height = (bottom - top) + "px";
+          marker.dataset.resultIndex = String(entry.index);
+          layer.appendChild(marker);
+        }
+      }
+    }
+  }
+
+  function renderVisiblePdfSearchHighlights() {
+    for (const row of rowElements.values()) {
+      for (const slot of row.querySelectorAll(".frame-pdf-page-slot")) renderPdfSearchHighlights(slot);
+    }
   }
 
   async function renderPageSlot(pageNumber, slot, generation) {
@@ -1392,6 +1557,7 @@ export async function openPdfReader(options) {
       }
       if (destroyed || generation !== layoutGeneration || !slot.isConnected) return;
       renderPdfAnnotations(slot);
+      renderPdfSearchHighlights(slot);
       slot.style.minHeight = "0";
       slot.dataset.renderVersion = String(generation);
       slot.dataset.rendered = "true";
@@ -1759,6 +1925,18 @@ export async function openPdfReader(options) {
   searchInput.addEventListener("keydown", event => {
     if (event.key === "Enter") submitSearch();
   });
+  searchInput.addEventListener("input", () => {
+    searchGeneration += 1;
+    searchQuery = "";
+    searchResults = [];
+    searchCursor = -1;
+    searchResultTotal = 0;
+    searchTruncated = false;
+    searchPrevious.disabled = true;
+    searchNext.disabled = true;
+    searchLabel.textContent = "輸入文字後按 Enter 搜尋";
+    renderVisiblePdfSearchHighlights();
+  });
   searchNext.addEventListener("click", () => {
     void moveSearch(1).catch(error => status("PDF 搜尋跳轉失敗：" + error.message));
   });
@@ -1874,7 +2052,8 @@ export async function openPdfReader(options) {
           searchCursor = -1;
         }
         await moveSearch(direction < 0 ? -1 : 1);
-        return { query: searchQuery, results: searchResults.slice(), cursor: searchCursor };
+        return { query: searchQuery, results: searchResults.slice(), cursor: searchCursor,
+          totalMatches: searchResultTotal, truncated: searchTruncated };
       },
       async destroy() {
         if (destroyed) return;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, getPdfTextLayerScaleFactor, summarizePdfTextContent, summarizePdfOperatorList, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
+import { buildPdfSearchMatches, normalizePdfSearchText, getPdfSpreadPages, findPdfVirtualRow, getPdfVirtualRowRange, createPdfAnnotationAnchor, parsePdfAnnotationAnchor, buildPdfTextItemLineIndices, trimPdfTrailingWhitespaceCandidates, mergePdfSelectionClientRects, adjustPdfAnnotationRectangleForGlyph, mapPdfRectangleToViewport, getPdfTextLayerScaleFactor, summarizePdfTextContent, summarizePdfOperatorList, findPdfAnnotationAtPoint, buildPdfAnnotationRenderPlan } from "../../pages/assets/pdf-reader.js";
 
 const pdfReader = fs.readFileSync("pages/assets/pdf-reader.js", "utf8");
 const reader = fs.readFileSync("pages/assets/epub-lab-comics-20261112.js", "utf8");
@@ -67,6 +67,44 @@ assert.deepEqual(imageOperatorSummary, {
 }, "PDF diagnostics count image painting operators without exposing their arguments or image data.");
 assert.ok(!JSON.stringify(imageOperatorSummary).includes("private-image-id"),
   "PDF image diagnostics omit operator arguments and image resource identifiers.");
+
+
+const cjkSearch = buildPdfSearchMatches([
+  { str: "第一章 日", hasEOL: false },
+  { str: "本語の検索", hasEOL: true },
+  { str: "第二行", hasEOL: false }
+], "日本語の検索");
+assert.equal(cjkSearch.totalMatches, 1, "PDF search matches CJK phrases spanning text items");
+assert.deepEqual(cjkSearch.matches[0].segments, [
+  { itemIndex: 0, startOffset: 4, endOffset: 5 },
+  { itemIndex: 1, startOffset: 0, endOffset: 5 }
+], "PDF search maps a cross-item match back to exact TextLayer offsets");
+
+const foldedSearch = buildPdfSearchMatches([
+  { str: "ＦＲＡＭＥ", hasEOL: false },
+  { str: " Reader searchable PDF", hasEOL: false },
+  { str: "fixture", hasEOL: false }
+], "frame reader");
+assert.equal(foldedSearch.totalMatches, 1, "PDF search normalizes case, whitespace and full-width forms");
+assert.deepEqual(foldedSearch.matches[0].segments, [
+  { itemIndex: 0, startOffset: 0, endOffset: 5 },
+  { itemIndex: 1, startOffset: 0, endOffset: 7 }
+], "PDF search preserves source offsets after NFKC normalization");
+
+const lineBreakSearch = buildPdfSearchMatches([
+  { str: "hello", hasEOL: true },
+  { str: "world hello", hasEOL: false }
+], "hello world");
+assert.equal(lineBreakSearch.totalMatches, 1, "PDF search phrases can span a PDF.js line break");
+
+const repeatedSearch = buildPdfSearchMatches([{ str: "cat cat cat", hasEOL: false }], "cat", 2);
+assert.equal(repeatedSearch.totalMatches, 3, "PDF search counts occurrences rather than matching pages");
+assert.equal(repeatedSearch.matches.length, 2, "PDF search caps stored result details");
+assert.equal(repeatedSearch.truncated, true, "PDF search identifies truncated result lists");
+assert.equal(normalizePdfSearchText(" ＦＲＡＭＥ　Reader ").text, "framereader",
+  "PDF search folds compatibility text and ignores whitespace");
+assert.equal(buildPdfSearchMatches([{ str: "日本語", hasEOL: false }], "不存在").totalMatches, 0,
+  "PDF search handles queries with no match");
 
 const fixture = makePdfFixture();
 const fixtureBytes = new TextEncoder().encode(fixture);
@@ -268,8 +306,8 @@ assert.ok(pdfReader.includes('textLayerContainer.style.setProperty("--total-scal
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-x", "1px")') &&
   pdfReader.includes('textLayerContainer.style.setProperty("--scale-round-y", "1px")'),
   "PDF.js TextLayer receives the page-specific scale and CSS rounding variables without depending on the standalone PDF viewer");
-assert.ok(reader.includes(`pdf-reader.js?v=20261217-pdf-page-diagnostics-r1`) &&
-  worker.includes(`CACHE_VERSION = "20261217-pdf-page-diagnostics-r1"`),
+assert.ok(reader.includes(`pdf-reader.js?v=20261217-pdf-search-hit-highlights-r1`) &&
+  worker.includes(`CACHE_VERSION = "20261217-pdf-search-hit-highlights-r1"`),
   "PDF TextLayer geometry changes invalidate both the module URL and PWA asset cache");
 
 assert.ok(pdfReader.includes("new pdfjs.TextLayer("), "PDF pages render a selectable text layer");
@@ -402,13 +440,16 @@ assert.ok(readerCss.includes("frame-pdf-text-layer")&&readerCss.includes("frame-
 assert.ok(pdfReader.includes("buildPdfAnnotationRenderPlan") && pdfReader.includes("frame-pdf-annotation-svg") && readerCss.includes(".frame-pdf-annotation-svg") && !readerCss.includes("mix-blend-mode:multiply"), "PDF marks render as non-overlapping SVG geometry without multiply stacking");
 assert.ok(readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar {'), "PDF outline and bookmarks retain the Reader sidebar");
 assert.ok(!readerCss.includes('html[data-reader-format="pdf"] .reader-sidebar-annotations'), "PDF annotation list remains visible in the Reading Guide");
+assert.ok(pdfReader.includes("buildPdfSearchMatches(") && pdfReader.includes("content.items, normalized,") && pdfReader.includes("renderPdfSearchHighlights(slot)") &&
+  pdfReader.includes("getPdfTextSegmentClientRects") && pdfReader.includes("PDF_SEARCH_MAX_RESULTS"),
+  "PDF search stores every hit, maps it to TextLayer offsets and highlights visible matches");
 assert.ok(pdfReader.includes("summarizePdfTextContent") && pdfReader.includes("summarizePdfOperatorList") &&
   pdfReader.includes("getOperatorList()") && pdfReader.includes("getMetadata()") &&
   pdfReader.includes("rangeBytesReceived") && pdfReader.includes("diagnosticsButton") &&
   pdfReader.includes("pageDiagnostics"), "PDF Reader can copy a current-page diagnostic report with font, image, render, and Range summaries");
 assert.ok(pdfReader.includes("不包含正文或原始 PDF") && pdfReader.includes("replacementCharacterCount") &&
   pdfReader.includes("imageOperatorCounts"), "PDF diagnostic export summarizes rendering signals without exporting book contents");
-assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-page-diagnostics-r1"),"Reader HTML loads the annotation stylesheet");
-assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-page-diagnostics-r1"'), "Service Worker cache namespace is renewed");
-assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-page-diagnostics-r1"),"Service Worker precaches the PDF fidelity module");
+assert.ok(readerHtml.includes("epub-lab.css?v=20261217-pdf-search-hit-highlights-r1"),"Reader HTML loads the annotation stylesheet");
+assert.ok(worker.includes('CACHE_VERSION = "20261217-pdf-search-hit-highlights-r1"'), "Service Worker cache namespace is renewed");
+assert.ok(worker.includes("pdf-reader.js?v=20261217-pdf-search-hit-highlights-r1"),"Service Worker precaches the PDF fidelity module");
 process.stdout.write("PDF reader enhancement regression checks passed.\n");
